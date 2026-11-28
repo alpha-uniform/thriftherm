@@ -92,6 +92,10 @@ Ab 90 °C und bei den Codes S.53 und S.54 (zu wenig Wasser) gibt Thriftherm eine
 
 Nein. Für den Warmwasser-Sollwert sendet Thriftherm „kein Wert“, der Drehknopf der Therme entscheidet. Die einzige Ausnahme wählst du selbst: Ist *Warmwasser bereithalten* aus, heizt die Therme nicht mehr für Warmwasser, solange kein Hahn offen ist.
 
+### Die Zirkulationspumpe läuft nicht mehr
+
+Bei einer Anlage mit Warmwasserspeicher und Zirkulationsleitung hat oft der Raumregler die Zirkulationspumpe nach Zeitplan geschaltet. Ist der Regler vom Bus, schaltet sie niemand mehr, und Thriftherm übernimmt das nicht: Es regelt die Heizung und lässt das Warmwasser der Therme. Leg in Home Assistant einen Zeitplan-Helfer an und schalte die Pumpe mit einer Automation über ebusd, wenn deine Therme dafür eine beschreibbare Nachricht hat (in ebusd mit `ebusctl find -w` suchen). Gibt es keine, frag in den [ebusd-Diskussionen](https://github.com/john30/ebusd/discussions) nach; ein Telegramm von Hand (`--enablehex`) nur, wenn es für dein Modell bestätigt ist.
+
 ### Home Assistant ist abgestürzt oder aus
 
 Die Therme fällt innerhalb von 9 bis 16 Minuten auf ihren Drehknopf zurück. Die Thermostate behalten ihren letzten Sollwert.

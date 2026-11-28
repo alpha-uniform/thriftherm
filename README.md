@@ -14,6 +14,10 @@
 
 <p align="center"><img alt="Die Thriftherm-Karte und die Raumkarte, mit Beispieldaten" width="720" src="https://raw.githubusercontent.com/alpha-uniform/thriftherm/main/images/cards_de.png"></p>
 
+## Warum es Thriftherm gibt
+
+Bei mir hing ein Raumregler am eBUS, der nur in seinem eigenen Raum maß. Ein einziger Raum entschied also für die ganze Wohnung: War er warm, blieben andere Räume kalt. Brauchte er Wärme, heizte die Therme überall mit, auch dort, wo gerade niemand war. Warm waren immer nur einzelne Räume. Ich wollte, dass jeder Raum zu seiner Zeit warm ist und die Therme nur so viel liefert, wie die Räume gerade brauchen. Daraus ist Thriftherm entstanden.
+
 ## Was Thriftherm bei dir tut
 
 **Eigene Gastherme über ebusd: der Kern.** Thriftherm wird zum Regler deiner Therme und spricht über [ebusd](https://ebusd.eu) mit ihr. Es hält den Vorlauf so niedrig wie möglich, sperrt den Heizbetrieb, wenn kein Raum Wärme braucht, und lernt für jeden Raum, wie viel Vorlauf er braucht.
@@ -108,7 +112,8 @@ Damit läuft Thriftherm. Andere Geräte gehen genauso, solange sie in Home Assis
 |--------|----------------------------|--------|-----------|
 | Vaillant atmoTEC plus VCW 194/4-5 | `bai` / `bai.308523` | geprüft, Schreibtest bestanden | Entwickler |
 | Vaillant atmoTEC pro VUW PL 240/3-3M | `bai` / `bai.308523` | vom Besitzer geprüft, Schreibtest bestanden, Rückfall zum Drehknopf nach rund 15 min | [jwarzecha](https://github.com/jwarzecha) ([#4](https://github.com/alpha-uniform/thriftherm/issues/4)) |
-| Vaillant ecoTEC plus VCW AT 196/5-5 R2 | `bai` / `bai.<article-no>` | liest über ebusd (mit eBUS Adapter Shield C6), aktive Steuerung seit November 2026, Rückmeldung zum Schreiben offen | Nutzer im simon42-Forum |
+| Vaillant ecoTEC plus VCW AT 196/5-5 R2 | `bai` / `bai.<article-no>` | aktive Steuerung seit November 2026 (eBUS Adapter Shield C6), `SetMode` kommt an | Nutzer im simon42-Forum |
+| Protherm Panther Condens 15 KKO-CS/1 | `bai` / Produkt <article-no> | `SetMode` vom Besitzer geprüft, `FlowTempDesired` folgt sofort; Rückfall auf das Bedienfeld nach 14–36 min; nur ohne Thermolink am Bus | [honzalilak](https://github.com/honzalilak) ([ebusd #1827](https://github.com/john30/ebusd/discussions/1827)) |
 | Vaillant VCW DE 244/4-5-HL R1 (2011, Teillast auf 10 kW) | noch offen | im Betrieb geprüft mit eBUS Adapter Shield C5: Heizsperre und Freigabe werden angenommen (Brenner startet eine Minute nach der Freigabe) | [elektroduell](https://github.com/elektroduell) ([#7](https://github.com/alpha-uniform/thriftherm/issues/7)) |
 
 Jede Therme kommt als Profil dazu: welche ebusd-Nachrichten ihre Werte liefern und welche Nachricht den Sollwert annimmt. Ich kann nicht jede Therme selbst testen. Jede weitere Therme kommt über Daten dazu, die ihre Besitzer teilen – **deine Therme kann die nächste sein**: Öffne ein [Issue mit Thermendaten](https://github.com/alpha-uniform/thriftherm/issues/new?template=boiler_data.yml) und nenne Modell, ebusd-Definition und was dir aufgefallen ist. Wer Daten beisteuert, wird auf Wunsch in der Tabelle oben genannt; ohne Angabe bleibt der Eintrag anonym.

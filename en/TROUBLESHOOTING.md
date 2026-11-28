@@ -92,6 +92,10 @@ From 90 °C and with the codes S.53 and S.54 (too little water) Thriftherm relea
 
 No. Thriftherm sends "no value" for the hot water setpoint, and the boiler's knob decides. The only exception is your own choice: with *Keep hot water ready* off, the boiler no longer heats for hot water while no tap is open.
 
+### The circulation pump no longer runs
+
+With a hot water cylinder and a circulation line, the room controller often switched the circulation pump on a schedule. Once the controller is off the bus nobody switches it, and Thriftherm does not take this over: it controls the heating and leaves hot water to the boiler. Create a schedule helper in Home Assistant and switch the pump with an automation through ebusd, if your boiler has a writable message for it (search with `ebusctl find -w` in ebusd). If there is none, ask in the [ebusd discussions](https://github.com/john30/ebusd/discussions); send a raw telegram (`--enablehex`) only when it is confirmed for your model.
+
 ### Home Assistant crashed or is off
 
 The boiler falls back to its knob within 9 to 16 minutes. The thermostats keep their last target.

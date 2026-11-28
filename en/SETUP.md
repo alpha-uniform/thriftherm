@@ -58,6 +58,27 @@ A boiler without eBUS needs a number entity for the flow and a switch for the he
 
 **A central room controller on the eBUS terminal has to go.** If a room controller is already connected to your boiler's eBUS terminal, disconnect it; the eBUS adapter goes on the same terminal. Thriftherm takes over the controller's job, and two controllers on the eBUS would keep overwriting each other's setpoints.
 
+<details>
+<summary>What this looks like on a Vaillant boiler (photos, no warranty)</summary>
+
+An example, not a guide for every boiler. You work inside the casing at your own risk; if in doubt, ask your heating engineer.
+
+1. **Switch off the boiler's power.** There is 230 V right next to the eBUS terminal.
+2. Take the room controller's two wires (for a wireless controller: its receiver's) off the **BUS** terminal and put them aside; do not cut them.
+3. Connect the eBUS adapter's two wires to **BUS**. Polarity does not matter.
+4. Bridges on other terminals (such as *Anl.-Therm.* or *3–4*) stay as they are.
+5. Power the adapter (here via USB-C), close the casing, switch the power back on.
+
+Going back works the same way: adapter wires off, controller wires back onto **BUS**. Nothing on the boiler changes, and fitting or removing it takes only a few minutes each.
+
+<img alt="Terminal strip: eBUS adapter on BUS, 230 V next to it, bridges stay" width="600" src="../images/ebus/anschluss_klemmen_en.jpg">
+
+<img alt="Overview: BUS terminal and eBUS adapter powered via USB-C" width="600" src="../images/ebus/anschluss_uebersicht_en.jpg">
+
+<img alt="Going back: the old controller's two wires onto BUS again" width="450" src="../images/ebus/rueckbau_en.jpg">
+
+</details>
+
 **With a heat pump:** the **heat pump** add-on controls an air conditioner in heating mode, tried on a Midea PortaSplit. You can skip it completely. If you want to use it, it needs the heat pump's climate entity, a smart plug measuring its power, the temperature and humidity of its intake air and the temperature of its outlet air.
 
 ### What works with your equipment

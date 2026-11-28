@@ -58,6 +58,27 @@ Eine Therme ohne eBUS braucht stattdessen eine Zahl-Entität für den Vorlauf un
 
 **Ein zentraler Raumregler an der eBUS-Klemme muss weichen.** Hängt an der eBUS-Klemme deiner Therme schon ein Raumregler, klemmst du ihn ab; an dieselbe Klemme kommt der eBUS-Adapter. Thriftherm übernimmt die Aufgabe des Reglers, und zwei Regler am eBUS würden sich gegenseitig die Vorgaben überschreiben.
 
+<details>
+<summary>So sieht das an einer Vaillant-Therme aus (Fotos, ohne Gewähr)</summary>
+
+Ein Beispiel, keine Anleitung für jede Therme. Du arbeitest im Gehäuse auf eigene Verantwortung; im Zweifel macht es dein Heizungsbauer.
+
+1. **Strom der Therme abschalten.** Neben der eBUS-Klemme liegen 230 V.
+2. Die zwei Adern des Raumreglers (bei einem Funkregler: seines Empfängers) von der Klemme **BUS** lösen und zur Seite legen, nicht abschneiden.
+3. Die zwei Adern des eBUS-Adapters an **BUS** klemmen. Die Polung ist egal.
+4. Brücken an anderen Klemmen (etwa *Anl.-Therm.* oder *3–4*) bleiben, wie sie sind.
+5. Adapter mit Strom versorgen (hier über USB-C), Gehäuse schließen, Strom wieder an.
+
+Zurück geht es genauso: Adapter-Adern ab, Regler-Adern wieder an **BUS**. Am Gerät ändert sich dabei nichts, Ein- und Rückbau dauern jeweils nur wenige Minuten.
+
+<img alt="Klemmleiste: eBUS-Adapter an BUS, 230 V daneben, Brücken bleiben" width="600" src="../images/ebus/anschluss_klemmen_de.jpg">
+
+<img alt="Übersicht: Klemme BUS und eBUS-Adapter mit USB-C" width="600" src="../images/ebus/anschluss_uebersicht_de.jpg">
+
+<img alt="Rückbau: die zwei Adern des alten Reglers wieder an BUS" width="450" src="../images/ebus/rueckbau_de.jpg">
+
+</details>
+
 **Mit Wärmepumpe:** Die **Wärmepumpen**-Erweiterung steuert eine Klimaanlage im Heizbetrieb, erprobt an einer Midea PortaSplit. Du kannst sie ganz weglassen. Willst du sie nutzen, braucht sie die Climate-Entität der Wärmepumpe, einen Zwischenstecker, der ihre Leistung misst, Temperatur und Feuchte ihrer Ansaugluft und die Temperatur ihrer Ausblasluft.
 
 ### Was mit deiner Ausstattung geht

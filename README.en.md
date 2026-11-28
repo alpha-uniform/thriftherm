@@ -14,6 +14,10 @@
 
 <p align="center"><img alt="The Thriftherm card and the room card, with sample data" width="720" src="https://raw.githubusercontent.com/alpha-uniform/thriftherm/main/images/cards_en.png"></p>
 
+## Why Thriftherm exists
+
+My boiler had a room controller on the eBUS that measured only its own room. So a single room decided for the whole flat: when it was warm, other rooms stayed cold. When it needed heat, the boiler heated everywhere, even where nobody was. Only some rooms were ever warm. I wanted every room warm at its own time, with the boiler delivering only as much as the rooms need right now. That is how Thriftherm started.
+
 ## What Thriftherm does for you
 
 **Own gas boiler on ebusd: the core.** Thriftherm becomes your boiler's controller and talks to it through [ebusd](https://ebusd.eu). It keeps the flow temperature as low as possible, blocks heating when no room needs heat, and learns for every room how much flow it needs.
@@ -109,7 +113,8 @@ This is what Thriftherm is developed on. Other devices work the same way as long
 |--------|----------------------------|--------|-----------|
 | Vaillant atmoTEC plus VCW 194/4-5 | `bai` / `bai.308523` | verified, write test passed | maintainer |
 | Vaillant atmoTEC pro VUW PL 240/3-3M | `bai` / `bai.308523` | verified by its owner, write test passed, back to the knob after about 15 min | [jwarzecha](https://github.com/jwarzecha) ([#4](https://github.com/alpha-uniform/thriftherm/issues/4)) |
-| Vaillant ecoTEC plus VCW AT 196/5-5 R2 | `bai` / `bai.<article-no>` | reads over ebusd (with an eBUS Adapter Shield C6), active control since November 2026, feedback on writing still open | a user in the simon42 forum |
+| Vaillant ecoTEC plus VCW AT 196/5-5 R2 | `bai` / `bai.<article-no>` | active control since November 2026 (eBUS Adapter Shield C6), `SetMode` arrives | a user in the simon42 forum |
+| Protherm Panther Condens 15 KKO-CS/1 | `bai` / product <article-no> | `SetMode` verified by its owner, `FlowTempDesired` follows at once; back to the panel after 14–36 min; only without the Thermolink on the bus | [honzalilak](https://github.com/honzalilak) ([ebusd #1827](https://github.com/john30/ebusd/discussions/1827)) |
 | Vaillant VCW DE 244/4-5-HL R1 (2011, part load limited to 10 kW) | still open | checked in operation with an eBUS Adapter Shield C5: block and release are taken (the burner starts a minute after the release) | [elektroduell](https://github.com/elektroduell) ([#7](https://github.com/alpha-uniform/thriftherm/issues/7)) |
 
 Each boiler is added as a profile: which ebusd messages carry its values and which message takes the setpoint. I can only test the boiler in my own home. Every other boiler is added from data its owners share, so **your boiler can be next**: open a [boiler data issue](https://github.com/alpha-uniform/thriftherm/issues/new?template=boiler_data.yml) with the model, the ebusd definition and what you observed. Whoever contributes data is credited in the table above if they wish; without a name the entry stays anonymous.
