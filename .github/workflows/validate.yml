@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 20  # a test that hangs stops the run (review 2026-11-18)
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Install test dependencies
@@ -49,7 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Unused and undefined names, redefinitions (pyflakes rules of ruff)
