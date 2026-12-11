@@ -68,6 +68,7 @@ from ..const import (
     CONF_ROOM_HUMIDITY,
     CONF_ROOM_KEY,
     CONF_ROOM_LEAD_K,
+    CONF_ROOM_SLOW_HEAT_UP,
     CONF_ROOM_NAME,
     CONF_ROOM_PREHEAT_MAX_MIN,
     CONF_ROOM_PRIORITY,
@@ -213,6 +214,7 @@ def room_configs_from_config(rooms: list[Mapping[str, Any]]) -> tuple[RoomConfig
                 cooling_schedule_entity=raw.get(CONF_ROOM_COOLING_SCHEDULE_ENTITY) or None,
                 preheat_max_s=_minutes_as_s(raw.get(CONF_ROOM_PREHEAT_MAX_MIN)),
                 lead_k=_lead_k(raw.get(CONF_ROOM_LEAD_K)),
+                slow_heat_up=raw.get(CONF_ROOM_SLOW_HEAT_UP) is True,
                 valve_entities=valves,
                 valve_opening=bool(valves) and raw.get(CONF_ROOM_VALVE_CONTROL) == VALVE_CONTROL_OPENING,
                 valve_force=raw.get(CONF_ROOM_VALVE_CONTROL) if valves and raw.get(CONF_ROOM_VALVE_CONTROL) in (

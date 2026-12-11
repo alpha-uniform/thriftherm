@@ -104,6 +104,28 @@ def level_at(
     return level, next_level_change(week, end, level, comfort_temp, setback_temp)
 
 
+def lasting_block_start(week: Week, start: datetime, comfort_temp: float, min_s: float) -> datetime | None:
+    """From the start of a schedule helper's next block, the first block whose comfort lasts at least `min_s`.
+
+    A block too short to heat for is no comfort start (forum report 2026-11-27: while away, the schedules
+    were set to one second after midnight, and each evening the rooms preheated for that second). Blocks that follow
+    each other count as one (comfort_run_end). None: no such block within a week.
+    """
+    at = start
+    while at - start < timedelta(days=7):
+        block = block_starting(week, at)
+        if block is None:
+            return at  # not a block of this week: what the helper says is kept
+        end = comfort_run_end(week, block[0], comfort_temp if block[1] is None else block[1], comfort_temp)
+        if end is None or (end - at).total_seconds() >= min_s:
+            return at
+        following = next_block_start(week, end, comfort_temp)
+        if following is None:
+            return None
+        at = following[0]
+    return None
+
+
 def next_block_start(week: Week, at: datetime, comfort_temp: float) -> tuple[datetime, float] | None:
     """The first block of a schedule helper that starts after `at` (local time), and the temperature it asks for
     (`comfort_temp` when it names none); None: none within a week."""

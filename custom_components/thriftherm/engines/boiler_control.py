@@ -48,9 +48,9 @@ from ..const import (
     SOURCE_BOILER,
     SOURCE_BOTH,
 )
-from ..models import BoilerCommand
+from ..models import BoilerCommand, RoomResult
 from . import boiler_learning as learning
-from . import boiler_limit, heat_up
+from . import boiler_limit, flow_driver, heat_up
 from . import boiler_load as load
 from .boiler_learning import BURNING_GAS_W
 from .heat_call import CALL_CALLING
@@ -67,6 +67,9 @@ RAMP_WINDOW_S = 600.0
 # lockout of 20 minutes at most, so a status that says lockout for longer is stale.
 LOCKOUT_HOLD_MAX_S = 1800.0
 DEMAND_BOOST_K = 8.0  # added at 100 % room demand
+# A quick heat-up asks for this much above its room's line, whatever its demand (asked in the forum 2026-12-01: with the
+# curve's flow the room warmed no faster). It pauses all learning (coordinator) and judges no heat-up extra.
+QUICK_HEAT_UP_K = 15.0
 
 # Hot water on a combi boiler heats the primary exchanger, and the circuit sensors
 # see it: return above flow, flow far above anything the heating curve asks for.
@@ -94,6 +97,9 @@ WARM_START_GAS_S = HOT_WATER_SIGN_S
 # 10:32, still 52 °C at 10:42, 46 °C at 10:50): the flow is no sign of hot water in that time.
 WARM_START_COOL_S = 1200.0
 HOT_WATER_ABOVE_SETPOINT_K = 15.0  # flow far above the heating flow we sent (burner overshoot stays below)
+# ... measured against the flow sent before a drop for this long: the circuit is still as hot as before (review 27.11., #7:
+# the balancing run lowered the flow by half its range at once)
+HOT_WATER_DROP_S = 900.0
 HOT_WATER_SHOWN_S = 600.0  # how long "hot water active" stays on after the last sign, given the polling lag
 # With a status code the boiler says hot water itself for as long as it lasts, so there is no gap
 # between signs to bridge: two minutes cover a status read that fails or comes late.
@@ -184,6 +190,15 @@ def hot_water_suspected(
     return return_c is not None and return_c - flow_c > HOT_WATER_REVERSE_SPREAD_K
 
 
+def _flow_measured_against(mem: BoilerMemory, now: float) -> float | None:
+    """The flow sent, or the one before a drop within HOT_WATER_DROP_S if that was higher."""
+    if mem.last_flow is None:
+        return None
+    if mem.flow_drop_from is not None and mem.flow_drop_ts is not None and now - mem.flow_drop_ts < HOT_WATER_DROP_S:
+        return max(mem.last_flow, mem.flow_drop_from)
+    return mem.last_flow
+
+
 def _heating_after_all(inp: BoilerInputs, mem: BoilerMemory, now: float) -> bool:
     """A recent hot water guess that the boiler's status code now contradicts."""
     seen = mem.hot_water_seen_ts
@@ -223,7 +238,7 @@ def decide(inp: BoilerInputs, mem: BoilerMemory) -> tuple[BoilerCommand, BoilerM
         inp.params.boiler_flow_max,
         gas_w=inp.gas_power_w,
         heating_blocked=block_in_force,
-        heating_flow_c=mem.last_flow if sent and mem.state == BOILER_PLAN_HEAT else None,
+        heating_flow_c=_flow_measured_against(mem, now) if sent and mem.state == BOILER_PLAN_HEAT else None,
         reported_mode=inp.reported_mode,
         status_known=inp.status_known,
         exchanger_kept_warm=block_in_force and since_warm is not None and since_warm < WARM_START_COOL_S,
@@ -270,18 +285,63 @@ NO_CLASS = {"class_in_use": None, "class_candidate": None, "class_candidate_sinc
 
 
 def _boosts(mem: BoilerMemory, calling: list) -> dict[str, float]:
-    """What each calling room asks for on top of its line: the demand boost and its heat-up extra."""
-    return {r.key: DEMAND_BOOST_K * (r.demand or 0.0) + heat_up.extra_k(mem.heat_up, r) for r in calling}
+    """What each calling room asks for on top of its line: the demand boost and its heat-up extra; none for a room that
+    may heat up slowly (plan Abgleich §6a), here as well, or the learning reckoned with boosts it never got."""
+    return {
+        r.key: QUICK_HEAT_UP_K if r.boost_active
+        else 0.0 if r.slow_heat_up else DEMAND_BOOST_K * (r.demand or 0.0) + heat_up.extra_k(mem.heat_up, r)
+        for r in calling
+    }
 
 
 def _needs(inp: BoilerInputs, mem: BoilerMemory, boosts: dict[str, float], cell: str | None) -> dict[str, float]:
-    """What each room that wants heat needs added to the curve: its own line and, while it calls, its boosts."""
+    """What each room that wants heat needs added to the curve: its own line and, while it calls, its boosts.
+
+    A room that may heat up slowly (plan Abgleich §6a) gets no boosts, and while other rooms want heat no more than the
+    most of theirs: it heats longer instead of driving the flow for all (`_slow_capped`)."""
     base = correction(mem, inp.outdoor_c, cell)
-    needs = {}
+    lines = {}
     for r in load.wanting_rooms(inp.rooms):
-        line = base if cell is None else correction(mem, inp.outdoor_c, load.room_cell(load.class_of(cell), r.key))
-        needs[r.key] = line + boosts.get(r.key, 0.0)
+        lines[r.key] = base if cell is None else correction(mem, inp.outdoor_c, load.room_cell(load.class_of(cell), r.key))
+    slow = _slow_rooms(inp)
+    needs = {k: line + (0.0 if k in slow else boosts.get(k, 0.0)) for k, line in lines.items()}
+    # held only to rooms that call: one the stall rule gave up on wants heat but calls for none (review 27.11.)
+    calling = {r.key for r in load.calling_rooms(inp.rooms)}
+    fast = [k for k in needs if k not in slow and k in calling]
+    if fast:
+        most = max(needs[k] for k in fast)
+        needs = {k: min(n, most) if k in slow else n for k, n in needs.items()}
     return needs
+
+
+def _slow_rooms(inp: BoilerInputs) -> set[str]:
+    return {r.key for r in load.wanting_rooms(inp.rooms) if r.slow_heat_up and not r.boost_active}
+
+
+def _slow_capped(inp: BoilerInputs, mem: BoilerMemory, boosts: dict[str, float], cell: str | None) -> tuple[str, ...]:
+    """The rooms that may heat up slowly whose own line lies above what the other rooms ask for now."""
+    slow = _slow_rooms(inp)
+    if not slow or cell is None:
+        return ()
+    needs = _needs(inp, mem, boosts, cell)
+    own = {k: correction(mem, inp.outdoor_c, load.room_cell(load.class_of(cell), k)) for k in slow if k in needs}
+    return tuple(sorted(k for k, line in own.items() if line > needs[k] + 1e-9))
+
+
+CAP_HOLD_S = load.LAG_MIN_CALL_S  # a cap counts this long after it ended: the trend still holds the capped time
+
+
+def capped_rooms(
+    rooms: tuple[RoomResult, ...], capped: tuple[str, ...], since: dict[str, float] | None = None, now_ts: float | None = None
+) -> tuple[RoomResult, ...]:
+    """The rooms with those held to the others' flow marked, now or within CAP_HOLD_S: their slow rise is no evidence
+    about the flow (as for a valve open in part, boiler_load.valve_limited)."""
+    held = set(capped)
+    if since and now_ts is not None:
+        held |= {k for k, ts in since.items() if now_ts - ts < CAP_HOLD_S}
+    if not held and not any(r.flow_capped for r in rooms):
+        return rooms
+    return tuple(replace(r, flow_capped=r.key in held) for r in rooms)
 
 
 def _need(inp: BoilerInputs, mem: BoilerMemory, boosts: dict[str, float], cell: str | None) -> tuple[float, str | None]:
@@ -292,8 +352,12 @@ def _need(inp: BoilerInputs, mem: BoilerMemory, boosts: dict[str, float], cell: 
     in use (`cell`) holds.
     """
     best, set_by = correction(mem, inp.outdoor_c, cell), load.room_of(cell)
-    for room, need in _needs(inp, mem, boosts, cell).items():
-        if need > best + 1e-9:
+    needs = _needs(inp, mem, boosts, cell)
+    calling = {r.key for r in load.calling_rooms(inp.rooms)}
+    slow = _slow_rooms(inp)
+    slow = slow if any(k not in slow and k in calling for k in needs) else set()  # no other room calls: as any room
+    for room, need in needs.items():
+        if room not in slow and need > best + 1e-9:
             best, set_by = need, room
     return best, set_by
 
@@ -349,7 +413,32 @@ def _book_operation(inp: BoilerInputs, mem: BoilerMemory, cell: str | None) -> B
     return replace(mem, lines=lines, lines_seen_ts=now)
 
 
+def _day(inp: BoilerInputs) -> float:
+    """The day a cycle is booked to: local midnight where the coordinator hands it over, else the UTC day."""
+    if inp.day_start_ts is not None:
+        return inp.day_start_ts
+    return inp.now_ts - inp.now_ts % flow_driver.DAY_S
+
+
+def _book_driver(inp: BoilerInputs, mem: BoilerMemory, set_by: str | None, lines: dict[str, float]) -> BoilerMemory:
+    """Book the time since the last cycle to the room that set the flow, with how far its line lay above the others'
+    (engines/flow_driver.py); its valve counts as fully open where the valves show an opening limit of 100 %."""
+    now = inp.now_ts
+    gap = 0.0 if mem.drivers_ts is None else now - mem.drivers_ts
+    if not 0.0 < gap <= load.MAX_GAP_S:
+        return replace(mem, drivers_ts=now)
+    room = next((r for r in inp.rooms if r.key == set_by), None)
+    opening = None if room is None else room.valve_opening_pct
+    full = None if opening is None or room.boiler_call != CALL_CALLING else opening >= 99.0
+    drivers = flow_driver.book(mem.drivers, _day(inp), gap / 3600.0, set_by, lines, full)
+    return replace(mem, drivers=drivers, drivers_ts=now)
+
+
 def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bool) -> tuple[BoilerCommand, BoilerMemory]:
+    # the rooms held to the others' flow in the last cycle: their rise says nothing about their line (plan Abgleich §6a)
+    inp = replace(inp, rooms=capped_rooms(inp.rooms, mem.slow_capped, mem.slow_capped_ts, inp.now_ts))
+    # a room that may heat up slowly has no heat-up of its own: no extra, and no pause of the learning for it
+    paced = tuple(r for r in inp.rooms if not r.slow_heat_up)
     p = inp.params
     now = inp.now_ts
     at_limit = False  # the boiler at its own limit (engines/boiler_limit.py), judged below once the plan is known
@@ -373,10 +462,12 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
     if cell is not None:
         wanting = load.wanting_rooms(inp.rooms)
         if heating_rooms and wanting:
-            mem = replace(mem, cell_rooms=tuple(sorted(r.key for r in wanting)))
+            # a room that may heat up slowly sets no line while another room wants heat (plan Abgleich §6a)
+            fast = [r for r in wanting if not r.slow_heat_up] or wanting
+            mem = replace(mem, cell_rooms=tuple(sorted(r.key for r in fast)))
         cell = load.deciding_cell(mem.lines, cell, mem.cell_rooms, mem.offset_k, mem.slope_k, cold)
 
-    def command(plan: str, send: bool, text: str | None, flow: float | None, disable: bool, reason: str, *, curve=None, blockers=(), waiting=None) -> BoilerCommand:
+    def command(plan: str, send: bool, text: str | None, flow: float | None, disable: bool, reason: str, *, curve=None, blockers=(), waiting=None, next_flow=None) -> BoilerCommand:
         # what is shown is the line in use: that of the room that sets the flow, or the common correction
         if flow_cell:
             shown = load.line_of(mem.lines, flow_cell, mem.offset_k, mem.slope_k)
@@ -390,6 +481,7 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
             disable_hc=disable,
             reason=reason,
             curve_flow=curve,
+            next_flow=next_flow,
             offset_k=round(correction(mem, inp.outdoor_c, flow_cell), 2),
             offset_level_k=round(shown.level_k, 2),
             offset_slope_k=round(shown.slope_k, 2),
@@ -414,6 +506,9 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
             throttle_rooms=throttle_rooms,
             throttle_behind=throttle_behind,
             curve_by_load=load.summary(mem.lines, cold, mem.offset_k, mem.slope_k),
+            flow_driver=flow_driver.shown(mem.drivers, _day(inp)),
+            flow_driver_clear=flow_driver.clear_case(mem.drivers, _day(inp)),
+            slow_capped=slow_capped,
             heat_up_k=(
                 {room: round(s.extra_k, 1) for room, s in mem.heat_up.items() if s.extra_k > 0.0} or None
                 if p.boiler_heat_up_rate_k_h > 0.0
@@ -433,11 +528,12 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
     flow_for_rooms: float | None = None
     throttle_rooms: tuple[str, ...] = ()
     throttle_behind: tuple[str, ...] = ()
+    slow_capped: tuple[str, ...] = ()
     flow_cell = cell  # the line of the room that sets the flow: the one the learning moves
 
     def not_ours(mem: BoilerMemory) -> BoilerMemory:
         # a heat-up's rise in this time says nothing about the flow: it is measured afresh
-        return replace(mem, heat_up=heat_up.follow(mem.heat_up, inp.rooms, p.boiler_heat_up_rate_k_h, now, False, False))
+        return replace(mem, heat_up=heat_up.follow(mem.heat_up, paced, p.boiler_heat_up_rate_k_h, now, False, False))
 
     if inp.control_mode == CTRL_OFF:
         # Nothing is sent, so the boiler goes back to its knob as after an outage: a block sent once the
@@ -470,7 +566,8 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
     # In heat pump only mode the user asked for no gas: only frost releases the boiler. The advice reaches
     # it as "boiler" there too while the unit is held by hand, waits or cannot deliver (advisor.boiler_source).
     comfort = inp.op_mode not in (MODE_OFF, MODE_HEAT_PUMP_ONLY) and inp.advice_source in (SOURCE_BOILER, SOURCE_BOTH)
-    need = frost or comfort
+    forced = inp.forced_flow_c is not None and inp.op_mode != MODE_OFF
+    need = frost or comfort or forced
     reason = "frost_protection" if frost and inp.advice_source not in (SOURCE_BOILER, SOURCE_BOTH) else ("room_demand" if need else "no_room_needs_boiler")
     if inp.op_mode == MODE_OFF and not frost:
         reason = "summer_mode"
@@ -503,10 +600,14 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
     # The heat-up's own rule: the rooms' rise, judged on any heating burn. The hour after hot water
     # holds back the spread, not this (see HOT_WATER_HOLDOFF_S).
     mem = replace(
-        mem, heat_up=heat_up.follow(mem.heat_up, inp.rooms, p.boiler_heat_up_rate_k_h, now, burning, judging, mem.flow_held)
+        # a quick heat-up raises the flow for all: no room's rise in it says anything about its own extra
+        mem, heat_up=heat_up.follow(
+            mem.heat_up, paced, p.boiler_heat_up_rate_k_h, now, burning,
+            judging and not any(r.boost_active for r in paced), mem.flow_held,
+        )
     )
     if wanted_state == BOILER_PLAN_HEAT:
-        heating_up = tuple(heat_up.in_force(mem.heat_up, inp.rooms))
+        heating_up = tuple(heat_up.in_force(mem.heat_up, paced))
         if heating_up or any(r.short_preheat for r in load.wanting_rooms(inp.rooms)):
             # a boiler cycling on the higher flow would teach the curve to go down, and a room cold at the start of
             # its block by choice, or brisk in it, says nothing about the flow in either direction (issue #6)
@@ -529,15 +630,26 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
             mem = replace(mem, outvoted=tuple(sorted({*mem.outvoted, *others})))
         # at its own limit, more is sent than the curve asks while a room is short of its plan, beginning with what
         # the rooms rose reliably with before (engines/boiler_limit.py)
-        mem = boiler_limit.begin(mem, boiler_limit.key(flow_cell, inp.outdoor_c), now, start_learned=comfort)
+        mem = boiler_limit.begin(
+            mem, boiler_limit.key(flow_cell, inp.outdoor_c), now, start_learned=comfort, outdoor_c=inp.outdoor_c
+        )
         most = boiler_limit.most_c(p)
         lag_k = load.lag_deficit_k(p.call_on_k)
         short, ample = boiler_limit.verdict(inp.rooms, lag_k)
+        # A flow that is not the curve's teaches the limit nothing: the balancing run's, and the one raised for a quick
+        # heat-up, also for the rooms judged beside the one heated up (audit 2026-12: 6 K went down to 1 in three hours
+        # and a phase was recorded, with the flow at its cap throughout).
+        quick = any(r.boost_active for r in heating_rooms)
+        curve_flow_sent = inp.forced_flow_c is None and not quick
         if inp.control_mode == CTRL_ACTIVE:
             judged = bool(boiler_limit.judged_rooms(inp.rooms, lag_k))
-            mem = boiler_limit.observe(mem, at_limit, short, ample, now, judged=judged)
-        mem = boiler_limit.compensate(mem, at_limit, short, ample, now, most - (curve + need + mem.comp_k))
+            if curve_flow_sent:
+                mem = boiler_limit.observe(mem, at_limit, short, ample, now, judged=judged)
+        if curve_flow_sent:
+            mem = boiler_limit.compensate(mem, at_limit, short, ample, now, most - (curve + need + mem.comp_k))
         flow = asked = curve + need + min(mem.comp_k, max(most - (curve + need), 0.0))
+        if inp.forced_flow_c is not None:
+            flow = inp.forced_flow_c  # the balancing run tests this flow, nothing on top (plan Abgleich §6)
         if frost:
             flow = max(flow, 40.0)
         # more would not reach the radiators: at the maximum, or swallowed by the minimum
@@ -553,7 +665,6 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
         in_overrun = _in_overrun(inp.reported_mode, inp.gas_power_w)
         lockout_since = (now if mem.lockout_since_ts is None else mem.lockout_since_ts) if in_overrun else None
         mem = replace(mem, lockout_since_ts=lockout_since)
-        quick = any(r.boost_active for r in heating_rooms)
         holding = lockout_since is not None and now - lockout_since < LOCKOUT_HOLD_MAX_S and not (frost or quick)
         # The flow sent last, but no lower than the minimum: one raised in the options since would otherwise be
         # undercut for a few ramp windows, 35 °C sent with a minimum of 45 (review 2026-11-08).
@@ -569,6 +680,7 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
             # must not restart with every cycle, or 5 K per 10 min becomes 5 K per minute
             base = max(mem.ramp_from, p.boiler_flow_min) if mem.ramp_from is not None else last_flow
             since = mem.ramp_since_ts if mem.ramp_since_ts is not None else now
+            since = min(since, now)  # a clock set back: a start in the future counted windows below zero (audit 2026-12)
             limit = base + RAMP_UP_K * (1 + int((now - since) // RAMP_WINDOW_S))
             if limit > last_flow + RAMP_UP_K:
                 # Windows passed while nothing was sent (hands-off, control off, Home Assistant down): they would
@@ -589,24 +701,33 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
             # the bathroom target was clicked up and down for 25 s, every dip restarted the ramp,
             # and the flow went from 45 to 53 °C in 21 seconds.
             mem = replace(mem, ramp_from=None, ramp_since_ts=None)
+        # whatever the hold and the ramp made of it: nothing outside the limits of the options goes to the boiler
+        flow = min(max(flow, p.boiler_flow_min), p.boiler_flow_max)
         disable = False
         needs = _needs(inp, mem, boosts, cell)
         room_flows = {room: round(curve + n, 1) for room, n in needs.items()}
+        slow_capped = _slow_capped(inp, mem, boosts, cell)
+        mem = _book_driver(inp, mem, set_by, {k: n - boosts.get(k, 0.0) for k, n in needs.items()})
         # what is sent on top for the boiler's own limit is no heat the radiators get more of: it cycles, its mean flow
         # is no higher. Held back by the ramp or the maximum, the flow sent is what there is.
         flow_for_rooms = min(flow, max(round_half(curve + need), p.boiler_flow_min))
-        if not frost:
+        if not frost and not inp.free_valves:
             throttle_rooms, throttle_behind = _throttle_rooms(heating_rooms, set_by, needs, need)
     else:
         flow = p.boiler_flow_min
         disable = True
         held = False
         # blocked time is no operation of any class, and none is in use
-        mem = replace(mem, lines_seen_ts=None, **NO_CLASS)
+        mem = replace(mem, lines_seen_ts=None, drivers_ts=None, **NO_CLASS)
         # the next heating run ramps from its own start, not from a rise that ended with this block, and
         # counts a lockout it begins in from its first cycle
         mem = replace(mem, ramp_from=None, ramp_since_ts=None, lockout_since_ts=None)
 
+    recent_caps = {k: ts for k, ts in mem.slow_capped_ts.items() if now - ts < CAP_HOLD_S}
+    mem = replace(mem, slow_capped=slow_capped, slow_capped_ts={**recent_caps, **dict.fromkeys(slow_capped, now)})
+    if mem.last_flow is not None and flow < mem.last_flow:
+        # a drop: the hot water rule measures against the flow before it for a while (`_flow_measured_against`)
+        mem = replace(mem, flow_drop_from=_flow_measured_against(mem, now), flow_drop_ts=now)
     if mem.last_flow is None or flow != mem.last_flow:
         mem = replace(mem, last_flow=flow)
     mem = replace(mem, flow_held=not disable and held)
@@ -618,4 +739,12 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
         mem = replace(mem, block_since_ts=None)
     elif mem.block_since_ts is None:
         mem = replace(mem, block_since_ts=now)
-    return command(wanted_state, due, text, None if disable else flow, disable, reason, curve=curve, waiting=waiting), mem
+    # blocked, nothing is sent: the sensor shows the flow the next run begins with, from the common line (mail 30.11.2026)
+    next_flow = (
+        round_half(min(max(curve + correction(mem, inp.outdoor_c, None), p.boiler_flow_min), p.boiler_flow_max))
+        if disable
+        else None
+    )
+    return command(
+        wanted_state, due, text, None if disable else flow, disable, reason, curve=curve, waiting=waiting, next_flow=next_flow
+    ), mem

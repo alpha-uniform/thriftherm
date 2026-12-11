@@ -14,7 +14,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_DOMAIN, ATTR_ENTITY_ID, ATTR_SERVICE_DATA, EVENT_CALL_SERVICE, UnitOfTemperature
 from homeassistant.core import CALLBACK_TYPE, Context, Event, EventStateChangedData, HomeAssistant, State, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import ConfigEntryError, ServiceValidationError, UnsupportedStorageVersionError
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -98,6 +98,7 @@ from .const import (
     MODE_HEAT_PUMP_ONLY,
     MODE_OFF,
     PUMP_STATE_ON,
+    SAFETY_DEGRADED,
     SAFETY_FALLBACK,
     SAFETY_OK,
     SHORTFALL_ALONE,
@@ -131,6 +132,7 @@ from .engines import (
     room as room_engine,
     room_control,
     safety,
+    valve_caps,
     valve_plan,
     valve_tpi,
 )
@@ -149,7 +151,8 @@ from .engines.learning import (
     HeatRateStats,
     ac_cool_learnable,
 )
-from .engines.boiler_memory import BoilerInputs, BoilerMemory, curve_flow
+from .engines import balance_hints, balancing_run
+from .engines.boiler_memory import BoilerInputs, BoilerMemory, correction, curve_flow
 from .engines.common import as_float, round_half
 from .models import SettingChange
 from .engines.heat_pump_control import ControlInputs, ControlMemory
@@ -202,6 +205,10 @@ SETTING_PAIR_S = 15.0  # a setpoint and a mode changed this close may reach one 
 SETPOINT_SETTLE_S = 1200.0  # after a setpoint change the rooms and their thermostats settle first
 # How long an unload waits for the cycle under way: one call times out after 30 s, and none follows it
 UNLOAD_WAIT_S = 120.0
+# Stage 1 of a Home Assistant stop has 20 seconds for every shutdown job together (core.STOPPING_STAGE_SHUTDOWN_TIMEOUT):
+# the wait for the cycle under way and the hand-back after it must fit, or the valves keep what Thriftherm set (audit 2026-12)
+SHUTDOWN_CYCLE_WAIT_S = 4.0
+SHUTDOWN_HAND_BACK_S = 12.0
 EVALUATION_FAILURES_LET_GO = 3  # cycles in a row whose evaluation raised: the heat pump is let go of, as on Observe only
 
 type ThrifthermConfigEntry = ConfigEntry["ThrifthermCoordinator"]
@@ -264,6 +271,36 @@ def _radiator_can_heat(res: RoomResult) -> bool:
     return res.thermostat_heating is not False and res.valve_unable is None
 
 
+def balancing_hints(coordinator, boiler_cmd, outdoor: float | None) -> dict | None:
+    """The balancing hints from what was learned (engines/balance_hints.py); None without a boiler."""
+    if not coordinator.has_boiler:
+        return None
+    mem = coordinator.boiler_memory
+    cls = mem.class_in_use or boiler_load.CLASS_MAJORITY
+    driver = getattr(boiler_cmd, "flow_driver", None) or {}
+    facts = []
+    for room in coordinator.builder.rooms:
+        key = room.key
+        cool_k = coordinator.cool_rates.rate(key)
+        facts.append(balance_hints.RoomFacts(
+            key=key,
+            episodes=len(coordinator.heat_rates.rates.get(key, {}).get(HEAT_BY_BOILER, [])),
+            reserve_k=coordinator.heat_rates.reserve_k(key, HEAT_BY_BOILER, cool_k),
+            rough=coordinator.heat_rates.rough_k_h_per_k(key, HEAT_BY_BOILER),
+            cool_k=cool_k,
+            cool_episodes=len(coordinator.cool_rates.rates.get(key, [])),
+            # a room only the heat pump heats has no line of its own: it would count as "another room" in the median
+            line_k=None if room.served_by_heat_pump and boiler_load.room_cell(cls, key) not in mem.lines
+            else round(correction(mem, outdoor, boiler_load.room_cell(cls, key)), 2),
+            direct=room.direct,
+            valve_full_share=driver.get("valve_full_share") if driver.get("room") == key else None,
+            heat_pump=room.served_by_heat_pump,
+            lag_share=line.lag_share if (line := mem.lines.get(boiler_load.room_cell(cls, key))) and line.hours > 0 else None,
+            at_max=(getattr(boiler_cmd, "room_flows", None) or {}).get(key, -1e9) >= coordinator.builder.params.boiler_flow_max - 0.5,
+        ))
+    return balance_hints.hints(facts)
+
+
 def _burned_within(burns: Iterable[tuple[float, float]], now_ts: float, within_s: float = 3600.0) -> bool:
     """Whether the burner ran in the last `within_s`: only then does a room well below its target count as heating up."""
     return any(end >= now_ts - within_s for _, end in burns)
@@ -274,8 +311,12 @@ def _memory_after_part(
 ) -> valve_plan.ValveMemory:
     """A valve's memory where its plan went out in part: as before, but the exercise as planned (it goes by the room's
     setpoint whatever became of the writes, review 2026-11-15) and what the writes sent stand for (`Write.memo`):
-    the opening sent and the setpoint held back, the opening was taken for the person's next cycle (review 2026-11-18)."""
+    the opening sent and the setpoint held back, the opening was taken for the person's next cycle (review 2026-11-18).
+    Its position at rest as well: shut or a person's is read at the valve, no write stands for it (30.11.2026)."""
     kept = replace(before, exercise_step=nxt.exercise_step, exercise_ts=nxt.exercise_ts, opened_ts=nxt.opened_ts)
+    kept = replace(kept, **{name: getattr(nxt, name) for name in valve_plan.CLOSING_MEMO})
+    if nxt.opening_left != before.opening_left:
+        kept = replace(kept, opening_before=nxt.opening_before)  # the top of the pair found goes with it
     fields = {name for write in sent for name in write.memo}
     return replace(kept, **{name: getattr(nxt, name) for name in fields}) if fields else kept
 
@@ -376,6 +417,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_drying: dict[str, bool] = {}
         # room engine state
         self.overrides: dict[str, Override] = {}
+        # the balancing run (engines/balancing_run.py): its state, and the result to take into the lines next cycle
+        self.balancing = balancing_run.Run()
         self.drying_states: dict[str, DryingState] = {}
         self.away_return_ts: float | None = None
         # only the date of the return is picked yet (23:59 stands in for the time): away ends then, no pre-heating
@@ -479,6 +522,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._started_ts = time.time()
         self._heat_pump_gone_since: float | None = None  # when the heat pump last went away, while it is
         self._arrived: set[str] = set()  # the inputs that have reported since the start (engines/safety.arrivals)
+        self._sensor_out_since: dict[str, float] = {}  # room sensors out, since when (engines/safety.outages)
         self._frost_rooms: tuple[str, ...] = ()
         self._last_room_plans: dict[str, tuple[str, float | None]] = {}
         self._last_targets: dict[str, float] = {}
@@ -498,6 +542,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.cool_overrides: dict[str, Override] = {}
         self._cool_precool_latch: dict[str, float] = {}  # room -> the block start or return a begun pre-cool is for
         self._failed_cycles = 0  # cycles in a row whose evaluation raised
+        self._bookkeeping_failed = False  # the store or the repairs raised after the last cycle's commands
         self._run_on_after_cooling = False  # the fan runs on after a cooling run: no heat, whatever the season says now
 
     @property
@@ -743,7 +788,14 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     # ------------------------------------------------------------------ lifecycle
     async def async_start(self) -> None:
-        data = await self._store.async_load()
+        try:
+            data = await self._store.async_load()
+        except (NotImplementedError, UnsupportedStorageVersionError) as err:
+            # written by a newer major version (a downgrade): not ours to read, and not to overwrite (audit 2026-12)
+            raise ConfigEntryError(
+                "The stored data was written by a newer version of Thriftherm. Install that version again, or delete "
+                f"the file .storage/{self._store.key} to start without what was learned."
+            ) from err
         if isinstance(data, dict):
             persistence.restore(self, data)
             scopes, rooms = learning_reset.invalidated(data.get("learning_basis"), learning_reset.basis(self.config))
@@ -1053,7 +1105,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._store_dirty = False
         await self._store.async_save(persistence.to_store(self))
 
-    async def async_stop_cycles(self) -> None:
+    async def async_stop_cycles(self, wait_s: float | None = None) -> None:
         """No new cycle, and the one under way finished, before the entry saves and lets go.
 
         Review 2026-11-08: a reload for an options change ran while a cycle was sending. It went on
@@ -1061,13 +1113,47 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         after active control had just been taken back. From here it sends nothing more; the call
         that is out already ends by itself, within its timeout.
         """
+        wait_s = UNLOAD_WAIT_S if wait_s is None else wait_s
         self._unloading = True
         await self.async_shutdown()
         try:
-            async with asyncio.timeout(UNLOAD_WAIT_S), self._debounced_refresh.async_lock():
+            async with asyncio.timeout(wait_s), self._debounced_refresh.async_lock():
                 pass
         except TimeoutError:
-            _LOGGER.warning("thriftherm: the cycle under way did not end within %.0f s, unloading all the same", UNLOAD_WAIT_S)
+            _LOGGER.warning("thriftherm: the cycle under way did not end within %.0f s, going on all the same", wait_s)
+
+    async def async_hand_back_on_shutdown(self) -> None:
+        """Stage 1 of a Home Assistant stop: everything Thriftherm holds goes back while the integrations behind it
+        still run (on EVENT_HOMEASSISTANT_STOP MQTT and ZHA go down themselves), within the 20 seconds that stage has.
+
+        A cycle hanging on a device that does not answer is not waited for longer than a moment: it sends nothing
+        more. The valves driven directly get back what they had (§7), a unit mid-way through a quick heat-up or a
+        drying the rooms' normal target instead of 30 °C or 17 (decided 19.11.), a boiler addressed through entities
+        its release. Side by side, so that one device that does not answer does not use up the time of the others.
+        """
+        await self.async_stop_cycles(SHUTDOWN_CYCLE_WAIT_S)
+
+        async def within(what: str, job: Any) -> bool:
+            try:
+                async with asyncio.timeout(SHUTDOWN_HAND_BACK_S):
+                    await job
+            except TimeoutError:
+                _LOGGER.warning("thriftherm: handing back %s did not finish in the first stage of the stop", what)
+                return False
+            except Exception:  # noqa: BLE001 - one failing hand-back must not take the others along
+                _LOGGER.exception("thriftherm: handing back %s failed", what)
+                return False
+            return True
+
+        boiler_back, _, _ = await asyncio.gather(
+            within("the boiler", self.async_release_boiler(final=True)),
+            within("the valves", self.async_hand_back_valves()),
+            within("the heat pump", self.async_let_go_of_heat_pump(to_rooms_target=True)),
+        )
+        if not boiler_back:
+            # Cut off, it is not handed back: the stop event tries once more, with the time and the repair it has
+            # (review of the audit: the flag of the final hand-back stayed set, and nothing made it up).
+            self._boiler_let_go = False
 
     def _boiler_held(self, now_ts: float) -> bool:
         """Whether signs of a fault keep the boiler from a release it would get: not on its knob, not with one in force."""
@@ -1272,6 +1358,12 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             sent = {key: mem.last_sent_target for key, mem in self.room_ctrl_memory.items()}
         if self.room_control_mode != CTRL_ACTIVE and not leaving:
             return
+        async def one(valve: str, writes: list[valve_plan.Write]) -> None:
+            for write in writes:  # a valve's own writes in their order
+                if not await executors.async_write_valve(self.hass, valve, write, self._own_context()):
+                    break
+
+        jobs = []
         for valve, mem in list(self.valve_ctrl_memory.items()):
             if (only is not None and valve not in only) or valve_driver(self.hass, valve) is not None:
                 continue
@@ -1279,9 +1371,9 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             first = cfg is not None and cfg.valve_entities[0] == valve
             ours_c = (sent.get(cfg.key) if cfg is not None else None) if first else mem.setpoint_c
             target = self._own_targets.get(cfg.key) if cfg is not None else None
-            for write in valve_plan.hand_back(valve_view(self.hass, valve), mem, target, ours_c):
-                if not await executors.async_write_valve(self.hass, valve, write, self._own_context()):
-                    break
+            jobs.append(one(valve, list(valve_plan.hand_back(valve_view(self.hass, valve), mem, target, ours_c))))
+        # the valves side by side: one that does not answer must not use up the time of the others (a stop has 12 s)
+        await asyncio.gather(*jobs)
 
     @property
     def direct_valves(self) -> set[str]:
@@ -1352,10 +1444,16 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if was_active and mode != CTRL_ACTIVE and self.valve_ctrl_memory:
             # the valves driven directly get back what they had, with what was sent still known (§7, review #6)
             sent = {key: mem.last_sent_target for key, mem in self.room_ctrl_memory.items()}
-            self.hass.async_create_task(self.async_hand_back_valves(leaving=True, sent=sent))
+            self.hass.async_create_task(self._async_hand_back_valves_after_the_cycle(sent))
         if self._switch_mode("room", self.room_control_mode, mode, self.room_control_modes):
             self.room_control_mode = mode
             self.room_ctrl_memory.clear()
+
+    async def _async_hand_back_valves_after_the_cycle(self, sent: Mapping[str, float | None]) -> None:
+        """Hand the valves back once the cycle under way has sent what it was sending, as the heat pump is let go of
+        (audit 2026-12: begun at once, a write of that cycle came after the hand-back and stayed on the valve)."""
+        async with self._debounced_refresh.async_lock():
+            await self.async_hand_back_valves(leaving=True, sent=sent)
 
     def room_temperature(self, room: str, kind: str) -> float | None:
         """Comfort or setback temperature: the adjusted value, else the configured one."""
@@ -1422,8 +1520,112 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.info("thriftherm room %s: switched on again on its room climate", room)
             await self._async_changed()
 
+    # ------------------------------------------------------------------ the balancing run (plan Abgleich §6)
+    def balancing_rooms(self) -> tuple[str, ...]:
+        """The rooms a balancing run takes part in: those the boiler heats, not the heat pump; none changed by hand or
+        heating up quickly now (review 27.11.: one such room ended every run at once)."""
+        now = time.time()
+        return tuple(
+            r.key for r in self.builder.rooms
+            if not (self.has_heat_pump and r.served_by_heat_pump)
+            and not ((ov := self.overrides.get(r.key)) is not None and ov.by != balancing_run.TARGET_REASON and ov.until_ts > now)
+            and not self.boosts.get(r.key, 0.0) > now
+        )
+
+    def _local_hour(self, ts: float) -> float:
+        local = dt_util.as_local(dt_util.utc_from_timestamp(ts))
+        return local.hour + local.minute / 60.0
+
+    def _free_night(self, ts: float) -> bool:
+        """The night now or the coming one is followed by a weekend day (public holidays are not known)."""
+        local = dt_util.as_local(dt_util.utc_from_timestamp(ts))
+        day = local if local.hour < balancing_run.NIGHT_UNTIL_H else local + timedelta(days=1)
+        return day.weekday() >= 5
+
+    def _balancing_inputs(self, now_ts: float, rooms: Mapping[str, RoomResult] | None = None) -> balancing_run.Inputs:
+        data = self.data or {}
+        rooms = rooms if rooms is not None else (data.get("rooms") or {})
+        boiler = data.get("boiler")
+        seen = self.boiler_memory.hot_water_seen_ts
+        comfort = {
+            r.key: float(self.room_temps.get(r.key, {}).get("comfort", r.comfort_temp)) for r in self.builder.rooms
+        }
+        params = self.builder.params
+        return balancing_run.Inputs(
+            now_ts=now_ts,
+            local_hour=self._local_hour(now_ts),
+            free_night=self._free_night(now_ts),
+            rooms=tuple(rooms.values()),
+            comfort=comfort,
+            outdoor_c=data.get("outdoor_c"),
+            hot_water=seen is not None and now_ts - seen < balancing_run.HOT_WATER_S,
+            frost=bool(getattr(data.get("safety"), "frost_rooms", ())),
+            boiler_ok=self.has_boiler and getattr(boiler, "available", False) is not False
+            and not boiler_engine.overheated(self.boiler_fault, now_ts),
+            control_active=self.boiler_control_mode == CTRL_ACTIVE,
+            heating_season=not self.cooling_season,
+            normal_flow_c=self._balancing_normal_flow(data.get("outdoor_c")),
+            flow_min_c=params.boiler_flow_min,
+            flow_max_c=params.boiler_flow_max,
+            away=self.mode == MODE_AWAY,
+            load_class=self.boiler_memory.class_in_use or boiler_load.CLASS_MAJORITY,
+            # the run's fixed flow would release a boiler this mode keeps blocked (audit 2026-12)
+            boiler_blocked_by_mode=self.mode == MODE_HEAT_PUMP_ONLY,
+        )
+
+    def _balancing_normal_flow(self, outdoor: float | None) -> float:
+        """The flow that holds the rooms taking part: the curve and the highest of their lines, within the limits; not
+        the flow sent last, which is none while no room calls (review 27.11.)."""
+        params = self.builder.params
+        mem = self.boiler_memory
+        cls = mem.class_in_use or boiler_load.CLASS_MAJORITY
+        rooms = self.balancing.rooms or self.balancing_rooms()
+        line = max((correction(mem, outdoor, boiler_load.room_cell(cls, k)) for k in rooms), default=0.0)
+        return round(min(max(curve_flow(outdoor, params, limited=False) + line, params.boiler_flow_min), params.boiler_flow_max), 1)
+
+    async def async_start_balancing_run(
+        self, until_ts: float | None = None, free_day_only: bool = False, at_once: bool = False,
+    ) -> None:
+        """The button or action: begin a balancing run tonight (or now, at night, or now when asked at once); refused
+        with a reason shown. At once also starts a run that waits for its night; one under way is left alone."""
+        now = time.time()
+        if self.balancing.phase in balancing_run.ACTIVE or (self.balancing.phase != balancing_run.IDLE and not at_once):
+            return
+        # an end asked for holds; else the run takes as long as it needs (balancing_run.LONGEST_S)
+        until = until_ts if until_ts is not None and until_ts > now else None
+        self.balancing = balancing_run.start(
+            self.balancing, self._balancing_inputs(now), self.balancing_rooms(), until, free_day_only, at_once
+        )
+        _LOGGER.info("thriftherm balancing run: %s", self.balancing.reason or self.balancing.phase)
+        await self._async_changed()
+
+    async def async_stop_balancing_run(self) -> None:
+        if self.balancing.phase == balancing_run.IDLE:
+            return
+        self.balancing = balancing_run.stop(self.balancing, time.time())
+        self._sync_balancing_overrides(time.time())
+        _LOGGER.info("thriftherm balancing run stopped")
+        await self._async_changed()
+
+    def _sync_balancing_overrides(self, now_ts: float, targets: Mapping[str, float] | None = None) -> None:
+        """The run's targets as overrides of the schedules (by BALANCING_BY), until it ends; gone once it has."""
+        targets = targets if targets is not None else {}
+        for key, ov in list(self.overrides.items()):
+            if ov.by == balancing_run.TARGET_REASON and key not in targets:
+                del self.overrides[key]
+        until = self.balancing.until_ts or now_ts
+        for key, target in targets.items():
+            held = self.overrides.get(key)
+            if held is not None and held.by != balancing_run.TARGET_REASON:
+                continue  # a change by hand since: the run sees it and ends
+            if held is None or held.target != target or held.until_ts != until:
+                self.overrides[key] = Override(target, until, now_ts, balancing_run.TARGET_REASON)
+
     async def async_clear_override(self, room: str | None) -> None:
         """End what was changed by hand: one room's override, or everything and the heat pump's too."""
+        if self.balancing.phase in balancing_run.ACTIVE and (room is None or room in self.balancing.rooms):
+            # "back to automatic" ends a balancing run too: its targets are overrides of the schedules
+            self.balancing = balancing_run.end(self.balancing, time.time(), "target_changed")
         if room is None:
             self.overrides.clear()
             self.cool_overrides.clear()
@@ -1511,6 +1713,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         scopes = set(scopes)
         if learning_reset.SCOPE_BOILER in scopes:
             self.boiler_memory = boiler_learning.reset(self.boiler_memory, boiler_rooms)
+            if self.balancing.phase == balancing_run.IDLE:
+                self.balancing = balancing_run.Run()  # the runs' log goes with the lines they set (plan Abgleich §6.4)
             # what a room still shows of its last call is forgotten with it, or it would be taken in again
             gone = None if boiler_rooms is None else set(boiler_rooms)
             self.call_memory = {
@@ -1545,6 +1749,11 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             now = time.time()
             self.overrides = {k: o for k, o in self.overrides.items() if o.until_ts > now}
+            # the balancing run's targets for this cycle, from the run as the last cycle left it (or a start since)
+            if self.balancing.phase in balancing_run.ACTIVE:
+                self._sync_balancing_overrides(now, balancing_run.targets(self.balancing, self._balancing_inputs(now)))
+            else:
+                self._sync_balancing_overrides(now)
             self.boosts = {k: t for k, t in self.boosts.items() if t > now}
             if self.mode == MODE_AWAY and self.away_return_ts is not None and self.away_return_ts <= now:
                 _LOGGER.info("thriftherm: return time reached, leaving away mode")
@@ -1577,6 +1786,9 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # heated on at 30 °C for as long as it failed (review 2026-11-13). Not at the first failure, which
                 # would end every quick heat-up for one bad cycle.
                 await self.async_let_go_of_heat_pump()
+            if self._failed_cycles >= EVALUATION_FAILURES_LET_GO and not self._unloading:
+                # nothing is controlled any more, and unavailable entities say nothing: a repair, until a cycle runs
+                issues.async_raise_evaluation_failing(self.hass, f"{type(err).__name__}: {err}"[:200])
             raise UpdateFailed(f"evaluation failed: {err}") from err
         self._failed_cycles = 0
         # The executors never raise and give up after a timeout, so every command below is tried and
@@ -1586,7 +1798,12 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self.has_boiler and self.boiler_entities:
             await self._async_command_boiler_entities(boiler_cmd)
         elif self.has_boiler and self.boiler_control_mode == CTRL_ACTIVE and boiler_cmd.send and boiler_cmd.payload:
-            if self._unloading or not await executors.async_send_setmode(self.hass, self.boiler_setmode_topic, boiler_cmd.payload):
+            sent = not self._unloading and await executors.async_send_setmode(
+                self.hass, self.boiler_setmode_topic, boiler_cmd.payload, self._boiler_log_level
+            )
+            if not self._unloading:
+                self._boiler_send_failed = not sent  # warned about once per outage, as on the entity path (audit 2026-12)
+            if not sent:
                 # Not carried out, as on the entity path: due again next cycle, and no block counts as in force,
                 # or a changed telegram waited for the keep-alive (review 2026-11-08).
                 self.boiler_memory = replace(self.boiler_memory, last_payload=None, last_send_ts=None, block_since_ts=None)
@@ -1641,6 +1858,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 entity = climate_of.get(room_cmd.room)
                 if not (room_cmd.send and room_cmd.target is not None and entity):
                     continue
+                if self.room_control_mode != CTRL_ACTIVE:
+                    break  # left while the calls before were out
                 # asked anew for each room: an unload may begin while the calls before it are out
                 if self._writes_held(room_cmd.target) or self._asked_meanwhile(entity, cycle_ts, setpoint_only=True):
                     # planned without what somebody just asked for, or nothing may be written now: not sent,
@@ -1649,9 +1868,19 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         self.room_ctrl_memory[room_cmd.room] = self._room_memory_before[room_cmd.room]
                     continue
                 await executors.async_set_thermostat(self.hass, entity, room_cmd, self._own_context())
+        if self.room_control_mode == CTRL_ACTIVE:
             await self._async_send_valves(result.get("valve_plans", {}), cycle_ts)
-        await self.async_save_store()
-        await issues.async_sync(self.hass, self, result)
+        # The commands are out: a failure in the bookkeeping after them must not turn the cycle into a failed one (every
+        # entity unavailable, the result lost) - said once per series (audit 2026-12).
+        try:
+            await self.async_save_store()
+            await issues.async_sync(self.hass, self, result)
+        except Exception:  # noqa: BLE001
+            if not self._bookkeeping_failed:
+                _LOGGER.exception("thriftherm: saving or the repairs failed after the commands of the cycle")
+            self._bookkeeping_failed = True
+        else:
+            self._bookkeeping_failed = False
         return result
 
     def _writes_held(self, temperature: float | None) -> bool:
@@ -2134,12 +2363,15 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         gone = snapshot.heat_pump.configured and not snapshot.heat_pump.available
         self._heat_pump_gone_since = (self._heat_pump_gone_since or now_ts) if gone else None
         heat_pump_gone_s = None if self._heat_pump_gone_since is None else now_ts - self._heat_pump_gone_since
+        # a room sensor out for a moment is no fault yet (safety.SENSOR_BLIP_S): the valve's reading stands in quietly
+        self._sensor_out_since, brief = safety.outages(self._sensor_out_since, snapshot, now_ts)
         safety_res: SafetyResult = safety.evaluate(
             snapshot, rooms, self._frost_rooms, boiler_overheated=boiler_engine.overheated(self.boiler_fault, now_ts),
             celsius=self.celsius,
             # inputs that have not arrived after a start are no fault yet; the boiler waits for them as long
             arrived=frozenset(self._arrived) if starting else None,
             heat_pump_gone_s=heat_pump_gone_s,
+            brief=brief,
         )
         self._frost_rooms = safety_res.frost_rooms
         boiler_res: BoilerResult = boiler_engine.evaluate(snapshot.boiler, snapshot.prices)
@@ -2344,6 +2576,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         boiler_issues = [i for i in safety_res.issues if not i.startswith(HEAT_PUMP_ISSUE_PREFIX)]
         if safety_res.state == SAFETY_FALLBACK or (safety_res.state != SAFETY_OK and boiler_issues):
             learning_blocked.append(f"safety_{safety_res.state}")
+        elif brief:
+            learning_blocked.append(f"safety_{SAFETY_DEGRADED}")  # a sensor blip is no message yet, but no lesson either
         settling = now_ts - self._last_target_change_ts < SETPOINT_SETTLE_S
         if settling:
             learning_blocked.append("setpoint_recently_changed")
@@ -2363,6 +2597,15 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         reported = None if self.boiler_entities else self.boiler_profile.reported_mode(boiler_res.state_number)
         if no_new_release or reported == BOILER_REPORTS_FAULT:
             learning_blocked.append("boiler_fault")  # a flow of 100 °C and a room that stays cold say nothing about the curve
+        # the balancing run, one step with this cycle's rooms (engines/balancing_run.py): it pauses the learning, may send
+        # its flow and keep every valve fully open, and ends with a result taken into the lines below
+        run_result = None
+        run_out = balancing_run.Out()
+        if self.balancing.phase != balancing_run.IDLE:
+            self.balancing, run_out = balancing_run.step(self.balancing, self._balancing_inputs(now_ts, rooms))
+            run_result = run_out.result
+        if run_out.learning_paused:
+            learning_blocked.append("balancing_run")
         learning_allowed = not learning_blocked
         # For an hour after hot water the circuit's spread says nothing, and the boiler control
         # holds the spread back itself for that long. What the rooms show stays evidence: with
@@ -2388,6 +2631,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             blocked is None and command.plan == HEAT_PUMP_PLAN_HEAT and heat_pump_acts and not start_failing,
             bool(safety_res.frost_rooms),
         )
+        # how far each room's valves may open: "fully open" for the room that drives the flow (engines/flow_driver.py)
+        openings_now = self._valve_openings()
         boiler_cmd, self.boiler_memory = boiler_control.decide(
             BoilerInputs(
                 now_ts=now_ts,
@@ -2402,10 +2647,13 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
                 or (heat_pump_pending and heat_pump_gone_s is not None and heat_pump_gone_s <= HEAT_PUMP_DROPOUT_S),
                 rooms=tuple(
-                    replace(res, boiler_call=heat_call.CALL_IDLE) if key in left_to_unit
-                    # limited by the flow a while ago: its slow rise says nothing about the flow yet (boiler_load.counts)
-                    else replace(res, valve_limited_s=round(max(now_ts - self._valve_limited_ts[key], 0.0), 1))
-                    if key in self._valve_limited_ts else res
+                    replace(
+                        replace(res, boiler_call=heat_call.CALL_IDLE) if key in left_to_unit
+                        # limited by the flow a while ago: its slow rise says nothing about the flow yet (boiler_load.counts)
+                        else replace(res, valve_limited_s=round(max(now_ts - self._valve_limited_ts[key], 0.0), 1))
+                        if key in self._valve_limited_ts else res,
+                        valve_opening_pct=openings_now.get(key),
+                    )
                     for key, res in rooms.items()
                 ),
                 frost_rooms=safety_res.frost_rooms,
@@ -2438,6 +2686,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     else None if snapshot.boiler.pump_state is None else snapshot.boiler.pump_state == PUMP_STATE_ON
                 ),
                 learning_allowed=learning_allowed,
+                forced_flow_c=run_out.flow_c,
+                free_valves=not run_out.valves_limited,
                 no_new_release=no_new_release,
                 heating_along=self._heating_along,
             ),
@@ -2445,6 +2695,16 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         if hot_water_recent and boiler_cmd.learning_phase == boiler_learning.PHASE_PAUSED:
             learning_blocked.append("hot_water_recent")  # shown as what the paused learning waits for
+        if run_result is not None and self.has_boiler:
+            # what the run found: the critical room's line, the others capped at it (balancing_run.apply_result)
+            cls = self.boiler_memory.class_in_use or boiler_load.CLASS_MAJORITY
+            setter = getattr((self.data or {}).get("boiler_command"), "flow_set_by", None) or boiler_cmd.flow_set_by
+            if setter is None and self.balancing_rooms():
+                # nothing set the flow at the end: the room with the highest line among those taking part
+                setter = max(self.balancing_rooms(), key=lambda k: correction(self.boiler_memory, outdoor, boiler_load.room_cell(cls, k)))
+            self.boiler_memory = balancing_run.apply_result(self.boiler_memory, run_result, boiler_cmd.curve_flow, cls, setter)
+            _LOGGER.info("thriftherm balancing run found %s", run_result)
+            self._store_dirty = True
         self.plan_log.boiler(boiler_cmd, now_ts, self.boiler_control_mode == CTRL_ACTIVE)
         self._count_gas(snapshot, boiler_res, now_ts, boiler_cmd.warm_start)
         self._count_pump(snapshot, now_ts)
@@ -2525,14 +2785,20 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             correction = self._valve_correction(cfg, res.target, snapshot.now) if cfg.direct and not res.window_open else 0.0
             hold, hold_reason = None, "window_open_frost"
             # no Better Thermostat to shut its valves while the window is open (§5.1): off, or the frost limit
-            window_off = cfg.direct and bool(res.window_open) and params.window_valve_off and self._valves_go_off(cfg)
+            # A room on the frost list is heated whatever its window says (half an hour after it opened, or a contact
+            # stuck on "open"): the boiler is released for it, so its valve must take the heat. Off or at the frost
+            # limit it stayed below where it leaves the list, with the boiler released for good (audit 2026-12).
+            in_frost = cfg.key in safety_res.frost_rooms
+            window_off = (
+                cfg.direct and bool(res.window_open) and not in_frost and params.window_valve_off and self._valves_go_off(cfg)
+            )
             hvac_mode = state.trv_hvac_mode
             if cfg.direct and not window_off and hvac_mode == "off":
                 first = self.valve_ctrl_memory.get(cfg.valve_entities[0])
                 if first is not None and first.off_by_window:
                     hvac_mode = "heat"  # its own off of the window: switched on again this cycle (engines/valve_plan.py)
             if cfg.direct and res.window_open and not window_off:
-                hold = params.frost_temp
+                hold = params.frost_temp + (safety.FROST_HYSTERESIS_K + room_engine.FROST_TARGET_ABOVE_K if in_frost else 0.0)
             elif cfg.direct and not res.window_open and (step := self._valve_exercise(cfg, state, snapshot.now)) is not None:
                 # moved, so that it does not stick (§5.6): the ends of its range
                 low, high = state.thermostat_min_temp or 5.0, state.thermostat_max_temp or 30.0
@@ -2595,9 +2861,9 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
         windows_open = {k for k, r in rooms.items() if r.window_open}
         # off where every valve of the room offers it; one that heats only gets the frost limit (final review #1)
-        windows_off = {
-            r.key for r in self.builder.rooms if r.key in windows_open and params.window_valve_off and self._valves_go_off(r)
-        }
+        # never a room on the frost list: the boiler is released for it, its valve takes the heat (audit 2026-12)
+        aired = windows_open - set(safety_res.frost_rooms)
+        windows_off = {r.key for r in self.builder.rooms if r.key in aired and params.window_valve_off and self._valves_go_off(r)}
         # heating along, not calling: a valve with an opening limit opens in part (valve_plan.join_opening)
         joined = {
             k: to for k, r in sent_rooms.items()
@@ -2667,6 +2933,10 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         at_minimum = heat_pump_mode == CTRL_ACTIVE and heat_pump_control.heats_at_minimum(
             command, self.control_memory, unit, tuple(rooms[k] for k in heat_pump_room_keys if k in rooms), now_ts
         )
+        # only where the boiler heats a room in its quick heat-up: one the heat pump alone runs raises no flow
+        quick_flow = self.boiler_control_mode == CTRL_ACTIVE and boiler_heats and any(
+            r.boost_active and r.heating_allowed and (r.demand or 0.0) > 0.0 for r in rooms.values()
+        )
         for key, res in rooms.items():
             by_boiler = boiler_heats and res.heating_allowed
             reached = by_boiler or (heat_pump_heats and key in heat_pump_room_keys)
@@ -2682,12 +2952,28 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # the valve's own reading stands in for a failed room sensor, but it sits at the radiator: rates learned
             # from it would not be the room's. A room set up without a sensor is controlled by it, and learns by it.
             measured = res.temperature if _measures_the_room(res.issues) else None
+            if run_out.learning_paused and key in self.balancing.rooms:
+                # the run's fixed flows are no ordinary heat-ups (plan Abgleich §6.4): nothing is booked from them
+                self.heat_rates.episodes.pop(key, None)
+                continue
+            if quick_flow and source in (HEAT_BY_BOILER, HEAT_BY_BOTH):
+                # nor from a quick heat-up, whose flow is 15 K above the line for every room the boiler heats: the
+                # rate would plan the rooms' preheating too short (audit 2026-12). The cool-down below is not touched.
+                self.heat_rates.episodes.pop(key, None)
+                source = None
             episode = self.heat_rates.episodes.get(key)
             # behind its target, a room heats up only while something heats it: with the boiler, its burner ran lately
             fired = source != HEAT_BY_BOILER or _burned_within(self.boiler_memory.burns, now_ts)
             short = None if measured is None or not fired else round(res.target - measured, 2)
+            # the flow the rooms get, for a reserve taken to one flow (plan Abgleich §4.1); none for the heat pump or both
+            # only what the boiler was told, with the valve open as set: under "observe only" it follows its knob, and a
+            # valve open in part takes less than that flow (review 27.11.)
+            given = (
+                source == HEAT_BY_BOILER and self.boiler_control_mode == CTRL_ACTIVE and key not in boiler_cmd.throttle_rooms
+            )
+            flow = boiler_cmd.flow_for_rooms if given else None
             learned = self.heat_rates.observe(
-                key, now_ts, measured, source, bool(res.window_open), outdoor, short_k=short
+                key, now_ts, measured, source, bool(res.window_open), outdoor, short_k=short, flow=flow
             )
             if learned is not None and episode is not None:
                 _LOGGER.info("thriftherm learned heat-up rate %s from the %s: %.2f K/h", key, episode.source, learned)
@@ -2713,7 +2999,11 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # how far each room's valves may open, for the card (0.8.2)
         openings = self._valve_openings()
-        sent_rooms = {k: replace(r, valve_opening_pct=openings.get(k)) for k, r in sent_rooms.items()}
+        # ... and which of them may heat up slowly and are held to the others' flow now (plan Abgleich §6a)
+        capped = set(getattr(boiler_cmd, "slow_capped", ()) or ())
+        sent_rooms = {
+            k: replace(r, valve_opening_pct=openings.get(k), flow_capped=k in capped) for k, r in sent_rooms.items()
+        }
 
         return {
             "snapshot": snapshot,  # what the cycle read; nothing in the integration uses it, the tests look at it
@@ -2742,6 +3032,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "away_return_provisional": self.away_return_provisional,
             "heat_rates": self.heat_rates.to_dict(),
             "cool_rates": self.cool_rates.to_dict(),
+            "balance_hints": balancing_hints(self, boiler_cmd, outdoor),
+            "balancing_run": self.balancing,
             "ac_cool_rates": self.ac_cool_rates.to_dict() if self.cooling_allowed else None,  # hidden with cooling
             "heating_power": {
                 r.key: by_source
@@ -2908,6 +3200,21 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for role, entity in valve_view(self.hass, valve).caps.disabled_roles if role in wanted
         )
 
+    def idle_open_valves(self, room: RoomConfig) -> tuple[tuple[str, float], ...]:
+        """The room's valves driven directly that a person set not to shut fully at rest, with how far they stay open
+        in percent (issues.py; engines/valve_plan.py `_shut_at_rest`)."""
+        if not room.direct:
+            return ()
+        found = []
+        for valve in room.valve_entities:
+            if not self.valve_ctrl_memory.get(valve, valve_plan.ValveMemory()).closing_by_hand:
+                continue
+            view = valve_view(self.hass, valve)
+            left = valve_caps.idle_open_pct(view.caps, view.closing_shown)
+            if left is not None and left >= 0.5:
+                found.append((valve, left))
+        return tuple(found)
+
     def coarse_valves(self, room: RoomConfig) -> tuple[tuple[str, float], ...]:
         """The valves behind the room's Better or Versatile Thermostat that open only more than 0.5 K below their
         setpoint, with that threshold (issues.py; seen 2026-11-15). Valves Thriftherm drives itself allow for it."""
@@ -2978,6 +3285,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         wanted = {(w.entity_id, str(w.value)) for plan in plans.values() for w in plan.writes}
         self._valve_unanswered = {k: v for k, v in self._valve_unanswered.items() if k in wanted}
         for valve, plan in plans.items():
+            if self.room_control_mode != CTRL_ACTIVE:
+                return  # active room control was left while this cycle sent: the rest is not ours to write any more
             nxt = self._valve_memory_next.get(valve)
             if nxt is None:
                 continue
@@ -3023,6 +3332,14 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.room_ctrl_memory.pop(key, None)
             return RoomCtrlMemory()
         return mem
+
+    def _just_switched_on(self, cfg: RoomConfig, now_ts: float) -> bool:
+        """The room's first valve driven directly was switched on again by Thriftherm after the window a moment ago."""
+        if not cfg.direct or not cfg.valve_entities:
+            return False
+        mem = self.valve_ctrl_memory.get(cfg.valve_entities[0])
+        on_ts = mem.switched_on_ts if mem is not None else None
+        return on_ts is not None and 0.0 <= now_ts - on_ts <= valve_plan.SWITCHED_ON_GRACE_S
 
     def _adopt_manual_thermostat_changes(self, snapshot: HeatingSnapshot, now_ts: float) -> HeatingSnapshot:
         """Turn a manual change on a room thermostat into an override (active room control only)."""
@@ -3083,11 +3400,21 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             asked = hand.deliberate_since(state.thermostat_change, mem.last_sent_ts, setpoint_only=True)
             if asked is None and state.thermostat_own_target:
                 continue
+            if asked is None and self._just_switched_on(cfg, now_ts):
+                if self.echoes_ignored.get(key, (0.0, None))[1] != state.trv_target_temp:
+                    _LOGGER.info(
+                        "thriftherm room %s: valve shows %.1f °C once switched on after the window -> no hand",
+                        key, state.trv_target_temp,
+                    )
+                self.echoes_ignored[key] = (now_ts, state.trv_target_temp)
+                continue
             # A setpoint nobody was seen changing is no hand. Better Thermostat, restarted before it was back, returns
             # with its valves' setpoints (2026-11-02), and a change of mode alone says nothing about the setpoint.
             if asked is None and (state.thermostat_change is None or not state.thermostat_change.setpoint):
                 continue
-            value = room_control.manual_change(self.room_control_mode, state.trv_target_temp, mem, asked is not None)
+            value = room_control.manual_change(
+                self.room_control_mode, state.trv_target_temp, mem, asked is not None, now_ts=now_ts
+            )
             if value is None:
                 continue
             if asked is None and self._is_echo(key, value, now_ts):

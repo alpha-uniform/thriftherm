@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
+
 from custom_components.thriftherm.engines import boiler_learning as learning
 from custom_components.thriftherm.engines import boiler_limit as limit
 from custom_components.thriftherm.engines import boiler_load as load
@@ -454,3 +456,46 @@ def test_a_heating_after_a_short_block_begins_a_step_below_what_the_last_one_end
     # a restart in the block keeps it
     restored = BoilerMemory.from_storage(ended.to_storage())
     assert limit.begin(restored, "few:badezimmer@10", later).comp_k == 11.0
+
+
+def test_what_was_learned_is_read_between_the_bands_without_a_step():
+    """Plan Abgleich §2.1: a band stands for its middle (b + 2.5 °C); between two bands the start is interpolated,
+    beyond the last one it stays, two bands away from any it is nothing. The heating lines are steady already."""
+    lines = {"single:badezimmer@0": limit.CompLine(value_k=4.0), "single:badezimmer@10": limit.CompLine(value_k=1.0)}
+    at = lambda outdoor: limit.learned_at(lines, "single:badezimmer", outdoor)  # noqa: E731
+    assert at(2.5) == 4.0 and at(12.5) == 1.0
+    assert at(7.5) == 2.5  # halfway
+    assert at(4.9) == pytest.approx(at(5.1), abs=0.1)  # no step at the band's border
+    assert at(-2.5) == 4.0 and at(15.0) == 1.0  # beyond the last band within one band: what it learned
+    assert at(-7.5) is None  # two bands away from any
+    assert at(None) is None and limit.learned_at(lines, "few:badezimmer", 2.5) is None
+
+
+def test_a_heating_begins_with_what_was_learned_between_the_bands():
+    learned = {"single:badezimmer@0": limit.CompLine(value_k=4.0), "single:badezimmer@10": limit.CompLine(value_k=1.0)}
+    mem = replace(BoilerMemory(), state="block", state_since_ts=NOW - 7200, comp_lines=learned, last_flow=30.0)
+    idle = [replace(rr(key=k, temp=20.5, target=20.0), boiler_call="idle") for k in ("wohnzimmer", "kuche", "arbeitszimmer")]
+    cmd, mem = _heat(mem, [_bath(), *idle], NOW, outdoor=7.5)
+    assert cmd.plan == "heat" and mem.comp_k == 2.5 and mem.comp_key == "single:badezimmer@5"
+
+
+def test_a_band_with_one_phase_only_is_not_read_between_the_bands():
+    """Review 27.11.: a band holds 0 after its first phase, unconfirmed; it pulled its learned neighbour down by half."""
+    lines = {"single:badezimmer@0": limit.CompLine(value_k=4.0), "single:badezimmer@5": limit.CompLine(value_k=0.0, phases=(4.0,))}
+    assert limit.learned_at(lines, "single:badezimmer", 4.0) == 4.0
+
+
+def test_a_quick_heat_up_in_one_room_moves_nothing_for_the_room_judged_beside_it():
+    """Audit 2026-12: with the flow raised for one room's quick heat-up, the room judged beside it rose as with a flow
+    it will not get again: what was sent on top went down and a phase was recorded for the line."""
+    quick = replace(_bath(), boost_active=True)
+    kitchen = replace(rr(key="kuche", temp=19.6, target=20.0, demand=0.6, trend=0.6), boiler_call="calling",
+                      calling_s=7200.0, target_steady_s=7200.0)
+    _, mem = _heat(replace(_limited_memory(), class_in_use="few", cell_rooms=("badezimmer", "kuche")), [quick, kitchen], NOW - 60)
+    mem = replace(mem, comp_k=6.0, comp_ts=NOW - 3600)
+    before = (mem.comp_ok_k, mem.comp_short_k)
+    for i in range(12):
+        now = NOW + i * limit.COMP_UP_S
+        mem = replace(mem, burns=_cycling(now), flow_mean_ts=now - 60, flow_mean_c=30.0)
+        _, mem = _heat(mem, [quick, kitchen], now)
+    assert mem.comp_k == 6.0 and (mem.comp_ok_k, mem.comp_short_k) == before

@@ -56,10 +56,11 @@ from ..const import (
 )
 from ..engines import psychrometrics as psy
 from ..engines.cop import RH_MAX_AGE_S
+from ..engines.heat_call import COMFORT_END_GUARD_S, SHORT_PREHEAT_NEW_CALL_S
 from ..engines.room import WINDOW_CLOSED_STATES, WINDOW_OPEN_STATES
 from ..engines.room_cooling import CoolSchedule
 from ..engines.safety import HEAT_PUMP_DROPOUT_S
-from ..engines.schedule_week import block_starting, comfort_run_end, next_level_change
+from ..engines.schedule_week import block_starting, comfort_run_end, lasting_block_start, next_level_change
 from ..engines.valve_caps import Entity, caps_of, quirks_of
 from ..engines.valve_control import EXTERNAL_MAX_AGE_S
 from ..engines.valve_plan import ValveView
@@ -383,6 +384,7 @@ def valve_view(hass: HomeAssistant, valve: str) -> ValveView:
         limits = (low if low is not None else -5.0, high if high is not None else 5.0, step or 0.5)
     external = value(caps.external_temperature)
     opening = value(caps.opening)
+    closing = value(caps.closing)
     hysteresis = value(caps.hysteresis)
     hysteresis_k = abs(_float(hysteresis.state) or 0.0) if hysteresis is not None else 0.0
     if entry is not None and entry.platform in _WRAPPER_PLATFORMS:
@@ -403,6 +405,7 @@ def valve_view(hass: HomeAssistant, valve: str) -> ValveView:
         target_shown=None if climate is None else _float(climate.attributes.get("temperature")),
         mode=None if climate is None or climate.state in BAD_STATES else climate.state,
         opening_shown=None if opening is None else _float(opening.state),
+        closing_shown=None if closing is None else _float(closing.state),
         hvac_action=None if climate is None else climate.attributes.get("hvac_action"),
         hysteresis_k=min(hysteresis_k, 3.0),
         setpoint_limits=(
@@ -959,7 +962,10 @@ class SnapshotBuilder:
                 else:
                     change, change_target = event, cfg.setback_temp
             else:
-                next_start = change = event
+                change = event
+                # a block shorter than the time in which a room no longer calls is no comfort start
+                min_s = SHORT_PREHEAT_NEW_CALL_S if cfg.preheat_max_s is not None else COMFORT_END_GUARD_S
+                next_start = event if week is None else lasting_block_start(week, event, cfg.comfort_temp, min_s)
                 following = None if week is None else block_starting(week, event)
                 change_target = cfg.comfort_temp if following is None or following[1] is None else following[1]
         return ScheduleState(

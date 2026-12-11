@@ -968,7 +968,7 @@ ROOM_OPEN = [
 ROOM_SECTIONS = {
     "heat_pump": ["served_by_midea", "bathroom_drying_mode", "bathroom_drying_automatic", "cooling_schedule_entity"],
     "times": ["schedule_weekday", "schedule_weekend", "preheat_max_min"],
-    "advanced": ["priority", "internal_gain_sensors", "thermostat_lead_k", "valve_control"],
+    "advanced": ["priority", "internal_gain_sensors", "thermostat_lead_k", "slow_heat_up", "valve_control"],
 }
 
 
@@ -1005,13 +1005,18 @@ async def test_a_room_answered_under_headings_is_stored_flat(hass: HomeAssistant
         "name": "Flur", "temperature_sensor": "sensor.x", "comfort_temp": 20.0, "setback_temp": 16.0,
         "heat_pump": {"served_by_midea": False, "bathroom_drying_mode": False, "bathroom_drying_automatic": True},
         "times": {"schedule_weekday": "06:00-22:00", "schedule_weekend": "08:00-23:00"},
-        "advanced": {"priority": 4, "thermostat_lead_k": 0.0, "valve_control": "auto"},
+        "advanced": {"priority": 4, "thermostat_lead_k": 0.0, "slow_heat_up": True, "valve_control": "auto"},
     }
     result = await hass.config_entries.options.async_configure(result["flow_id"], answer)
     assert result["type"] == "create_entry", result.get("errors")
     await hass.async_block_till_done()
     room = next(r for r in entry.options["rooms"] if r["key"] == "flur")
     assert (room["priority"], room["schedule_weekday"], room["served_by_midea"]) == (4, "06:00-22:00", False)
+    assert room["slow_heat_up"] is True
+    from custom_components.thriftherm.adapters.config import room_configs_from_config
+
+    flur = next(r for r in room_configs_from_config(entry.options["rooms"]) if r.key == "flur")
+    assert flur.slow_heat_up is True
     assert not set(ROOM_SECTIONS) & set(room)
 
 
@@ -1113,3 +1118,22 @@ async def test_a_bare_valve_stored_as_thermostat_becomes_a_valve_when_the_room_i
     await hass.async_block_till_done()
     room = _bathroom(entry)
     assert room["valve_entities"] == [valve] and "climate_entity" not in room
+
+
+def test_the_switches_that_release_writing_say_what_off_means_and_the_heat_pump_step_where_its_room_is_set():
+    """Audit 2026-12: "observe only" was said in the label alone, at the foot of a long form; the room the heat pump
+    stands in cannot be chosen before rooms exist, and the first setup did not say where it is chosen later."""
+    import json
+    from pathlib import Path
+
+    component = Path(config_schema.__file__).parent
+    for name in ("strings.json", "translations/en.json", "translations/de.json"):
+        texts = json.loads((component / name).read_text(encoding="utf-8"))
+        for flow, step, key in (
+            ("config", "boiler", "boiler_allow_active_control"),
+            ("options", "boiler", "boiler_allow_active_control"),
+            ("options", "midea_tuning", "midea_allow_active_control"),
+        ):
+            assert texts[flow]["step"][step]["data_description"].get(key), (name, flow, step, key)
+        first_setup = texts["config"]["step"]["midea"]["description"]
+        assert ("after the rooms" in first_setup) or ("nach dem Anlegen der Räume" in first_setup), name

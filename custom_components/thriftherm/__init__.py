@@ -43,6 +43,8 @@ from .const import (
     SERVICE_RESET_LEARNING,
     SERVICE_SET_AWAY,
     SERVICE_SET_OVERRIDE,
+    SERVICE_START_BALANCING,
+    SERVICE_STOP_BALANCING,
     STORAGE_KEY,
     STORAGE_VERSION,
 )
@@ -79,6 +81,10 @@ RESET_LEARNING_SCHEMA = vol.Schema(
 SET_AWAY_SCHEMA = vol.Schema({vol.Optional("return_time"): cv.datetime, vol.Optional("clear_return_time"): cv.boolean})
 # no fields: a return time meant for set_away is refused, not taken as an end of the absence (review 2026-11-08)
 CLEAR_AWAY_SCHEMA = vol.Schema({})
+START_BALANCING_SCHEMA = vol.Schema(
+    {vol.Optional("until"): cv.datetime, vol.Optional("free_day_only"): cv.boolean, vol.Optional("at_once"): cv.boolean}
+)
+STOP_BALANCING_SCHEMA = vol.Schema({})
 BOOST_SCHEMA = vol.Schema(
     {
         vol.Required("room"): cv.string,
@@ -147,6 +153,24 @@ def _register_services(hass: HomeAssistant) -> None:
     # account or a wall tablet's token (review 2026-11-08).
     async_register_admin_service(hass, DOMAIN, SERVICE_RESET_LEARNING, reset_learning, schema=RESET_LEARNING_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_BOOST, boost, schema=BOOST_SCHEMA)
+
+    async def start_balancing(call: ServiceCall) -> None:
+        until = call.data.get("until")
+        if until is not None and until.tzinfo is None:
+            until = until.replace(tzinfo=dt_util.get_default_time_zone())
+        for coord in _coordinators(hass):
+            if coord.has_boiler:
+                await coord.async_start_balancing_run(
+                    None if until is None else until.timestamp(), bool(call.data.get("free_day_only")),
+                    bool(call.data.get("at_once")),
+                )
+
+    async def stop_balancing(call: ServiceCall) -> None:
+        for coord in _coordinators(hass):
+            await coord.async_stop_balancing_run()
+
+    hass.services.async_register(DOMAIN, SERVICE_START_BALANCING, start_balancing, schema=START_BALANCING_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_STOP_BALANCING, stop_balancing, schema=STOP_BALANCING_SCHEMA)
 
 
 # the default heat-up rate of heat pump rooms up to config version 3, see async_migrate_entry
@@ -274,21 +298,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ThrifthermConfigEntry) -
         # Home Assistant does not unload entries when it stops: without this, up to ten minutes
         # of learning and controller timers would be lost on every restart.
         await coordinator.async_save_store(force=True)
-        # a boiler addressed through entities keeps a block for good once nothing commands it
+        # a boiler addressed through entities keeps a block for good once nothing commands it: handed back in stage 1
+        # already, and here once more for a stop event that comes without one (it does nothing a second time)
         await coordinator.async_release_boiler(final=True)
 
     # not listen_once: its remover would log an error on an unload after the stop
     entry.async_on_unload(hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, _save_on_stop))
 
     async def _hand_back_on_shutdown() -> None:
-        # The valves driven directly get back what they had (§7), in stage 1 of the stop: on EVENT_HOMEASSISTANT_STOP
-        # MQTT and ZHA go down themselves, and nothing would reach a valve (review 2026-11-15, second round). No cycle
-        # after this one puts them on the room again.
-        await coordinator.async_stop_cycles()
-        await coordinator.async_hand_back_valves()
-        # a unit mid-way through a quick heat-up or a drying gets the rooms' normal target, not 30 °C or 17 until the
-        # control is back (decided 19.11.); the store is written after this, on EVENT_HOMEASSISTANT_STOP
-        await coordinator.async_let_go_of_heat_pump(to_rooms_target=True)
+        # stage 1 of the stop: valves, heat pump and a boiler through entities, before the integrations behind them go
+        # down (review 2026-11-15, second round; audit 2026-12). The store is written after this, on the stop event.
+        await coordinator.async_hand_back_on_shutdown()
 
     entry.async_on_unload(hass.async_add_shutdown_job(HassJob(_hand_back_on_shutdown)))
     _LOGGER.info("Thriftherm started (heat pump control: %s)", coordinator.control_mode)

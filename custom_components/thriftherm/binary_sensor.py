@@ -43,7 +43,10 @@ SYSTEM_BINARY: tuple[ThrifthermBinaryDescription, ...] = (
         device_class=BinarySensorDeviceClass.RUNNING,
         # The burner for the heating, by the sign the starts are counted from (gas meter, status number, flame or pump;
         # decided 15.11.2026): ebusd's heating flag missed runs under a minute. Never together with hot water.
-        value_fn=lambda d: d["boiler_command"].burner_heating and not d["boiler_command"].hot_water,
+        # With a status code also the burner lockout after a heating run (S.8), as before 0.8.0 (mail 30.11.2026);
+        # the starts stay counted by the burner alone.
+        value_fn=lambda d: (d["boiler_command"].burner_heating or d.get("boiler_state") == "burner_lockout")
+        and not d["boiler_command"].hot_water,
     ),
     _desc(
         "boiler_hwc_active",
@@ -51,7 +54,13 @@ SYSTEM_BINARY: tuple[ThrifthermBinaryDescription, ...] = (
         device_class=BinarySensorDeviceClass.RUNNING,
         icon="mdi:water-boiler",
         # ebusd's own flag is unreliable on some boilers; the controller's detection covers it
-        value_fn=lambda d: True if d["boiler_command"].hot_water else d["boiler"].hwc_active,
+        # Without an ebusd sign (no Status01, no hot water sensor) the detection alone decides while the boiler reads,
+        # not "unknown" (mail 01.12.2026); unknown only without boiler data.
+        value_fn=lambda d: True
+        if d["boiler_command"].hot_water
+        else d["boiler"].hwc_active
+        if d["boiler"].hwc_active is not None
+        else (False if d["boiler"].available else None),
         attr_fn=lambda d: {"last_detected_ts": d["boiler_command"].hot_water_seen_ts},
     ),
     _desc(

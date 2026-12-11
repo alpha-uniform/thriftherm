@@ -258,6 +258,7 @@ def steady_direction(spread: float | None, heating: list[RoomResult], lagging: b
     while the same cycles were booked as lagging; and a room 0.2 K below target that did not
     move counted as satisfied (its demand is 0.1) and lowered it by 1 K an hour.
     """
+    heating = [r for r in heating if not r.flow_capped]  # held to the others' flow: its slowness is the option's
     demand = max(((r.demand or 0.0) for r in heating), default=0.0)
     slow = _slow_rooms(heating)
     if spread is not None and spread < SPREAD_LOW_K:
@@ -291,11 +292,29 @@ def _call_not_the_flows(inp: BoilerInputs, mem: BoilerMemory, call: EndedCall, k
         return "learning_paused"
     if mem.state != BOILER_PLAN_HEAT or mem.state_since_ts is None or mem.state_since_ts > call.start_ts + RELEASE_SLACK_S:
         return "not_released"
-    if not burns or max(burns) > CYCLE_SHORT_BURN_S:
-        return "not_cycling"  # no burn at all, or a boiler that ran through: there the spread judges
+    if not burns:
+        return "not_cycling"  # no burn at all
+    if max(burns) > CYCLE_SHORT_BURN_S and _spread_judged(inp, mem, call):
+        return "not_cycling"  # a boiler that ran through, where the spread judges
+    # A boiler that ran through where the spread may not judge (too few rooms, no return sensor): the call says what the
+    # flow did for the room as at a cycling boiler (plan Abgleich §5.1). Without it nothing ever lowered such a curve.
     if key is not None and load.room_of(key) in mem.outvoted:
         return "not_setting_flow"  # another room's line or boosts set the flow in it: it got more than its own line
     return None
+
+
+def _spread_judged(inp: BoilerInputs, mem: BoilerMemory, call: EndedCall) -> bool:
+    """Whether the spread could judge the flow all through the call: enough rooms called from its start on, and the
+    flow and return are read."""
+    since = mem.spread_judging_since_ts
+    return since is not None and since <= call.start_ts and inp.flow_c is not None and inp.return_c is not None
+
+
+def _ran_through(mem: BoilerMemory, now_ts: float, since_ts: float) -> bool:
+    burns = [end - start for start, end in _last_hour(mem, now_ts) if end > since_ts]
+    if mem.burn_since_ts is not None:
+        burns.append(now_ts - mem.burn_since_ts)
+    return bool(burns) and max(burns) > CYCLE_SHORT_BURN_S
 
 
 def count_calls(inp: BoilerInputs, mem: BoilerMemory) -> BoilerMemory:
@@ -345,7 +364,8 @@ def count_calls(inp: BoilerInputs, mem: BoilerMemory) -> BoilerMemory:
         mem = replace(mem, lines={**mem.lines, key: line})
         if fast < FAST_CALLS or _within_day(line.no_less_ts, inp.now_ts):
             continue
-        after = apply(inp, mem, -1, "short_cycling", key, key)
+        reason = "brisk_calls" if _ran_through(mem, inp.now_ts, call.start_ts) else "short_cycling"
+        after = apply(inp, mem, -1, reason, key, key)
         if after.adjustments != mem.adjustments:
             lowered = replace(after.lines[key], trial=(None, line.level_k, line.slope_k))
             mem = replace(after, lines={**after.lines, key: lowered})
@@ -459,6 +479,8 @@ def review_trials(inp: BoilerInputs, mem: BoilerMemory, cell: str | None, limite
             continue
         trend, level, slope = line.trial
         room = lagging.get(load.room_of(key))
+        if room is None and line.probe_trial and lagging:
+            room = next(iter(sorted(lagging.items())))[1]  # a probe lowered the flow for all: any room lagging judges it
         if limited and line.last_step_k > 0:
             # the boiler at its own limit (engines/boiler_limit.py, 19.11.): the step lifted the curve for the boiler's
             # cycling. Back to its start, unjudged, without a hold; the compensation sends what is needed
@@ -518,14 +540,18 @@ def review_trials(inp: BoilerInputs, mem: BoilerMemory, cell: str | None, limite
             size = abs(line.last_step_k)
             # its own last step is none of either direction: the next one, up or down, is a first step
             back = replace(
-                line, level_k=level, slope_k=slope, trial=None, no_less_ts=now, last_step_k=0.0, last_step_ts=now, fast_calls=0
+                line, level_k=level, slope_k=slope, trial=None, no_less_ts=now, last_step_k=0.0, last_step_ts=now, fast_calls=0,
+                probe_trial=False,
             )
+            reason = "flow_less_hurt"
+            if line.probe_trial:
+                back, reason = _held_here(inp, back, now)
             mem = replace(
                 mem,
                 lines={**mem.lines, key: back},
                 adjustments=(*mem.adjustments[-(ADJUSTMENTS_STORED - 1):], now),
                 adjustment_steps=(*mem.adjustment_steps[-(ADJUSTMENTS_STORED - 1):], size),
-                last_adjust_reason="flow_less_hurt",
+                last_adjust_reason=reason,
             )
         elif trend is not None:
             # tried for a room that lagged: it does no worse, or lags no more
@@ -533,9 +559,112 @@ def review_trials(inp: BoilerInputs, mem: BoilerMemory, cell: str | None, limite
     return mem
 
 
+# ---------------------------------------------------------------------------
+# The probe (plan Abgleich §5.2)
+# ---------------------------------------------------------------------------
+# A line that set the flow for a day with no step and no room lagging comes down a kelvin in its level, on trial: as a
+# heating engineer lowers the flow until the room that should be warmest no longer holds. Once a probe in an outdoor
+# band was taken back (the room lagged after it), steps there are half a kelvin and wait two quiet days; the line then
+# swings within half a kelvin of the least that holds. Where the room still held is kept per band; two of them at least
+# HOLD_SPAN_K apart set the slope. The waits, the day's allowance down and the ±10 K limit of `apply` hold for it too.
+PROBE_QUIET_S = 86_400.0
+PROBE_QUIET_FINE_S = 2 * 86_400.0
+# a half-kelvin probe taken back as well: the line holds within half a kelvin of the least, a probe a week is enough
+# (simulated: every two days the room hung below its target for an hour and a half)
+PROBE_QUIET_SETTLED_S = 7 * 86_400.0
+PROBE_STEP_K = 1.0
+PROBE_QUIET_HOURS = 8.0  # ... and the quiet day holds this many hours of the line setting the flow (review 27.11.)
+HOT_WATER_QUIET_S = 3600.0  # no probe within the hour after hot water
+PROBE_STEP_FINE_K = 0.5
+HOLD_SPAN_K = 10.0  # holding points this far apart in outdoor temperature set the slope ...
+HOLD_FRESH_S = 60 * 86_400.0  # ... if neither is older than this
+HOLD_KEPT_S = 270 * 86_400.0  # a heating season: older ones are dropped
+
+
+def follow_quiet(inp: BoilerInputs, mem: BoilerMemory, cell: str | None) -> BoilerMemory:
+    """Follow how long the line that sets the flow has been quiet: a lag, a step or another outdoor band starts over."""
+    if cell is None or load.room_of(cell) is None or cell not in mem.lines:
+        return mem  # a line not booked yet is no line of its own (`line_of` borrows it): nothing to follow
+    line = mem.lines[cell]
+    band = load.outdoor_band(inp.outdoor_c)
+    since = line.quiet_since_ts
+    stepped = line.last_step_ts is not None and since is not None and line.last_step_ts > since
+    # the lag hours of every room's line in the class: a lower flow hurts the room that falls behind most, and that is
+    # not always the one that sets it (review 27.11.: a room behind in half its hours with a line hardly learned)
+    lag = _class_lag_hours(mem, cell)
+    if since is None or band != line.quiet_band or lag > line.quiet_lag_h + 1e-6 or stepped:
+        line = replace(line, quiet_since_ts=inp.now_ts, quiet_lag_h=lag, quiet_band=band, quiet_hours=line.hours)
+        return replace(mem, lines={**mem.lines, cell: line})
+    return mem
+
+
+def _class_lag_hours(mem: BoilerMemory, cell: str) -> float:
+    return round(sum(line.lag_hours for key, line in mem.lines.items() if load.class_of(key) == load.class_of(cell)), 4)
+
+
+def probe(inp: BoilerInputs, mem: BoilerMemory, cell: str | None, limited: bool = False) -> BoilerMemory:
+    """One step down of a quiet line, on trial; `mem` as it was where any guard says no."""
+    if not inp.learning_allowed or limited or cell is None or load.room_of(cell) is None or cell not in mem.lines:
+        return mem
+    line = mem.lines[cell]
+    band = load.outdoor_band(inp.outdoor_c)
+    if line.trial is not None or line.quiet_since_ts is None or band is None or line.quiet_band != band:
+        return mem
+    if _within_day(line.no_less_ts, inp.now_ts) or load.lagging(inp.rooms, _lag_k(inp)):
+        return mem
+    if line.hours - line.quiet_hours < PROBE_QUIET_HOURS - 1e-9:
+        return mem
+    # not while a room heats up (also unboosted: a preheat, a raised target), has its window open or was changed by
+    # hand, nor within the hour after hot water: what follows says nothing about holding (review 27.11.)
+    if any(load.heats_up(r) or r.window_open or r.target_reason == "override" for r in inp.rooms):
+        return mem
+    if mem.hot_water_seen_ts is not None and inp.now_ts - mem.hot_water_seen_ts < HOT_WATER_QUIET_S:
+        return mem
+    fine = band in line.probe_fine
+    wait = PROBE_QUIET_SETTLED_S if band in line.probe_settled else PROBE_QUIET_FINE_S if fine else PROBE_QUIET_S
+    if inp.now_ts - line.quiet_since_ts < wait:
+        return mem
+    size = PROBE_STEP_FINE_K if fine or _slow_lately(mem, load.room_of(cell), inp.now_ts) else PROBE_STEP_K
+    after = apply(inp, mem, -1, "probe", cell, cell, size_k=size, level_only=True)
+    if after.adjustments == mem.adjustments:
+        return mem
+    tried = replace(after.lines[cell], trial=(None, line.level_k, line.slope_k), probe_trial=True)
+    return replace(after, lines={**after.lines, cell: tried})
+
+
+def _slow_lately(mem: BoilerMemory, room: str | None, now_ts: float) -> bool:
+    """A call of this room that was not brisk within the last day: it is near what holds, half a kelvin will do."""
+    return any(row[0] == room and row[-1] == "slow" and now_ts - row[1] < PROBE_QUIET_S for row in mem.calls)
+
+
+def _held_here(inp: BoilerInputs, line: load.LoadLine, now_ts: float) -> tuple[load.LoadLine, str]:
+    """A probe taken back: its band gets half-kelvin steps, and where the room still held is kept; with a point
+    HOLD_SPAN_K away the line is laid through both (its slope from two weathers)."""
+    band, outdoor = load.outdoor_band(inp.outdoor_c), inp.outdoor_c
+    if band is None or outdoor is None:
+        return line, "flow_less_hurt"
+    held = round(line.level_k + line.slope_k * cold_weight(outdoor), 2)
+    holds = tuple(h for h in line.holds if h[0] != band and now_ts - h[3] <= HOLD_KEPT_S)
+    holds = (*holds, (band, outdoor, held, now_ts))
+    settled = (*line.probe_settled, band) if band in line.probe_fine and band not in line.probe_settled else line.probe_settled
+    line = replace(line, holds=holds, probe_fine=tuple(sorted({*line.probe_fine, band})), probe_settled=tuple(sorted(settled)))
+    far = [h for h in holds if h[0] != band and abs(h[1] - outdoor) >= HOLD_SPAN_K - 1e-9 and now_ts - h[3] <= HOLD_FRESH_S]
+    if not far:
+        return line, "flow_less_hurt"
+    other = max(far, key=lambda h: h[3])  # the newest of those far enough
+    w0, w1 = cold_weight(outdoor), cold_weight(other[1])
+    if abs(w1 - w0) < 1e-6:
+        return line, "flow_less_hurt"
+    # the slope within its limit first, and the level through where the room just held with it (review 27.11.)
+    slope = _limited((other[2] - held) / (w1 - w0))
+    level = _limited(held - slope * w0)
+    return replace(line, level_k=round(level, 3), slope_k=round(slope, 3)), "probe_hold_slope"
+
+
 def _trial_over(line: load.LoadLine) -> load.LoadLine:
     return replace(
-        line, trial=None, trial_share=None, trial_open=False, trial_run_k=0.0, trial_along=None, trial_heat_up=False
+        line, trial=None, trial_share=None, trial_open=False, trial_run_k=0.0, trial_along=None, trial_heat_up=False,
+        probe_trial=False,
     )
 
 
@@ -640,8 +769,13 @@ def apply(
     cell: str | None = None,
     deciding: str | None = None,
     boosts: Mapping[str, float] | None = None,
+    size_k: float | None = None,
+    level_only: bool = False,
 ) -> BoilerMemory:
     """Move the curve by one step at the current outdoor temperature, unless a guard says no.
+
+    `size_k` sets the step's size instead of `next_step`; `level_only` moves the level alone (the probe, plan Abgleich
+    §2: one outdoor temperature says nothing about the slope).
 
     The step is shared between level and slope by where the outdoor temperature lies between
     the curve's points, scaled so that the flow at this temperature moves by the full step.
@@ -675,13 +809,15 @@ def apply(
     if room <= 0:
         return mem
     line = load.line_of(mem.lines, cell, mem.offset_k, mem.slope_k) if cell else None
+    if direction < 0 and reason != "probe" and line is not None and line.probe_trial:
+        return mem  # a probe is on trial: no other step down may overwrite it before it is judged (review 27.11.)
     cooldown = ADJUST_COOLDOWN_UP_S if direction > 0 else ADJUST_COOLDOWN_DOWN_S
     if mem.adjustments and now - mem.adjustments[-1] < cooldown:
         return mem
     allowance = ADJUST_MAX_UP_K_PER_DAY if direction > 0 else ADJUST_MAX_DOWN_K_PER_DAY
     left = allowance - moved_last_day(mem, now, direction)
     # no further than the day allows and the flow limit lets the flow follow
-    size = min(next_step(mem, direction, now, line), left, room)
+    size = min(next_step(mem, direction, now, line) if size_k is None else size_k, left, room)
     if size < STEP_REFINING_K:
         return mem
 
@@ -694,6 +830,8 @@ def apply(
     share = step / (1.0 - cold + cold * cold)
     from_level, from_slope = (mem.offset_k, mem.slope_k) if line is None else (line.level_k, line.slope_k)
     wanted = (from_level + share * (1.0 - cold), from_slope + share * cold)
+    if level_only:
+        wanted = (from_level + step, from_slope)
     level, slope = _limited(wanted[0]), _limited(wanted[1])
     # Seen 2026-10-23: at the limit, the bathroom's line swallowed step after step while the learning state
     # said nothing but that the room lagged. A step the limit touches is remembered, to be shown (`held_back`).
@@ -760,8 +898,12 @@ def learn(
         # only", and in the same cycle the curve went up by 4 K on burner runs of the knob's 55 °C.
         mem = replace(mem, learning_since_ts=now, last_review_ts=None, samples=0, spread_ema=None)
     fresh = now - mem.learning_since_ts < REVIEW_S
+    mem = follow_quiet(inp, mem, cell)
     if not fresh:
         mem = review_trials(inp, mem, cell, limited)
+        probed = probe(inp, mem, cell, limited)
+        if probed.adjustments != mem.adjustments:
+            return probed
     if not fresh and short_cycling(mem, now, mem.learning_since_ts):
         direction, reason = cycling_direction(inp, mem)
         if direction > 0 and limited:
@@ -867,6 +1009,9 @@ def held_back(
         return "boiler_limit"  # the boiler cycles far below the flow sent: more is sent, the curve is not lifted
     if asked is not None and asked < inp.params.boiler_flow_min and load.lagging(inp.rooms, _lag_k(inp)):
         return "rooms_lagging_at_flow_min"
+    if asked is not None and asked >= inp.params.boiler_flow_max - 1e-9 and load.lagging(inp.rooms, _lag_k(inp)):
+        # a step up is swallowed there (`apply`): the room does not get there even with the most flow there is
+        return "rooms_lagging_at_flow_max"
     line = None if cell is None else load.line_of(mem.lines, cell, mem.offset_k, mem.slope_k)
     if line is not None and line.fast_calls >= FAST_CALLS and _within_day(line.fast_call_ts, inp.now_ts):
         planned = curve_flow(inp.outdoor_c, inp.params, limited=False) + correction(mem, inp.outdoor_c, cell)

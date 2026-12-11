@@ -26,7 +26,7 @@ Bei mir hing ein Raumregler am eBUS, der nur in seinem eigenen Raum maß. Ein ei
 
 **Fernwärme, Zentralheizung oder keine eigene Therme.** Thriftherm heizt die Räume über ihre Heizkörperventile nach Zeitplan, direkt oder über [Better Thermostat](https://github.com/KartoffelToby/better_thermostat), mit Vorheizen und Abwesenheit; an die Wärmeversorgung geht nie etwas. Richtig lohnt sich das mit einer Wärmepumpe: Dann vergleicht Thriftherm den Strom mit dem Grenzpreis der Fernwärme. Ohne Therme kann die Wärmepumpe auch allein heizen.
 
-Für den Anfang reicht ein Temperaturfühler oder ein smartes Ventil je Raum. Smarte Ventile steuert Thriftherm direkt (Vorschau, Sonoff TRVZB/TRVZBT) oder über Better Thermostat; beides lässt sich später Raum für Raum ergänzen. Was genau mit welcher Ausstattung geht, zeigt die [Übersicht in der Einrichtungsanleitung](de/EINRICHTUNG.md#was-mit-deiner-ausstattung-geht).
+Für den Anfang reicht ein Temperaturfühler oder ein smartes Ventil je Raum. Smarte Ventile steuert Thriftherm direkt (Vorschau, erprobt mit Sonoff TRVZB/TRVZBT und IKEA LILJEBAGGE) oder über Better Thermostat; beides lässt sich später Raum für Raum ergänzen. Was genau mit welcher Ausstattung geht, zeigt die [Übersicht in der Einrichtungsanleitung](de/EINRICHTUNG.md#was-mit-deiner-ausstattung-geht).
 
 **Alles bleibt bei dir.** Thriftherm läuft vollständig lokal in Home Assistant und sendet keine Daten nach außen: keine Cloud, kein Konto, keine Nutzungsstatistik. Auch die Dashboard-Karte lädt nichts aus dem Internet.
 
@@ -104,7 +104,7 @@ Damit läuft Thriftherm. Andere Geräte gehen genauso, solange sie in Home Assis
 | Therme | Vaillant atmoTEC plus VCW 194/4-5 (Heizwertgerät) |
 | eBUS-Adapter | [eBUS Adapter Shield C6](https://adapter.ebusd.eu/v5-c6/index.en.html), Stick-Ausführung, von ebusd.eu – erhältlich im [Elecrow-Shop](https://www.elecrow.com/store/ebusd) |
 | Gaszähler auslesen | [WiFi ACM-ESP](https://www.seegel-systeme.de/produkt/wlan-acm-esp-kommunikationsmodul-fuer-elster-gaszaehler/) von Seegel Systeme, für Elster/Honeywell BK-G4A(T) |
-| Heizkörperthermostate | [SONOFF TRV Gen2 (TRV-ZBT)](https://sonoff.tech/en-us/products/sonoff-trv-gen2-zigbee-thermostatic-radiator-valve-trv-zbt), Zigbee2MQTT, direkt gesteuert (bis 0.7 mit Better Thermostat) |
+| Heizkörperthermostate | [SONOFF TRV Gen2 (TRV-ZBT)](https://sonoff.tech/en-us/products/sonoff-trv-gen2-zigbee-thermostatic-radiator-valve-trv-zbt), Zigbee2MQTT, direkt gesteuert (bis 0.7 mit Better Thermostat); IKEA LILJEBAGGE, Matter über Thread, direkt gesteuert seit 2026-11-30 |
 
 ## Unterstützte Thermen
 
@@ -115,6 +115,8 @@ Damit läuft Thriftherm. Andere Geräte gehen genauso, solange sie in Home Assis
 | Vaillant ecoTEC plus VCW AT 196/5-5 R2 | `bai` / `bai.<article-no>` | aktive Steuerung seit November 2026 (eBUS Adapter Shield C6), `SetMode` kommt an | Nutzer im simon42-Forum |
 | Protherm Panther Condens 15 KKO-CS/1 | `bai` / Produkt <article-no> | `SetMode` vom Besitzer geprüft, `FlowTempDesired` folgt sofort; Rückfall auf das Bedienfeld nach 14–36 min; nur ohne Thermolink am Bus | [honzalilak](https://github.com/honzalilak) ([ebusd #1827](https://github.com/john30/ebusd/discussions/1827)) |
 | Vaillant VCW DE 244/4-5-HL R1 (2011, Teillast auf 10 kW) | noch offen | im Betrieb geprüft mit eBUS Adapter Shield C5: Heizsperre und Freigabe werden angenommen (Brenner startet eine Minute nach der Freigabe) | [elektroduell](https://github.com/elektroduell) ([#7](https://github.com/alpha-uniform/thriftherm/issues/7)) |
+
+Status: *geprüft* heißt, der Besitzer hat Lesen und einen Schreibtest (`SetMode`) gemeldet; *noch offen* heißt, dazu fehlt noch eine Angabe. Eine Therme, die hier nicht steht, ist nicht ausgeschlossen, aber unbekannt: Thriftherm startet in *Nur beobachten*, so lässt sie sich gefahrlos prüfen.
 
 Jede Therme kommt als Profil dazu: welche ebusd-Nachrichten ihre Werte liefern und welche Nachricht den Sollwert annimmt. Ich kann nicht jede Therme selbst testen. Jede weitere Therme kommt über Daten dazu, die ihre Besitzer teilen – **deine Therme kann die nächste sein**: Öffne ein [Issue mit Thermendaten](https://github.com/alpha-uniform/thriftherm/issues/new?template=boiler_data.yml) und nenne Modell, ebusd-Definition und was dir aufgefallen ist. Wer Daten beisteuert, wird auf Wunsch in der Tabelle oben genannt; ohne Angabe bleibt der Eintrag anonym.
 
@@ -133,6 +135,16 @@ Die vollständige Liste steht in der [Einrichtungsanleitung, Schritt 1](de/EINRI
 
 **Was erprobt ist.** Alle Steuerungen starten in *Nur beobachten*: Sie berechnen und zeigen an, was sie tun würden, und schreiben nichts, bis du die aktive Steuerung freigibst. Sperren, Vorlaufregelung und die Sicherheits-Fallbacks sind an der Therme des Entwicklers geprüft. Die gelernten Korrekturen kennen bisher Außentemperaturen bis hinunter zu 2 °C, noch keinen Frost. Die Wärmepumpen-Erweiterung steuert beim Entwickler eine Midea PortaSplit, auch mit Vereisung und Abtauen; andere Geräte sind noch nicht erprobt.
 
+**Was Thriftherm nicht tut.**
+- Es ersetzt keine Schutzfunktion der Therme: Frostschutz, Überhitzungsschutz und Brennersperrzeit bleiben Sache des Geräts.
+- Es regelt keine Warmwassertemperatur: Die stellt weiter die Therme; Thriftherm kann nur ihr Warmhalten abschalten.
+- Es schickt nichts ins Internet: keine Cloud, keine Telemetrie, kein Nachladen. Alles läuft in deinem Home Assistant.
+- Thermen ohne eBUS gehen bisher nur als Vorschau über Entitäten; Mischerkreise und mehrere Heizkreise kennt Thriftherm nicht.
+
+## Problem melden
+
+Öffne ein [Issue](https://github.com/alpha-uniform/thriftherm/issues) und hänge die Diagnose an: Einstellungen → Geräte & Dienste → Thriftherm → ⋮ → *Diagnose herunterladen* (vorher durchsehen, sie enthält Konfiguration, Zustand und Lernwerte). Was bei häufigen Fehlern hilft, steht in der [Fehlersuche](de/FEHLERSUCHE.md). Eine Sicherheitslücke bitte nicht öffentlich melden, sondern wie in [SECURITY.md](.github/SECURITY.md) beschrieben.
+
 ## Entwicklung
 
 ```bash
@@ -141,7 +153,7 @@ python3 -m venv .venv
 ./.venv/bin/pytest -q -n auto
 ```
 
-Die Engines unter `custom_components/thriftherm/engines/` sind reines Python ohne Home-Assistant-Importe und durch Unit-Tests abgedeckt (etwa 90 % Zeilen- und Zweigabdeckung).
+Die Engines unter `custom_components/thriftherm/engines/` sind reines Python ohne Home-Assistant-Importe und durch Unit-Tests abgedeckt (über 95 % Zeilen- und Zweigabdeckung).
 
 ## ☕ Unterstützen
 

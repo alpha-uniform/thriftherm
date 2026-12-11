@@ -104,6 +104,8 @@ def judged_rooms(rooms: tuple[RoomResult, ...], lag_k: float) -> list[tuple[Room
             continue
         if r.valve_unable is not None or load.valve_limited(r) or r.boiler_call not in (None, CALL_CALLING, CALL_STALLED):
             continue
+        if r.flow_capped:  # it may heat up slowly and is held to the others' flow: more for it is not wanted
+            continue
         if round(r.target - r.temperature, 2) < lag_k or (r.calling_s is not None and r.calling_s < load.LAG_MIN_CALL_S):
             continue
         if r.temperature_age_s is not None and r.temperature_age_s > TREND_WINDOW_S:
@@ -230,6 +232,32 @@ def learned(lines: Mapping[str, CompLine], at: str | None) -> float | None:
     return None
 
 
+def learned_at(lines: Mapping[str, CompLine], cell: str | None, outdoor_c: float | None) -> float | None:
+    """What a heating of this line begins with at this outdoor temperature, without a step at a band's border (plan
+    Abgleich §2.1): each band stands for its middle, between two learned within two bands of each other the value is
+    interpolated, beyond the last within one band it stays; two bands away from any it is None. Learned is still per
+    band (`record`); the lines of the heating curve are steady already (level and slope)."""
+    if cell is None or outdoor_c is None or not math.isfinite(outdoor_c):
+        return None
+    half = BAND_K / 2.0
+    t = min(max(outdoor_c, BAND_MIN), BAND_MAX + BAND_K)
+    points = sorted(
+        (int(b) + half, line.value_k)
+        for key, line in lines.items()
+        for c, _, b in [key.partition(BAND_MARK)]
+        # a band holds 0 after its first phase, unconfirmed: no point to read between (review 27.11.)
+        if c == cell and b.lstrip("-").isdigit() and not (line.value_k == 0.0 and line.phases)
+    )
+    below = [p for p in points if p[0] <= t]
+    above = [p for p in points if p[0] >= t]
+    if below and above and above[0][0] - below[-1][0] <= 2 * BAND_K + 1e-9:
+        (x0, v0), (x1, v1) = below[-1], above[0]
+        value = v0 if x1 == x0 else v0 + (v1 - v0) * (t - x0) / (x1 - x0)
+        return round(value, 1)
+    near = min(points, key=lambda p: (abs(p[0] - t), p[0]), default=None)
+    return near[1] if near is not None and abs(near[0] - t) <= BAND_K + half + 1e-9 else None
+
+
 _PHASE_OVER = {"comp_ok_k": None, "comp_short_k": None, "comp_floor_k": None, "comp_ample_ts": None, "comp_last_up": None}
 
 
@@ -242,7 +270,9 @@ def _close(mem: BoilerMemory) -> BoilerMemory:
     return replace(mem, comp_lines=lines, comp_key=None, **_PHASE_OVER)
 
 
-def begin(mem: BoilerMemory, at: str | None, now_ts: float, start_learned: bool = True) -> BoilerMemory:
+def begin(
+    mem: BoilerMemory, at: str | None, now_ts: float, start_learned: bool = True, outdoor_c: float | None = None
+) -> BoilerMemory:
     """A heating of another line or band (or the first): the phase before ends, and the compensation begins with what
     was learned for this one. Without, a heating after a block begins at 0, or within COMP_CARRY_S of the last in the
     same band a step below what that one ended with: the boiler's limit did not change in the block. A change within
@@ -253,7 +283,10 @@ def begin(mem: BoilerMemory, at: str | None, now_ts: float, start_learned: bool 
         return mem
     fresh = mem.comp_key is None
     mem = replace(_close(mem), comp_key=at)
-    value = learned(mem.comp_lines, at) if start_learned else None
+    # between the bands without a step (`learned_at`) where the outdoor temperature is known
+    cell = None if at is None else at.partition(BAND_MARK)[0]
+    between = learned_at(mem.comp_lines, cell, outdoor_c) if outdoor_c is not None else None
+    value = (between if between is not None else learned(mem.comp_lines, at)) if start_learned else None
     if fresh:
         carry = _carried(mem, at, now_ts) if start_learned else None
         mem = replace(mem, comp_left_k=0.0, comp_left_ts=None, comp_left_key=None)

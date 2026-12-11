@@ -189,3 +189,18 @@ def test_a_thermostat_in_whole_degrees_that_says_so_renders_a_half_degree():
     for minute in range(0, 31):  # but 22 it can show: 21 is no rendering of it
         cmd, mem = run(target=22.0, thermostat=21.0, now=NOW + 60 * minute, mem=mem, step=1.0)
     assert mem.answered_with is None and cmd.reason != "in_sync"
+
+
+def test_a_late_answer_to_our_setpoint_before_the_last_is_no_hand():
+    """Night of 2026-12-01: a balancing run stopped and started again within seconds. The kitchen was sent its setback
+    17.5, then its comfort 19 again while it still showed 19; four seconds later it reported the 17.5 it had been sent
+    before, which was taken for a turn by hand, and the run ended as "target changed"."""
+    cmd, mem = decide("kueche", "active", rr(19.0), True, "heat", 19.0, NOW, RoomCtrlMemory(last_sent_target=19.0,
+                      last_sent_ts=NOW - 3600, confirmed=True))
+    _, mem = decide("kueche", "active", rr(17.5), True, "heat", 19.0, NOW + 10, mem)
+    _, mem = decide("kueche", "active", rr(19.0), True, "heat", 19.0, NOW + 12, mem)
+    assert (mem.last_sent_target, mem.confirmed, mem.withdrawn_target) == (19.0, True, 17.5)
+    assert manual_change("active", 17.5, mem, now_ts=NOW + 14) is None  # our own 17.5, late
+    assert manual_change("active", 23.0, mem, now_ts=NOW + 14) == 23.0  # anything else still counts
+    assert manual_change("active", 17.5, mem, now_ts=NOW + 10 + 121) == 17.5  # later, it is a turn by hand
+    assert RoomCtrlMemory.from_storage(mem.to_storage()) == mem

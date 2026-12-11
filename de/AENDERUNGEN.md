@@ -4,6 +4,35 @@
 
 Seit 0.7.0 ist die Konfiguration bei Version 4, von 0.5.0 bis 0.6.8 war sie bei Version 3.
 
+## 0.9.0 – 2026-12-11
+
+- Neu: Abgleich-Lauf per Knopf oder Dienst. In einer Nacht sucht Thriftherm den Vorlauf, mit dem der kritische Raum gerade noch hinkommt, und setzt die Linie dieses Raums auf Probe. Mit `at_once` beginnt er sofort statt um 22 Uhr; kalte Räume dürfen sich vorher bis zu 6 Stunden aufwärmen.
+- Behoben: *Therme Warmwasser aktiv* stand ohne Status01 und ohne Warmwasser-Sensor auf Unbekannt statt auf Außer Betrieb.
+- Behoben: „nutzt die Temperatur am Thermostat“ erschien schon bei einem kurzen Aussetzer des Raumfühlers; die Meldung kommt jetzt erst nach 10 Minuten.
+- Neu: Engpass-Anzeige: welcher Raum den Vorlauf treibt und wie oft sein Ventil dabei ganz offen ist; eine Reparaturmeldung erst im eindeutigen Fall nach drei Wochen.
+- Neu: Abgleich-Tipps aus den gelernten Daten: welche Heizkörper Reserve haben und welche zu klein sind.
+- Neu: Eine ruhige Linie sinkt im laufenden Lernen vorsichtig auf Probe und wird zurückgenommen, sobald ein Raum nicht mehr hinkommt.
+- Neu: Raum-Option *Darf langsam aufheizen* für große, selten genutzte Räume: Der Raum treibt den Vorlauf nie über die anderen.
+- *Schnell aufheizen* hebt jetzt auch bei der Therme den Vorlauf an: 15 Grad über die Linie des Raums, solange er anfordert. Gelernt wird dabei nichts.
+- Die Grenz-Kompensation mittelt ihren Startwert zwischen den Außentemperatur-Bereichen, statt in 5-K-Stufen zu springen.
+- *Therme Heizbetrieb aktiv* zeigt mit Statusnummer der Therme auch wieder die Brennersperrzeit nach einem Heizlauf (S.8); die Heizstarts zählen weiter nur den Brenner.
+- *Therme Vorlauf-Soll (geplant)* zeigt bei gesperrter Heizung den Vorlauf, mit dem der nächste Heizlauf beginnt; das Attribut *Gesendet* sagt, ob er gerade geschickt wird.
+- Neue Reparaturmeldung, wenn die eingerichtete Status-Nummer der Therme (ebusd Statenumber) eine halbe Stunde lang keinen Wert liefert.
+- Neu: Reparaturmeldungen für stille Ausfälle: ein Raum oder die Außentemperatur eine halbe Stunde ohne Messwert, die Wärmepumpe weg, wo sonst nichts heizt, und eine Auswertung, die wiederholt scheitert.
+- Beim Stopp von Home Assistant gehen Ventile, Wärmepumpe und eine Therme über Entitäten nebeneinander und ohne langes Warten zurück.
+- Der Abgleich-Lauf beginnt nicht, wenn einem teilnehmenden Raum der Messwert fehlt oder der Modus *Nur Wärmepumpe* gilt.
+- Karte: Ein Raum, dessen Werte kurz nicht verfügbar sind, bleibt ausgegraut stehen; die Plus/Minus-Knöpfe sind größer und für Screenreader beschriftet.
+- Formular: Die Schalter *Aktive Steuerung freigeben* sagen, was „aus“ heißt; der Wärmepumpen-Schritt sagt, wo ihr Raum gewählt wird.
+- Behoben: Meldet ein Thermostat Sekunden nach einem neuen Sollwert noch den vorigen von Thriftherm, gilt das nicht mehr als Änderung von Hand.
+- Behoben: Ein Zeitplan-Block, der zu kurz zum Heizen ist, gilt nicht mehr als Komfortbeginn; Blöcke von einer Sekunde nach Mitternacht ließen jeden Abend vorheizen.
+- Behoben: Ein direkt gesteuertes Sonoff TRVZB, das nach Better Thermostat nicht mehr ganz schloss (Schließgrad unter 100 %), heizte seinen Raum weiter, sobald ein anderer die Therme laufen ließ. Thriftherm stellt den Schließgrad jetzt auf ganz zu und gibt den alten Wert zurück, wenn es geht; einen später selbst gesetzten Wert lässt es stehen und meldet ihn.
+- Behoben: Ein Öffnungsgrad, den Better Thermostat zusammen mit dem Schließgrad hinterlassen hatte, galt als deine Obergrenze, und das Ventil ging nie weiter auf. Thriftherm erkennt das Paar und stellt den Öffnungsgrad auf 100 %; ein Öffnungsgrad unter 100 % an einem Ventil, das ganz schließt, bleibt deine Grenze.
+- Behoben: Nach dem Lüften schaltet Thriftherm ein direkt gesteuertes Ventil in den Modus zurück, den es vorher hatte, und hält den Sollwert, den das Ventil dabei selbst zeigt, nicht mehr für eine Änderung von Hand. Bisher ging manches Ventil danach voll auf, und eine eigene Handänderung ging verloren.
+- Behoben: Ein Frostraum mit offenem Fenster bekam über ein direkt gesteuertes Ventil keine Wärme, obwohl die Therme für ihn lief.
+- Behoben: Kam das Wiedereinschalten eines direkt gesteuerten Ventils nach dem Lüften nicht an, blieb es aus. Thriftherm sendet es jetzt bis zu dreimal.
+- Behoben: Nach einem Rücksprung der Uhr konnte ein Vorlauf unter dem Minimum an die Therme gehen.
+- Behoben: Fiel MQTT aus, stand die Warnung zum Thermenbefehl jede Minute im Protokoll statt einmal je Ausfall.
+
 ## 0.8.5 – 2026-11-27
 
 - Behoben: Schaltete Thriftherm ein direkt gesteuertes Ventil wegen eines offenen Fensters aus, galt dessen Frost-Sollwert als Drehen am Ventil. Der Raum blieb danach zwei Stunden auf Frostschutz.
@@ -25,7 +54,7 @@ Seit 0.7.0 ist die Konfiguration bei Version 4, von 0.5.0 bis 0.6.8 war sie bei 
 - Die Karte zeigt in der Raumzeile, wie weit ein Ventil mit Öffnungsgrenze (Sonoff TRVZB/TRVZBT) offen ist, wenn es weniger als 100 % ist.
 - Statt des Heizbedarfs in Prozent zeigen Karte und Beispiel-Dashboard die Abweichung vom Soll in Grad; der Sensor *Abweichung vom Soll* ist jetzt eingeschaltet, *Heizbedarf (interne Schätzung)* steht unter Diagnose.
 - Die Freigabe in den Optionen genügt: Thriftherm stellt die Steuerung danach selbst von *Nur beobachten* auf *Aktiv*. Die Einrichtung beschreibt das Aktivschalten jetzt auch für direkt gesteuerte Ventile.
-- Die mitgelieferte COP-Tabelle der Midea PortaSplit reicht jetzt bis −6 °C Außentemperatur (Messungen bis 24.11.).
+- Die mitgelieferte COP-Tabelle der Midea PortaSplit reicht jetzt bis −6 °C Außentemperatur.
 
 ## 0.8.1 – 2026-11-25
 

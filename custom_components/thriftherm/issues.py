@@ -17,14 +17,23 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
 from .config_schema import ROOM_KEY_RESERVED_ENDING
-from .const import CONF_HEAT_PUMP_ROOM, DOMAIN
+from .const import CONF_BOILER_STATE_NUMBER, CONF_HEAT_PUMP_ROOM, DOMAIN, MODE_HEAT_PUMP_ONLY, MODE_OFF
 from .engines import boiler as boiler_engine
 
 _ISSUE_PREFIX = "thriftherm_"
 # After a restart the first evaluation runs before ebusd has republished its
 # values; flagging that would put a repair entry up on every restart.
 BOILER_UNAVAILABLE_GRACE_S = 600.0
+# ebusd polls the status number among its other values, a round can take several minutes: half an hour without any
+# value means it does not come (mail 30.11.2026: the ebusd name filter let it through once, then never again)
+STATE_NUMBER_SILENT_GRACE_S = 1800.0
 
+
+# A sensor, or a heat pump where nothing else heats, away this long is told as a repair: a battery change or a restart of
+# its integration is over by then. Until the audit of 2026-12 these were attributes of the safety sensor only, and a
+# room without a reading stayed cold without a word.
+SENSOR_MISSING_GRACE_S = 1800.0
+EVALUATION_FAILING_ISSUE = _ISSUE_PREFIX + "evaluation_failing"
 
 SCHEDULE_MISSING_GRACE_S = 120.0  # the schedule integration may load after us
 
@@ -105,6 +114,23 @@ def detect(
     if safety is not None and "temperature_unit_not_celsius" in safety.issues:
         found["temperature_unit_not_celsius"] = {"translation_key": "temperature_unit_not_celsius"}
 
+    listed = tuple(getattr(safety, "issues", ()) or ()) if safety is not None else ()
+    for room in coordinator.builder.rooms:
+        blind = f"room_temperature_missing:{room.key}" in listed
+        if _sustained(coordinator, f"room_temperature_missing_{room.key}", blind, SENSOR_MISSING_GRACE_S, pending):
+            found[f"room_temperature_missing_{room.key}"] = {"translation_key": "room_temperature_missing", "room": room.name}
+    # not where none was chosen: that is the setup, said in its form
+    no_outdoor = any(i.startswith("outdoor_temperature_missing") and not i.endswith(":not_configured") for i in listed)
+    if _sustained(coordinator, "outdoor_temperature_missing", no_outdoor, SENSOR_MISSING_GRACE_S, pending):
+        found["outdoor_temperature_missing"] = {"translation_key": "outdoor_temperature_missing"}
+    # the heat pump away where nothing else heats: the mode that leaves the boiler blocked, or no other source at all
+    alone = getattr(coordinator, "mode", None) == MODE_HEAT_PUMP_ONLY or not getattr(coordinator, "has_heat_source", True)
+    # not in the mode Off, nor in the cooling season: nothing is to heat then, and a unit put away for the summer is no outage
+    heating = getattr(coordinator, "mode", None) != MODE_OFF and not getattr(coordinator, "cooling_season", False)
+    unit_away = coordinator.has_heat_pump and alone and heating and "midea_unavailable" in listed
+    if _sustained(coordinator, "heat_pump_unavailable_only_source", unit_away, SENSOR_MISSING_GRACE_S, pending):
+        found["heat_pump_unavailable_only_source"] = {"translation_key": "heat_pump_unavailable_only_source"}
+
     rooms = data.get("rooms") or {}
     for room in coordinator.builder.rooms:
         result = rooms.get(room.key)
@@ -120,6 +146,14 @@ def detect(
         if switched_off:
             found[f"valve_entities_disabled_{room.key}"] = {
                 "translation_key": "valve_entities_disabled", "room": room.name, "entities": ", ".join(switched_off),
+            }
+        # A valve driven directly that a person set not to shut fully at rest (reported 30.11.2026): it keeps heating
+        # its room whenever another one makes the boiler run. Gone by itself once it is set to shut.
+        idle_open = tuple(getattr(coordinator, "idle_open_valves", lambda _room: ())(room))
+        if idle_open:
+            found[f"valve_idle_open_{room.key}"] = {
+                "translation_key": "valve_idle_open", "room": room.name,
+                "valves": ", ".join(valve for valve, _pct in idle_open), "open": f"{max(p for _v, p in idle_open):.0f}",
             }
         coarse = tuple(getattr(coordinator, "coarse_valves", lambda _room: ())(room))
         if coarse:
@@ -147,10 +181,33 @@ def detect(
             }
 
     if coordinator.has_boiler:
+        # a clear bottleneck (engines/flow_driver.clear_case): three weeks of one room setting the flow with its valve
+        # fully open and a line far above the others'. Short of that it is only shown (a tenant often cannot touch it).
+        clear = getattr(data.get("boiler_command"), "flow_driver_clear", None)
+        if clear:
+            names = {room.key: room.name for room in coordinator.builder.rooms}
+            found[f"flow_driver_clear_{clear['room']}"] = {
+                "translation_key": "flow_driver_clear", "room": names.get(clear["room"], clear["room"]),
+                "above": f"{clear['above_median_k']:.1f}", "share": f"{100 * clear['hours_share']:.0f}",
+            }
         boiler = data.get("boiler")
         unavailable = boiler is not None and getattr(boiler, "available", True) is False
         if _sustained(coordinator, "boiler_data_unavailable", unavailable, BOILER_UNAVAILABLE_GRACE_S, pending):
             found["boiler_data_unavailable"] = {"translation_key": "boiler_data_unavailable"}
+        # the status number set up but silent while the rest of the boiler reads: Boiler state stays unknown, and the
+        # burner and hot water go by the coarse Status01 (mail 30.11.2026)
+        state_entity = coordinator.config.get(CONF_BOILER_STATE_NUMBER)
+        silent = (
+            bool(state_entity)
+            and not getattr(coordinator, "boiler_entities", None)
+            and boiler is not None
+            and getattr(boiler, "available", False) is True
+            and getattr(boiler, "state_number", None) is None
+        )
+        if _sustained(coordinator, "boiler_state_number_silent", silent, STATE_NUMBER_SILENT_GRACE_S, pending):
+            found["boiler_state_number_silent"] = {
+                "translation_key": "boiler_state_number_silent", "entity_id": str(state_entity),
+            }
         fault = getattr(coordinator, "boiler_fault", None)
         if boiler_engine.overheated(fault, time.time()):
             found["boiler_overheated"] = {
@@ -181,6 +238,20 @@ def async_raise_hand_back(hass: HomeAssistant, number: str, switch: str) -> None
         severity=ir.IssueSeverity.ERROR,
         translation_key="boiler_not_handed_back",
         translation_placeholders={"number": number, "switch": switch},
+    )
+
+
+def async_raise_evaluation_failing(hass: HomeAssistant, error: str) -> None:
+    """Cycle after cycle fails: nothing is controlled, and all there is to see are unavailable entities. The next cycle
+    that runs deletes it (async_sync: it is not among the issues that apply)."""
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        EVALUATION_FAILING_ISSUE,
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key="evaluation_failing",
+        translation_placeholders={"error": error},
     )
 
 

@@ -410,6 +410,8 @@ def test_an_open_window_switches_the_valve_off_and_back_on():
     assert plan.writes == ()
     plan, mem = vp.plan(view(mode="off"), mem, 20.4, True, NOW + 2 * MIN)
     assert ("set_hvac_mode", "heat") in [(w.service, w.value) for w in plan.writes]
+    assert mem.off_by_window  # until the valve shows it is on again (audit 2026-12: a command lost left it off for good)
+    _, mem = vp.plan(view(mode="heat"), mem, 20.4, True, NOW + 3 * MIN)
     assert not mem.off_by_window
     assert vp.Write(TRVZB.climate, "climate", "set_hvac_mode", "off").data() == {
         "entity_id": TRVZB.climate, "hvac_mode": "off"
@@ -423,6 +425,26 @@ def test_a_valve_a_person_switched_off_stays_off_after_the_window():
 
 def test_the_off_of_the_window_is_stored():
     assert ValveMemory.from_storage(ValveMemory(off_by_window=True).to_storage()).off_by_window
+
+
+def test_after_the_window_the_valve_goes_back_to_the_mode_it_had():
+    """Forum 28.11.2026: switched on with heat, a TRV602Z goes fully open (35 °C); it was in another mode before."""
+    plan, mem = vp.plan(view(mode="auto"), ValveMemory(), 20.4, True, NOW, window_off=True)
+    assert mem.off_by_window and mem.mode_before_window == "auto"
+    plan, mem = vp.plan(view(mode="off"), mem, 20.4, True, NOW + 2 * MIN)
+    assert ("set_hvac_mode", "auto") in [(w.service, w.value) for w in plan.writes]
+    assert ("set_hvac_mode", "heat") not in [(w.service, w.value) for w in plan.writes]
+    assert mem.switched_on_ts == NOW + 2 * MIN
+    _, shown = vp.plan(view(mode="auto"), mem, 20.4, True, NOW + 3 * MIN)
+    assert shown.mode_before_window is None and not shown.off_by_window
+    assert ("set_hvac_mode", "auto") in [(w.service, w.value) for w in vp.hand_back(
+        view(mode="off"), vp.plan(view(mode="auto"), ValveMemory(), 20.4, True, NOW, window_off=True)[1])]
+
+
+def test_the_mode_before_the_window_and_the_switch_on_are_stored():
+    mem = ValveMemory(off_by_window=True, mode_before_window="auto", switched_on_ts=NOW)
+    back = ValveMemory.from_storage(mem.to_storage())
+    assert back.mode_before_window == "auto" and back.switched_on_ts == NOW
 
 
 # ------------------------------------------------------------------ review 2026-11-15, second round
@@ -825,3 +847,38 @@ def test_by_the_flow_no_limit_while_the_window_is_open_the_valve_is_exercised_or
         assert TRVZB_D.opening not in writes(plan) and mem.opening_before is None, kw
     plan, _ = vp.plan(limited, ValveMemory(), 20.7, True, NOW, flow_share=0.3, opening=80.0)
     assert writes(plan)[TRVZB_D.opening] == 80.0  # way d: the controller's opening, not a limit
+
+
+# ------------------------------------------------------------------ audit 2026-12
+def test_a_switch_on_after_the_window_that_did_not_arrive_is_sent_again():
+    """The off of the window was forgotten in the cycle that sent "heat": a command lost on the way (MQTT reports no
+    failure) left the valve off for good, taken for a person's off, and the room never called again."""
+    _, mem = vp.plan(view(mode="heat"), ValveMemory(), 20.4, True, NOW, window_off=True)
+    plan, mem = vp.plan(view(mode="off"), mem, 20.4, True, NOW + MIN)
+    assert ("set_hvac_mode", "heat") in [(w.service, w.value) for w in plan.writes]
+    plan, mem = vp.plan(view(mode="off"), mem, 20.4, True, NOW + 2 * MIN)  # not shown yet: no second command at once
+    assert "set_hvac_mode" not in [w.service for w in plan.writes] and plan.way != "off"
+    plan, mem = vp.plan(view(mode="off"), mem, 20.4, True, NOW + MIN + vp.SETPOINT_RESEND_S)
+    assert ("set_hvac_mode", "heat") in [(w.service, w.value) for w in plan.writes]
+    plan, mem = vp.plan(view(mode="heat"), mem, 20.4, True, NOW + 2 * MIN + vp.SETPOINT_RESEND_S)
+    assert not mem.off_by_window and "set_hvac_mode" not in [w.service for w in plan.writes]
+
+
+def test_a_valve_that_stays_off_after_several_tries_is_left_off():
+    """Somebody who switches it off right after the window is not overruled for good."""
+    _, mem = vp.plan(view(mode="heat"), ValveMemory(), 20.4, True, NOW, window_off=True)
+    sent = 0
+    for i in range(1, 40):
+        plan, mem = vp.plan(view(mode="off"), mem, 20.4, True, NOW + i * MIN)
+        sent += "set_hvac_mode" in [w.service for w in plan.writes]
+    assert sent == vp.BACK_ON_TRIES and plan.way == "off" and not mem.off_by_window
+    assert ValveMemory.from_storage(replace(ValveMemory(), back_on_tries=2).to_storage()).back_on_tries == 2
+
+
+def test_the_count_of_the_tries_is_kept_where_the_rest_of_the_plan_did_not_go_out():
+    """Review of the audit: the switch-on went out, a later write of the plan failed, and the memory went back to no
+    try at all; the limit of the tries never held."""
+    _, mem = vp.plan(view(mode="heat"), ValveMemory(), 20.4, True, NOW, window_off=True)
+    plan, _ = vp.plan(view(mode="off"), mem, 20.4, True, NOW + MIN)
+    back_on = next(w for w in plan.writes if w.service == "set_hvac_mode")
+    assert set(back_on.memo) == {"switched_on_ts", "back_on_tries"}

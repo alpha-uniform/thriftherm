@@ -17,13 +17,20 @@ import math
 from dataclasses import dataclass, replace
 
 from . import valve_control, valve_tpi
-from .valve_caps import WAY_EXTERNAL, WAY_OFFSET, WAY_SETPOINT, ValveCaps, ValveQuirks
+from .valve_caps import WAY_EXTERNAL, WAY_OFFSET, WAY_SETPOINT, ValveCaps, ValveQuirks, idle_open_pct
 from .valve_control import Correction
 
 # A valve showing an external value of about 0 lost it (a new start, 2026-11-13): written again at once. Not any other
 # difference: a valve rounding to a step of its own was written every minute (review 2026-11-15)
 LOST_BELOW_C = 0.05
+# Switched on again after the window, a valve may show a setpoint of its own (forum 28.11.2026: a TRV602Z showed 35 °C, its
+# fully open): for this long a setpoint nobody asked for in Home Assistant is its answer, no turn of the knob
+SWITCHED_ON_GRACE_S = 180.0
 SETPOINT_RESEND_S = 300.0  # a further valve not showing the room's setpoint gets the same one again after this
+# Switched on again after the window, a valve still showing off gets the command again after SETPOINT_RESEND_S, this
+# often in all: a command lost on the way must not leave it off for good, and a person's off right after the window is
+# not overruled for good either (audit 2026-12)
+BACK_ON_TRIES = 3
 # What the TRVZB shows once it went back to its own sensor by itself (Phase B 2026-11-14): no choice of a person, it
 # takes the room again 2 s after the next value
 FELL_BACK = "remote_source_offline"
@@ -53,6 +60,7 @@ class ValveView:
     mode: str | None = None  # its hvac mode
     setpoint_step: float = 0.5  # the steps its setpoint goes in
     opening_shown: float | None = None  # the opening its opening entity has (way d)
+    closing_shown: float | None = None  # what its closing entity has: how far it shuts at rest (`_shut_at_rest`)
     hvac_action: str | None = None  # what its climate entity says it does
     setpoint_limits: tuple[float, float] = (5.0, 30.0)  # the lowest and highest setpoint it takes
     hysteresis_k: float = 0.0  # it opens only this far below its setpoint (TRVZB temperature_accuracy), as a positive K
@@ -80,6 +88,22 @@ class ValveMemory:
     exercise_ts: float | None = None
     off_by_window: bool = False  # Thriftherm switched it off for an open window: switched on again once it is shut
     offset_forced: bool = False  # it got an offset while a test forced way b: back on way a it gets its offset of before
+    # the mode it had when the window switched it off, given back once the window is shut (forum 28.11.2026: a TRV602Z
+    # switched on with heat went fully open, 35 °C); None: heat
+    mode_before_window: str | None = None
+    switched_on_ts: float | None = None  # when Thriftherm last switched it on again after the window
+    back_on_tries: int = 0  # how often that was sent since the window shut, while the valve still shows off
+    closing_ts: float | None = None  # when its position at rest was last set to shut, or first seen shut
+    closing_before: float | None = None  # what its closing number had when Thriftherm set it to shut (§7)
+    closing_seen: bool = False  # it showed shut since: another value now is a person's
+    closing_by_hand: bool = False  # a person set it not to shut fully: theirs, kept (a repair says so)
+    # the opening it was left with as a pair with its position at rest, opened fully with it (`_shut_at_rest`, §7)
+    opening_left: float | None = None
+    opening_reset_ts: float | None = None  # when that was last sent, until the valve shows it
+
+    def mode_back(self) -> str:
+        """The mode it goes back to after the window."""
+        return self.mode_before_window or "heat"
 
     def to_storage(self) -> dict:
         return {"external_c": self.external_c, "external_ts": self.external_ts,
@@ -89,7 +113,12 @@ class ValveMemory:
                 "opening_ts": self.opening_ts, "opening_before": self.opening_before, "opening_prev": self.opening_prev,
                 "opened_ts": self.opened_ts,
                 "exercise_step": self.exercise_step, "exercise_ts": self.exercise_ts,
-                "off_by_window": self.off_by_window, "offset_forced": self.offset_forced}
+                "off_by_window": self.off_by_window, "offset_forced": self.offset_forced,
+                "mode_before_window": self.mode_before_window, "switched_on_ts": self.switched_on_ts,
+                "back_on_tries": self.back_on_tries,
+                "closing_ts": self.closing_ts, "closing_before": self.closing_before,
+                "closing_seen": self.closing_seen, "closing_by_hand": self.closing_by_hand,
+                "opening_left": self.opening_left, "opening_reset_ts": self.opening_reset_ts}
 
     @classmethod
     def from_storage(cls, data: object) -> ValveMemory:
@@ -120,6 +149,15 @@ class ValveMemory:
             exercise_ts=number("exercise_ts"),
             off_by_window=data.get("off_by_window") is True,
             offset_forced=data.get("offset_forced") is True,
+            mode_before_window=mode if isinstance(mode := data.get("mode_before_window"), str) else None,
+            switched_on_ts=number("switched_on_ts"),
+            back_on_tries=tries if isinstance(tries := data.get("back_on_tries"), int) and 0 <= tries <= BACK_ON_TRIES else 0,
+            closing_ts=number("closing_ts"),
+            closing_before=number("closing_before"),
+            closing_seen=data.get("closing_seen") is True,
+            closing_by_hand=data.get("closing_by_hand") is True,
+            opening_left=number("opening_left"),
+            opening_reset_ts=number("opening_reset_ts"),
         )
 
 
@@ -187,7 +225,8 @@ def hand_back(
     view: ValveView, mem: ValveMemory, target: float | None = None, ours_c: float | None = None
 ) -> tuple[Write, ...]:
     """What a valve driven directly gets back when Thriftherm goes (concept §7): its own sensor (way a), the offset it had
-    before (way b), fully open where Thriftherm set its opening (way d). Thriftherm's own states go as well (review
+    before (way b), fully open where Thriftherm set its opening (way d), the position at rest it had where Thriftherm
+    set it to shut (`_shut_at_rest`). Thriftherm's own states go as well (review
     2026-11-15, second round): switched on again where only the window had it off, and the room's `target` where it
     holds a setpoint of Thriftherm's own (`ours_c`, the last one sent: a margin, a correction, the frost limit) or the end
     of an exercise. A setpoint or an off of a person stays, the child lock is never touched. An unavailable valve gets
@@ -196,7 +235,7 @@ def hand_back(
         return ()
     caps, writes = view.caps, []
     if mem.off_by_window and view.mode == "off":
-        writes.append(Write(caps.climate, "climate", "set_hvac_mode", "heat"))
+        writes.append(Write(caps.climate, "climate", "set_hvac_mode", mem.mode_back()))
     shown = view.target_shown
     ours = mem.exercise_step or (ours_c is not None and shown is not None and abs(shown - ours_c) < 0.05)
     if target is not None and shown is not None and abs(shown - target) >= 0.05 and ours:
@@ -207,10 +246,20 @@ def hand_back(
         abs(view.offset_shown - mem.offset_before) >= 0.05
     ):
         writes.append(Write(caps.offset, "number", "set_value", mem.offset_before))
-    if caps.opening and mem.opening_ts is not None and view.opening_shown is not None and (
-        abs(view.opening_shown - _opening_back(mem)) >= 0.5
+    opened = view.opening_shown
+    if caps.opening and mem.opening_left is not None and opened is not None:
+        # opened fully with its position at rest: what it was left with, unless a person set another since
+        if (mem.opening_ts is not None or abs(opened - 100.0) < 0.5) and abs(opened - mem.opening_left) >= 0.5:
+            writes.append(Write(caps.opening, "number", "set_value", mem.opening_left))
+    elif caps.opening and mem.opening_ts is not None and opened is not None and (
+        abs(opened - _opening_back(mem)) >= 0.5
     ):
         writes.append(Write(caps.opening, "number", "set_value", _opening_back(mem)))
+    left = idle_open_pct(caps, view.closing_shown)
+    if mem.closing_before is not None and not mem.closing_by_hand and left is not None and left < 0.5 and (
+        abs(mem.closing_before - view.closing_shown) >= 0.5
+    ):
+        writes.append(Write(caps.closing, "number", "set_value", mem.closing_before))
     return tuple(writes)
 
 
@@ -347,6 +396,74 @@ def _opening_limit(
     prev = mem.opening_prev if mem.opening_pct == back else mem.opening_pct
     write = Write(caps.opening, "number", "set_value", back, OPENING_MEMO)
     return [write], replace(mem, opening_pct=back, opening_ts=now_ts, opening_prev=prev)
+
+
+CLOSING_MEMO = ("closing_ts", "closing_before", "closing_seen", "closing_by_hand", "opening_left", "opening_reset_ts")
+CLOSING_RESEND_S = 300.0  # a position at rest the valve did not take goes out again after this
+
+
+def _shut_at_rest(view: ValveView, mem: ValveMemory, now_ts: float) -> tuple[list[Write], ValveMemory]:
+    """The valve's position at rest set to shut where Thriftherm takes it over (reported 30.11.2026).
+
+    A TRVZB shuts at its target only as far as its closing number says. An integration that drove it before and wrote
+    that number with every opening leaves it wherever it was: the valve kept passing heat and its room overshot
+    whenever another one made the boiler run. Set once, what it had remembered (`hand_back` gives it back). A value
+    it shows after it was shut is a person's and stays (issues.py says so). Only for a valve whose numbers are known
+    (`opening_is_limit`): another make's may mean something else."""
+    left = idle_open_pct(view.caps, view.closing_shown)
+    if left is None:
+        return [], mem
+    if left < 0.5:
+        if mem.closing_ts is None or not mem.closing_seen or mem.closing_by_hand:
+            ts = mem.closing_ts if mem.closing_ts is not None else now_ts
+            mem = replace(mem, closing_ts=ts, closing_seen=True, closing_by_hand=False)
+        return [], mem
+    if mem.closing_by_hand:
+        return [], mem
+    write = Write(view.caps.closing, "number", "set_value", view.caps.closing_shut_pct, CLOSING_MEMO)
+    if mem.closing_ts is None:
+        if not view.quirks.opening_is_limit:
+            return [], mem
+        mem = replace(mem, closing_ts=now_ts, closing_before=view.closing_shown, closing_seen=False)
+        ours = mem.opening_ts is not None and mem.opening_before is not None
+        if _left_as_a_pair(view.caps, mem.opening_before if ours else view.opening_shown, left):
+            if ours:
+                # taken for the person's top when Thriftherm first limited the valve: the top is fully open now
+                return [write], replace(mem, opening_left=mem.opening_before, opening_before=100.0)
+            full = Write(view.caps.opening, "number", "set_value", 100.0, CLOSING_MEMO)
+            return [write, full], replace(mem, opening_left=view.opening_shown, opening_reset_ts=now_ts)
+        return [write], mem
+    if mem.closing_seen or mem.closing_before is None or abs(view.closing_shown - mem.closing_before) >= 0.5:
+        return [], replace(mem, closing_by_hand=True)
+    if now_ts - mem.closing_ts < CLOSING_RESEND_S:
+        return [], mem
+    return [write], replace(mem, closing_ts=now_ts)  # still what it had: our write did not arrive
+
+
+def _left_as_a_pair(caps: ValveCaps, opening: float | None, left_open_pct: float) -> bool:
+    """The valve's opening and its position at rest were written as one position (4.12.2026): it stays as far open at
+    rest as it opens at most, below fully. An integration driving the valve by its position leaves it so (a TRVZB's
+    closing degree = 100 − its opening, a TRVZBT's position at rest = its opening). An opening below full of a valve
+    that shuts, or beside another position at rest, is a person's limit."""
+    if not caps.opening or caps.opening == caps.closing or opening is None or opening >= 99.5:
+        return False
+    return abs(opening - left_open_pct) < 1.0
+
+
+def _opening_reset(view: ValveView, mem: ValveMemory, now_ts: float) -> tuple[list[Write], ValveView, ValveMemory]:
+    """While the valve still shows the opening it was left with (`_shut_at_rest` opened it fully): the view as fully
+    open, so the opening left is no person's top for a limit, and the write once more after CLOSING_RESEND_S. Over
+    once it shows anything else (it arrived, or a person set theirs) or Thriftherm set a limit since."""
+    if mem.opening_reset_ts is None:
+        return [], view, mem
+    shown = view.opening_shown
+    if mem.opening_ts is not None or shown is None or mem.opening_left is None or abs(shown - mem.opening_left) >= 0.5:
+        return [], view, replace(mem, opening_reset_ts=None)
+    view = replace(view, opening_shown=100.0)
+    if now_ts - mem.opening_reset_ts < CLOSING_RESEND_S:
+        return [], view, mem
+    full = Write(view.caps.opening, "number", "set_value", 100.0, CLOSING_MEMO)
+    return [full], view, replace(mem, opening_reset_ts=now_ts)
 
 
 UNANSWERED_FIRST_S = 300.0  # a value a valve did not take goes out again at once, then after this ...
@@ -513,15 +630,26 @@ def plan(
         # an opening in part goes back as well: open as it was once the window is shut
         back, mem = _opening_limit(view, mem, None, now_ts) if opening is None else ([], mem)
         if view.mode == "off":
-            return ValvePlan(caps.climate, WAY_WINDOW_OFF, "window_open_off", tuple(back)), mem
+            return ValvePlan(caps.climate, WAY_WINDOW_OFF, "window_open_off", tuple(back)), replace(mem, back_on_tries=0)
         off = Write(caps.climate, "climate", "set_hvac_mode", "off")
-        return ValvePlan(caps.climate, WAY_WINDOW_OFF, "window_open_off", (off, *back)), replace(mem, off_by_window=True)
+        before = view.mode if view.mode and view.mode != "heat" else None
+        mem = replace(mem, off_by_window=True, mode_before_window=before, back_on_tries=0)
+        return ValvePlan(caps.climate, WAY_WINDOW_OFF, "window_open_off", (off, *back)), mem
     back_on: list[Write] = []
     if mem.off_by_window:
-        if view.mode == "off":
-            back_on.append(Write(caps.climate, "climate", "set_hvac_mode", "heat"))
-            view = replace(view, mode="heat")
-        mem = replace(mem, off_by_window=False)
+        # The off of the window is forgotten only once the valve shows it is on again: forgotten with the command, a
+        # command that did not arrive left it off for good, taken for a person's off (audit 2026-12).
+        first = mem.back_on_tries == 0
+        due = first or mem.switched_on_ts is None or now_ts - mem.switched_on_ts >= SETPOINT_RESEND_S
+        if view.mode != "off" or (due and mem.back_on_tries >= BACK_ON_TRIES):
+            mem = replace(mem, off_by_window=False, mode_before_window=None, back_on_tries=0)
+        else:
+            if due:
+                # the try counts once it went out, whatever becomes of the plan's other writes (`Write.memo`)
+                memo = ("switched_on_ts", "back_on_tries")
+                back_on.append(Write(caps.climate, "climate", "set_hvac_mode", mem.mode_back(), memo))
+                mem = replace(mem, switched_on_ts=now_ts, back_on_tries=mem.back_on_tries + 1)
+            view = replace(view, mode=mem.mode_back())
     if view.mode == "off":
         return ValvePlan(caps.climate, WAY_OFF, "valve_off"), mem
     if mem.selection_before is None and view.selection is not None and view.selection != FELL_BACK:
@@ -530,6 +658,9 @@ def plan(
         mem = replace(mem, offset_before=view.offset_shown)
 
     out: list[Write] = back_on
+    shut, mem = _shut_at_rest(view, mem, now_ts)
+    full, view, mem = _opening_reset(view, mem, now_ts)
+    out.extend((*shut, *full))
     ways = _ways(view)
     if WAY_EXTERNAL in caps.ways() and WAY_EXTERNAL not in ways:
         # forced off the room's temperature for a test: on its own sensor, or it held the last value it got

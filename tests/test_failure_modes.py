@@ -378,7 +378,9 @@ async def test_a_room_sensor_not_back_yet_after_a_restart_is_no_degradation(hass
     coordinator = entry.runtime_data
     assert coordinator.data["safety"].state == "ok" and coordinator.data["safety"].issues == ()
     assert hass.states.get("sensor.thriftherm_safety_state").state == "ok"
-    coordinator._started_ts -= 301  # the start's grace is over: a sensor still away is one
+    coordinator._started_ts -= 301  # the start's grace is over: a sensor still away is one ...
+    await coordinator.async_refresh()
+    coordinator._sensor_out_since = {k: ts - 601 for k, ts in coordinator._sensor_out_since.items()}  # ... past a blip
     await coordinator.async_refresh()
     assert coordinator.data["safety"].state == "degraded"
     assert "room_temperature_missing:badezimmer" in coordinator.data["safety"].issues
@@ -499,7 +501,7 @@ def test_stored_memories_keep_their_format_and_drop_what_is_not_a_number():
         "last_flow", "ramp_from", "ramp_since_ts", "hot_water_seen_ts", "starts_day_ts", "comp_ts", "comp_ok_k",
         "comp_short_k", "comp_floor_k", "comp_ample_ts", "comp_left_ts", "burns", "starts_today", "burn_interrupted", "lines",
         "heat_up",
-        "comp_k", "comp_lines", "comp_key", "comp_last_up", "comp_left_k", "comp_left_key",
+        "comp_k", "comp_lines", "comp_key", "comp_last_up", "comp_left_k", "comp_left_key", "drivers",
     ]
     assert boiler.burn_since_ts is None  # a burn in progress does not outlast a restart
 
@@ -531,7 +533,7 @@ def test_stored_memories_keep_their_format_and_drop_what_is_not_a_number():
     assert RoomCtrlMemory.from_storage("nonsense") == RoomCtrlMemory()
     assert list(room.to_storage()) == [
         "last_sent_target", "last_sent_ts", "confirmed", "thermostat_before_send", "answered_with", "pending_since_ts",
-        "sent_extra_k", "extra_before_send", "thermostat", "sent_correction_k",
+        "sent_extra_k", "extra_before_send", "thermostat", "sent_correction_k", "withdrawn_target",
     ]
     # a lead that cannot be (the store damaged): none, so that no turn by hand becomes something nobody asked for
     assert RoomCtrlMemory.from_storage({"sent_extra_k": 40}).sent_extra_k == 0.0
@@ -899,3 +901,60 @@ def test_release_in_the_options_switches_observe_only_to_active():
     # what is stored keeps whether it was released
     stored = persistence.released(coord(True))
     assert stored == {"control_mode_released": True, "boiler_control_mode_released": True, "room_control_mode_released": True}
+
+
+async def test_an_evaluation_that_keeps_failing_is_a_repair_until_it_runs_again(hass: HomeAssistant, monkeypatch) -> None:
+    """Audit 2026-12: with every cycle failing nothing was controlled any more, and all there was to see were
+    unavailable entities and one line in the log."""
+    from unittest.mock import Mock
+
+    from homeassistant.helpers import issue_registry as ir
+
+    coordinator = (await _setup(hass)).runtime_data
+    evaluate = coordinator._evaluate
+    registry = ir.async_get(hass)
+    monkeypatch.setattr(coordinator, "_evaluate", Mock(side_effect=RuntimeError("broken")))
+    for _ in range(2):
+        await coordinator.async_refresh()
+    assert registry.async_get_issue("thriftherm", "thriftherm_evaluation_failing") is None  # one bad cycle is none
+    await coordinator.async_refresh()
+    issue = registry.async_get_issue("thriftherm", "thriftherm_evaluation_failing")
+    assert issue is not None and issue.translation_placeholders == {"error": "RuntimeError: broken"}
+
+    monkeypatch.setattr(coordinator, "_evaluate", evaluate)
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert registry.async_get_issue("thriftherm", "thriftherm_evaluation_failing") is None
+
+
+async def test_a_failure_in_the_bookkeeping_after_the_commands_does_not_take_the_result_along(
+    hass: HomeAssistant, monkeypatch, caplog
+) -> None:
+    """Audit 2026-12: the commands were out, then the repairs (or the store) raised: the cycle counted as failed, every
+    entity went unavailable, and what the heat pump was told was not on record."""
+    from custom_components.thriftherm import issues
+
+    coordinator = (await _setup(hass)).runtime_data
+
+    async def broken(*_args, **_kwargs):
+        raise RuntimeError("repairs broken")
+
+    monkeypatch.setattr(issues, "async_sync", broken)
+    for _ in range(3):
+        await coordinator.async_refresh()
+    assert coordinator.last_update_success and coordinator.data["rooms"]
+    told = [r for r in caplog.records if r.levelno == logging.ERROR and "after the commands" in r.getMessage()]
+    assert len(told) == 1  # once per series, not every minute
+
+
+async def test_a_boiler_that_cannot_be_reached_over_mqtt_is_warned_about_once_per_outage(hass: HomeAssistant, caplog) -> None:
+    """Audit 2026-12: with MQTT down the failed SetMode was a warning every minute; through entities it was one."""
+    from .test_coordinator_actions import RELEASED
+
+    coordinator = (await _setup(hass, options=RELEASED)).runtime_data
+    coordinator.set_boiler_control_mode("active")
+    caplog.clear()
+    for _ in range(4):
+        await coordinator.async_refresh()  # there is no mqtt.publish: every SetMode fails
+    warned = [r for r in caplog.records if r.levelno >= logging.WARNING and "SetMode failed" in r.getMessage()]
+    assert len(warned) == 1

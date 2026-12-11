@@ -81,3 +81,22 @@ boost:
           max: 240
           step: 5
           unit_of_measurement: min
+
+start_balancing_run:
+  fields:
+    until:
+      required: false
+      selector:
+        datetime:
+    free_day_only:
+      required: false
+      default: false
+      selector:
+        boolean:
+    at_once:
+      required: false
+      default: false
+      selector:
+        boolean:
+
+stop_balancing_run:

@@ -33,10 +33,10 @@ def corr(mem, outdoor=5.0):
 
 
 def inp(rooms=(), *, mode="shadow", op="auto", safety="ok", available=True, frost=(), advice="boiler", outdoor=5.0,
-        now=NOW, params=PARAMS, flow=None, ret=None, burner=False, learning=True, along=()):
+        now=NOW, params=PARAMS, flow=None, ret=None, burner=False, learning=True, along=(), day_start=None):
     return BoilerInputs(now, mode, op, safety, available, tuple(rooms), tuple(frost), advice, outdoor, params,
                         flow_c=flow, return_c=ret, burner_heating=burner, learning_allowed=learning,
-                        heating_along=tuple(along))
+                        heating_along=tuple(along), day_start_ts=day_start)
 
 
 def feed(mem, rooms, *, flow, ret, start=NOW, samples=22, step=60.0, learning=True):
@@ -612,7 +612,10 @@ def test_a_call_that_says_nothing_about_the_flow_is_not_counted():
     assert third() == ((NOW + 6000 + 1080,), 0, "fast")
     assert third(spoiled="target") == ((), 2, "target")  # not counted: neither brisk nor slow
     assert third(spoiled="helped") == ((), 2, "helped")
-    assert third(minutes=30, burn_s=1500.0) == ((), 2, "not_cycling")  # the boiler ran through: the spread judges there
+    # the boiler ran through, but with one room of three calling the spread may not judge: the call does (plan Abgleich
+    # §5.1); where the spread judges, it stays "not_cycling" (test_a_call_counts_only_if_...)
+    ran = _holding_call(two, NOW + 6000, minutes=30, burn_s=1500.0)[1]
+    assert (ran.calls[-1][-1], ran.last_adjust_reason) == ("fast", "brisk_calls") and len(ran.adjustments) == 1
     assert third(learning=False) == ((), 2, "learning_paused")
     # a common correction learned while the curve per room could be switched off is where the room's line starts
     _, common, _ = _calls(BoilerMemory(offset_k=3.0), 3)
@@ -635,7 +638,7 @@ def _counted(*, pace=0.7, minutes=20, **memory):
     )
     ended = _ended_call(NOW, minutes, pace)
     room = replace(rr(key="badezimmer", temp=20.9, target=21.0, demand=0.0), boiler_call="idle", last_call=ended)
-    on = inp([room], mode="active", now=NOW, advice="none")
+    on = inp([room], mode="active", now=NOW, advice="none", flow=45.0, ret=40.0)
     after = learning.count_calls(on, replace(mem, **memory))
     assert learning.count_calls(on, after) is after  # a call is taken in once
     return after.calls[-1][-1], len(after.adjustments), after.lines[BATH].fast_calls
@@ -654,8 +657,13 @@ START = NOW - 1200.0
     ({"state_since_ts": START + 299}, "fast"),  # the minimum time in a state may hold the release back
     ({"burns": ()}, "not_cycling"),  # no burn in it at all
     ({"burns": ((START - 600, START - 540),)}, "not_cycling"),  # a burn before it is not its own
-    ({"burns": ((START + 60, START + 420),)}, "not_cycling"),  # six minutes of burner: it runs through
-    ({"burn_since_ts": NOW - 400}, "not_cycling"),  # ... and so does a burn still going
+    # six minutes of burner: it runs through, and where the spread judges that call says nothing ...
+    ({"burns": ((START + 60, START + 420),), "spread_judging_since_ts": START - 600}, "not_cycling"),
+    ({"burn_since_ts": NOW - 400, "spread_judging_since_ts": START - 600}, "not_cycling"),  # ... nor with a burn going
+    # ... but where it may not (too few rooms, no return sensor), the call judges (plan Abgleich §5.1)
+    ({"burns": ((START + 60, START + 420),)}, "fast"),
+    ({"burn_since_ts": NOW - 400}, "fast"),
+    ({"burns": ((START + 60, START + 420),), "spread_judging_since_ts": START + 60}, "fast"),  # judging began in it
     ({"outvoted": ("badezimmer",)}, "not_setting_flow"),
 ])
 def test_a_call_counts_only_if_the_boiler_was_released_and_cycling_and_the_room_set_the_flow(memory, verdict):
@@ -1943,9 +1951,15 @@ def test_a_room_falling_behind_or_heating_up_quickly_keeps_its_valve_fully_open(
     temp = living.pop("living_temp", 20.7)
     behind = not {"boost_active", "valve_unable", "boiler_call"} & living.keys()  # a stalled room calls no more
     cmd, _ = decide(inp(_two(temp, **living)), BoilerMemory())
-    assert cmd.throttle_rooms == () and cmd.room_flows["wohnzimmer"] < cmd.room_flows["badezimmer"]
+    assert cmd.throttle_rooms == ()
+    # a quick heat-up sets the flow itself (QUICK_HEAT_UP_K); the others would take less than the bathroom
+    if "boost_active" in living:
+        assert cmd.flow_set_by == "wohnzimmer"
+    else:
+        assert cmd.room_flows["wohnzimmer"] < cmd.room_flows["badezimmer"]
     # fallen behind on a flow that would allow less: what the opening learns from (engines/flow_throttle.py)
-    assert cmd.throttle_behind == (("wohnzimmer",) if behind else ())
+    # with the quick heat-up's flow it is the bathroom, a degree below its target, that would take less but fell behind
+    assert cmd.throttle_behind == (("wohnzimmer",) if behind else ("badezimmer",) if "boost_active" in living else ())
 
 
 def test_a_room_rising_as_planned_takes_less_also_after_a_quarter_of_an_hour():
@@ -1980,3 +1994,254 @@ def test_the_room_that_sets_the_flow_is_not_one_that_fell_behind_a_limit():
     assert cmd.throttle_behind == ()
     alone, _ = decide(inp([_two()[0]]), BoilerMemory())
     assert alone.throttle_behind == () and alone.throttle_rooms == ()
+
+
+# ------------------------------------------------------------------ which room drives the flow (plan Abgleich §3.2)
+def _three(bath_line=4.0):
+    rooms = [room_result(k, 21.0, 20.6, demand=0.3, boiler_call="calling") for k in ("badezimmer", "wohnzimmer", "kueche")]
+    cls = load.load_class(3, 3, PARAMS.boiler_spread_min_room_share)
+    lines = {f"{cls}:badezimmer": LoadLine(level_k=bath_line), f"{cls}:wohnzimmer": LoadLine(level_k=1.0),
+             f"{cls}:kueche": LoadLine(level_k=0.0)}
+    mem = replace(heating_memory(NOW - 7200), lines=lines, class_in_use=cls,
+                  cell_rooms=("badezimmer", "kueche", "wohnzimmer"))
+    return rooms, mem
+
+
+def _run(rooms, mem, minutes, start=NOW):
+    cmd = None
+    for i in range(0, minutes * 60 + 1, 60):
+        cmd, mem = decide(inp(rooms, mode="active", now=start + i, day_start=NOW - 3600, learning=False), mem)
+    return cmd, mem
+
+
+def test_the_room_that_drives_the_flow_is_booked_with_how_far_its_line_lies_above_the_others():
+    rooms, mem = _three()
+    cmd, mem = _run(rooms, mem, 30)
+    assert cmd.flow_set_by == "badezimmer"
+    assert cmd.flow_driver == {"room": "badezimmer", "hours": 0.5, "hours_share": 1.0, "above_median_k": 3.5,
+                               "valve_full_share": None}
+    assert len(mem.drivers) == 1 and mem.drivers[0].day_ts == NOW - 3600
+
+
+def test_the_driver_survives_a_restart_and_a_gap_books_nothing():
+    rooms, mem = _three()
+    _, mem = _run(rooms, mem, 30)
+    stored = BoilerMemory.from_storage(mem.to_storage())
+    assert stored.drivers == mem.drivers
+    _, later = decide(inp(rooms, mode="active", now=NOW + 1800 + 4 * 3600, day_start=NOW - 3600), stored)
+    assert later.drivers == mem.drivers  # four hours away: no hours booked for them
+
+
+def test_a_valve_driven_directly_tells_whether_it_was_fully_open():
+    rooms, mem = _three()
+    rooms[0] = replace(rooms[0], valve_opening_pct=100.0)
+    cmd, mem = _run(rooms, mem, 10)
+    assert cmd.flow_driver["valve_full_share"] == 1.0
+
+
+# ------------------------------------------------------------------ a room that may heat up slowly (plan Abgleich §6a)
+def _slow_two(slow=True, living_line=5.0):
+    """The living room's radiator is small for it: its line is 5 K above the bathroom's. With the option it may take
+    longer instead of driving the flow for both."""
+    cls = load.load_class(2, 2, PARAMS.boiler_spread_min_room_share)
+    lines = {f"{cls}:badezimmer": LoadLine(level_k=0.0), f"{cls}:wohnzimmer": LoadLine(level_k=living_line)}
+    mem = replace(heating_memory(NOW - 7200), lines=lines, class_in_use=cls, cell_rooms=("badezimmer", "wohnzimmer"))
+    bath = room_result("badezimmer", 21.0, 20.6, demand=0.3, boiler_call="calling")
+    living = room_result("wohnzimmer", 21.0, 20.0, demand=1.0, boiler_call="calling", slow_heat_up=slow)
+    return [bath, living], mem
+
+
+def test_a_room_that_may_heat_up_slowly_does_not_drive_the_flow_above_the_others():
+    rooms, mem = _slow_two(slow=False)
+    driven, _ = decide(inp(rooms, mode="active"), mem)
+    assert driven.flow_set_by == "wohnzimmer"
+    rooms, mem = _slow_two()
+    cmd, _ = decide(inp(rooms, mode="active"), mem)
+    assert cmd.flow_set_by == "badezimmer"
+    assert cmd.room_flows["wohnzimmer"] == cmd.room_flows["badezimmer"] < driven.room_flows["wohnzimmer"]
+    assert "wohnzimmer" not in cmd.throttle_rooms  # it needs all there is: its valve stays fully open
+    assert cmd.slow_capped == ("wohnzimmer",)
+
+
+def test_alone_it_heats_on_its_own_line_without_the_boosts():
+    rooms, mem = _slow_two()
+    alone, _ = decide(inp([rooms[1]], mode="active"), mem)
+    plain, _ = decide(inp([replace(rooms[1], slow_heat_up=False)], mode="active"), mem)
+    assert alone.flow_set_by == "wohnzimmer" and alone.slow_capped == ()
+    assert alone.room_flows["wohnzimmer"] < plain.room_flows["wohnzimmer"]  # no demand boost
+    assert alone.room_flows["wohnzimmer"] == round(alone.curve_flow + correction(mem, 5.0, mem.class_in_use + ":wohnzimmer"), 1)
+
+
+def test_a_capped_room_lagging_is_no_reason_to_raise_the_curve():
+    """Its line would rise without effect up to +10 K: what holds it back is the option, not the flow."""
+    from custom_components.thriftherm.engines.boiler_control import capped_rooms
+
+    rooms, mem = _slow_two()
+    lag = replace(rooms[1], trend_k_per_h=0.0, calling_s=7200.0, target_steady_s=20000.0)
+    assert load.lagging((lag,))  # without the cap it would count as not getting there
+    _, mem = decide(inp([rooms[0], lag], mode="active"), mem)
+    assert mem.slow_capped == ("wohnzimmer",)
+    assert not load.lagging(capped_rooms((lag,), mem.slow_capped))
+    # once it calls alone it is uncapped, and learns as before
+    _, alone = decide(inp([lag], mode="active", now=NOW + 60), mem)
+    assert alone.slow_capped == () and load.lagging(capped_rooms((lag,), alone.slow_capped))
+
+
+# ------------------------------------------------------------------ the balancing run's flow (plan Abgleich §6)
+def test_the_balancing_run_sends_its_flow_and_no_valve_opens_in_part():
+    rooms = _two()
+    cmd, _ = decide(replace(inp(rooms, mode="active"), forced_flow_c=38.0, free_valves=True), BoilerMemory())
+    assert cmd.plan == "heat" and cmd.flow_setpoint == 38.0 and cmd.throttle_rooms == ()
+    # no room calling: the run still heats, as it holds the rooms with the flow it tests
+    idle = [replace(r, boiler_call="idle", demand=0.0) for r in rooms]
+    quiet, _ = decide(replace(inp(idle, mode="active", advice="none"), forced_flow_c=38.0), BoilerMemory())
+    assert quiet.plan == "heat" and quiet.flow_setpoint == 38.0
+    # within the limits, and frost goes first
+    low, _ = decide(replace(inp(rooms, mode="active"), forced_flow_c=10.0), BoilerMemory())
+    assert low.flow_setpoint == PARAMS.boiler_flow_min
+    frost, _ = decide(replace(inp(rooms, mode="active", frost=("badezimmer",)), forced_flow_c=30.0), BoilerMemory())
+    assert frost.flow_setpoint >= 40.0
+
+
+# ------------------------------------------------------------------ review 27.11. of the option (Fable)
+def test_a_room_that_may_heat_up_slowly_asks_no_boosts_of_the_learning_either():
+    """Its 8 K of demand boost went on into `_capped`, `apply` and the bottleneck display though it never got them."""
+    from custom_components.thriftherm.engines.boiler_control import _boosts
+
+    rooms, mem = _slow_two()
+    assert _boosts(mem, rooms) == {"badezimmer": pytest.approx(0.3 * 8.0), "wohnzimmer": 0.0}
+
+
+def test_a_room_that_may_heat_up_slowly_gets_no_heat_up_extra_and_pauses_no_learning():
+    rooms, mem = _slow_two()
+    params = replace(PARAMS, boiler_heat_up_rate_k_h=1.0)
+    living = replace(rooms[1], heating_up=True, trend_k_per_h=0.0, calling_s=3600.0)
+    cmd = None
+    for i in range(0, 50 * 60, 60):
+        cmd, mem = decide(inp([rooms[0], living], mode="active", now=NOW + i, params=params), mem)
+    assert cmd.heating_up == () and "wohnzimmer" not in (cmd.heat_up_k or {})
+
+
+def test_the_boilers_limit_is_not_lifted_for_a_room_held_to_the_others_flow():
+    from custom_components.thriftherm.engines import boiler_limit
+
+    rooms, _ = _slow_two()
+    capped = replace(rooms[1], flow_capped=True, trend_k_per_h=0.0, calling_s=7200.0)
+    assert boiler_limit.judged_rooms((capped,), 0.2) == []
+
+
+def test_a_cap_holds_for_the_learning_half_an_hour_after_it_ended():
+    """The trend looks 90 minutes back: just after the cap, the slow rise is still the cap's (as for a valve in part)."""
+    from custom_components.thriftherm.engines.boiler_control import capped_rooms
+
+    rooms, mem = _slow_two()
+    lag = replace(rooms[1], trend_k_per_h=0.0, calling_s=7200.0, target_steady_s=20000.0)
+    _, mem = decide(inp([rooms[0], lag], mode="active"), mem)
+    _, alone = decide(inp([lag], mode="active", now=NOW + 600), mem)
+    assert not load.lagging(capped_rooms((lag,), alone.slow_capped, alone.slow_capped_ts, NOW + 600))
+    later = NOW + 600 + load.LAG_MIN_CALL_S
+    assert load.lagging(capped_rooms((lag,), alone.slow_capped, alone.slow_capped_ts, later))
+
+
+def test_a_room_that_may_heat_up_slowly_is_held_only_to_rooms_that_call():
+    """A room given up on by the stall rule wants heat but calls for none: calling alone, the slow room has its line."""
+    rooms, mem = _slow_two()
+    stalled = replace(rooms[0], boiler_call="stalled")
+    cmd, _ = decide(inp([stalled, rooms[1]], mode="active"), mem)
+    assert cmd.flow_set_by == "wohnzimmer" and cmd.slow_capped == ()
+
+
+def test_a_flow_just_lowered_is_no_hot_water_by_the_circuit_still_being_hot():
+    """Review 27.11. (#7): the balancing run lowers the flow by half its range at once; the circuit still at 57 °C
+    read 15 K above the flow sent, as hot water, without a status code or gas meter."""
+    mem = replace(heating_memory(NOW - 7200), last_flow=55.0, last_send_ts=NOW - 60)
+    rooms = _two()
+    _, mem = decide(replace(inp(rooms, mode="active", flow=55.0, ret=45.0, burner=True), forced_flow_c=42.5), mem)
+    cmd, mem = decide(replace(inp(rooms, mode="active", now=NOW + 60, flow=58.0, ret=48.0, burner=True), forced_flow_c=42.5), mem)
+    assert mem.hot_water_seen_ts is None and not cmd.hot_water
+
+
+def test_the_boilers_limit_learns_nothing_while_the_balancing_run_sends_its_flow(monkeypatch):
+    from custom_components.thriftherm.engines import boiler_limit
+
+    def never(*args, **kwargs):
+        raise AssertionError("learned at the limit under a forced flow")
+
+    monkeypatch.setattr(boiler_limit, "observe", never)
+    monkeypatch.setattr(boiler_limit, "compensate", never)
+    decide(replace(inp(_two(), mode="active"), forced_flow_c=40.0), BoilerMemory())
+
+
+# ------------------------------------------------------------------ quick heat-up with the boiler (forum 01.12.2026)
+def test_a_quick_heat_up_raises_the_flow_well_above_the_rooms_line():
+    """Asked in the forum: a quick heat-up kept the flow the curve's, so the room warmed no faster. It asks for
+    QUICK_HEAT_UP_K above its line, whatever its demand, and a room that may heat up slowly gets it as well."""
+    from custom_components.thriftherm.engines.boiler_control import QUICK_HEAT_UP_K
+
+    rooms, mem = _slow_two(slow=False)
+    bath = rooms[0]
+    plain, _ = decide(inp([bath], mode="active"), mem)
+    quick = replace(bath, boost_active=True, target_reason="schedule_comfort+boost")
+    boosted, _ = decide(inp([quick], mode="active"), mem)
+    line = plain.room_flows["badezimmer"] - 8.0 * bath.demand
+    assert boosted.room_flows["badezimmer"] == pytest.approx(line + QUICK_HEAT_UP_K)
+    slow = replace(rooms[1], boost_active=True, target_reason="schedule_comfort+boost", slow_heat_up=True)
+    cmd, _ = decide(inp([bath, slow], mode="active"), mem)
+    assert cmd.flow_set_by == "wohnzimmer" and cmd.slow_capped == ()
+
+
+def test_a_quick_heat_up_teaches_no_heat_up_extra():
+    """The raised flow is the quick heat-up's: a room heating up meanwhile says nothing about its own extra."""
+    rooms, mem = _slow_two(slow=False)
+    params = replace(PARAMS, boiler_heat_up_rate_k_h=1.0)
+    living = replace(rooms[1], heating_up=True, trend_k_per_h=0.0, calling_s=3600.0)
+    quick = replace(rooms[0], boost_active=True, target_reason="schedule_comfort+boost")
+
+    def extra(bath):
+        m, cmd = mem, None
+        for i in range(0, 50 * 60, 60):
+            cmd, m = decide(inp([bath, living], mode="active", now=NOW + i, params=params, burner=True, flow=50.0, ret=42.0), m)
+        return m.heat_up["wohnzimmer"].extra_k
+
+    assert extra(rooms[0]) > 0.0  # without it, the slow rise raises the extra
+    assert extra(quick) == 0.0
+
+
+# --- audit 2026-12 ----------------------------------------------------------------------------
+@pytest.mark.parametrize("back_s", [3600.0, 86400.0])
+def test_a_clock_set_back_during_a_rise_never_sends_a_flow_below_the_minimum(back_s):
+    """The ramp counted its windows from a start that now lay in the future: one hour back sent 5 °C with a minimum
+    of 30, a day back a flow far below zero."""
+    cmd, mem = decide(inp([rr(demand=0.0)], mode="active", advice="none"), BoilerMemory())
+    now = NOW + 400
+    cmd, mem = decide(inp([rr(temp=17.0, demand=1.0)], mode="active", outdoor=-10.0, now=now), mem)
+    assert cmd.plan == "heat"
+    for minute in range(3):
+        at = now - back_s + minute * 60
+        cmd, mem = decide(inp([rr(temp=17.0, demand=1.0)], mode="active", outdoor=-10.0, now=at), mem)
+        assert PARAMS.boiler_flow_min <= cmd.flow_setpoint <= PARAMS.boiler_flow_max
+
+
+def test_whatever_the_rooms_the_weather_and_the_clock_do_the_flow_stays_between_its_limits():
+    """A thousand cycles of arbitrary rooms, outdoor temperatures and clock steps (also backwards): every flow that is
+    planned lies between the minimum and the maximum of the options."""
+    import random
+
+    rng = random.Random(20261201)
+    mem, now = BoilerMemory(), NOW
+    for _ in range(1000):
+        now += rng.choice([60.0, 60.0, 60.0, 600.0, 7200.0, -30.0, -3600.0])
+        rooms = [
+            rr(key, temp=rng.choice([None, 5.0, 17.0, 19.5, 20.0, 21.0]), demand=rng.choice([0.0, 0.3, 1.0]),
+               allowed=rng.random() > 0.1)
+            for key in ("bad", "wohnzimmer", "kueche")[: rng.randint(1, 3)]
+        ]
+        frost = tuple(r.key for r in rooms if r.temperature is not None and r.temperature < 7.0)
+        cmd, mem = decide(
+            inp(rooms, mode="active", frost=frost, advice=rng.choice(["boiler", "none", "midea"]),
+                outdoor=rng.choice([None, -15.0, -2.0, 5.0, 12.0, 20.0]), now=now,
+                flow=rng.choice([None, 30.0, 45.0, 70.0]), ret=rng.choice([None, 25.0, 40.0]), burner=rng.random() > 0.5),
+            mem,
+        )
+        if cmd.flow_setpoint is not None:
+            assert PARAMS.boiler_flow_min <= cmd.flow_setpoint <= PARAMS.boiler_flow_max, (cmd.plan, cmd.flow_setpoint, now)

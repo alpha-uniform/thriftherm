@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
@@ -198,3 +199,123 @@ def test_a_valve_driven_directly_with_its_room_temperature_entities_switched_off
     }
     coord.disabled_valve_entities = lambda room: ()
     assert "valve_entities_disabled_bad" not in issues.detect(hass, coord)
+
+
+# ------------------------------------------------------------------ a clear bottleneck (plan Abgleich §3.2)
+def test_only_a_clear_bottleneck_gets_a_repair_issue_and_it_goes_by_itself():
+    """Shown by default; an issue only for three weeks of a valve fully open and a line far above the others'."""
+    hass = SimpleNamespace(states=_States())
+    coord = _behind_bt(())
+    clear = {"room": "bad", "hours": 120.0, "hours_share": 0.8, "above_median_k": 4.6, "valve_full_share": 0.97}
+    coord.data["boiler_command"] = SimpleNamespace(flow_driver_clear=clear)
+    assert issues.detect(hass, coord)["flow_driver_clear_bad"] == {
+        "translation_key": "flow_driver_clear", "room": "Bad", "above": "4.6", "share": "80",
+    }
+    coord.data["boiler_command"] = SimpleNamespace(flow_driver_clear=None)
+    assert not any(key.startswith("flow_driver") for key in issues.detect(hass, coord))
+
+
+def test_a_status_number_that_never_comes_is_a_repair(monkeypatch):
+    """Mail 30.11.2026: the field Statenumber was set, but ebusd sent no value; *Boiler state* stayed unknown, and
+    the burner and hot water went by the coarse Status01 without anybody knowing."""
+    hass = SimpleNamespace(states=_States())
+    coord = _coordinator(available=True)
+    coord.config = {"boiler_state_number": "sensor.ebusd_bai_statenumber"}
+    coord.boiler_entities = None
+    coord.data["boiler"].state_number = None
+    clock = [1_000_000.0]
+    monkeypatch.setattr(issues.time, "time", lambda: clock[0])
+
+    assert "boiler_state_number_silent" not in issues.detect(hass, coord)  # ebusd may not have polled it yet
+    clock[0] += issues.STATE_NUMBER_SILENT_GRACE_S + 1
+    found = issues.detect(hass, coord)
+    assert found["boiler_state_number_silent"] == {
+        "translation_key": "boiler_state_number_silent", "entity_id": "sensor.ebusd_bai_statenumber",
+    }
+
+    coord.data["boiler"].state_number = 8
+    assert "boiler_state_number_silent" not in issues.detect(hass, coord)
+
+
+def test_no_status_number_hint_without_the_field_or_without_boiler_data(monkeypatch):
+    hass = SimpleNamespace(states=_States())
+    clock = [1_000_000.0]
+    monkeypatch.setattr(issues.time, "time", lambda: clock[0])
+    unset = _coordinator(available=True)  # the field left empty: nothing expected
+    unset.data["boiler"].state_number = None
+    gone = _coordinator(available=False)  # no boiler data at all: that has its own repair
+    gone.config = {"boiler_state_number": "sensor.ebusd_bai_statenumber"}
+    gone.data["boiler"].state_number = None
+    for coord in (unset, gone):
+        issues.detect(hass, coord)
+        clock[0] += issues.STATE_NUMBER_SILENT_GRACE_S + 1
+        assert "boiler_state_number_silent" not in issues.detect(hass, coord)
+
+
+# ------------------------------------------------------------------ audit 2026-12: outages nobody was told about
+def _with_safety(*safety_issues, **coord):
+    made = _behind_bt(())
+    made.data["safety"] = SimpleNamespace(issues=tuple(safety_issues), frost_rooms=())
+    for key, value in coord.items():
+        setattr(made, key, value)
+    return made
+
+
+def test_a_room_without_a_temperature_for_half_an_hour_is_a_repair(monkeypatch):
+    """The room called for nothing and stayed cold; it was only an attribute of the safety sensor."""
+    hass = SimpleNamespace(states=_States())
+    coord = _with_safety("room_temperature_missing:bad")
+    clock = [1_000_000.0]
+    monkeypatch.setattr(issues.time, "time", lambda: clock[0])
+    assert "room_temperature_missing_bad" not in issues.detect(hass, coord)  # a sensor may be late
+    clock[0] += issues.SENSOR_MISSING_GRACE_S + 1
+    assert issues.detect(hass, coord)["room_temperature_missing_bad"] == {
+        "translation_key": "room_temperature_missing", "room": "Bad",
+    }
+    coord.data["safety"] = SimpleNamespace(issues=(), frost_rooms=())
+    assert "room_temperature_missing_bad" not in issues.detect(hass, coord)
+
+
+def test_an_outdoor_temperature_missing_for_half_an_hour_is_a_repair(monkeypatch):
+    hass = SimpleNamespace(states=_States())
+    coord = _with_safety("outdoor_temperature_missing:unavailable")
+    clock = [1_000_000.0]
+    monkeypatch.setattr(issues.time, "time", lambda: clock[0])
+    assert "outdoor_temperature_missing" not in issues.detect(hass, coord)
+    clock[0] += issues.SENSOR_MISSING_GRACE_S + 1
+    assert issues.detect(hass, coord)["outdoor_temperature_missing"] == {"translation_key": "outdoor_temperature_missing"}
+    chosen_none = _with_safety("outdoor_temperature_missing:not_configured")
+    issues.detect(hass, chosen_none)
+    clock[0] += issues.SENSOR_MISSING_GRACE_S + 1
+    assert "outdoor_temperature_missing" not in issues.detect(hass, chosen_none)  # no sensor chosen: the setup, no outage
+
+
+@pytest.mark.parametrize(("mode", "has_heat_source", "repair"), [
+    ("midea_only", True, True),  # the mode leaves the boiler blocked
+    ("auto", False, True),  # there is nothing else
+    ("auto", True, False),  # the boiler heats: the card says the unit is away, no repair
+    ("off", False, False),  # nothing is to heat
+])
+def test_a_heat_pump_that_is_away_where_nothing_else_heats_is_a_repair(monkeypatch, mode, has_heat_source, repair):
+    hass = SimpleNamespace(states=_States())
+    coord = _with_safety("midea_unavailable", has_heat_pump=True, mode=mode, has_heat_source=has_heat_source)
+    clock = [1_000_000.0]
+    monkeypatch.setattr(issues.time, "time", lambda: clock[0])
+    assert "heat_pump_unavailable_only_source" not in issues.detect(hass, coord)
+    clock[0] += issues.SENSOR_MISSING_GRACE_S + 1
+    assert ("heat_pump_unavailable_only_source" in issues.detect(hass, coord)) is repair
+
+
+def test_every_issue_raised_has_its_wording_in_both_languages():
+    import json
+    import re
+    from pathlib import Path
+
+    component = Path(issues.__file__).parent
+    keys = set(re.findall(r'"translation_key": "([a-z_]+)"', (component / "issues.py").read_text()))
+    keys |= set(re.findall(r'translation_key="([a-z_]+)"', (component / "issues.py").read_text()))
+    assert {"room_temperature_missing", "outdoor_temperature_missing", "heat_pump_unavailable_only_source",
+            "evaluation_failing"} <= keys
+    for name in ("strings.json", "translations/en.json", "translations/de.json"):
+        worded = json.loads((component / name).read_text(encoding="utf-8"))["issues"]
+        assert keys <= set(worded), (name, keys - set(worded))

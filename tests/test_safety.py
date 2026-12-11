@@ -153,3 +153,21 @@ def test_a_room_with_its_window_open_is_no_frost_room_for_half_an_hour(two_rooms
     two_rooms["kueche"] = room_state(room_config("kueche"), temp=5.0, window="on", window_open_since=open_since)
     snap = snapshot(two_rooms)
     assert (safety.evaluate(snap, _rooms_results(snap)).frost_rooms == ("kueche",)) is frost
+
+
+def test_a_sensor_out_for_a_moment_is_no_fault_yet_and_one_out_for_ten_minutes_is():
+    """simon42 #28 (09.12.2026): "uses the thermostat's own temperature" came at every short blip of a room sensor."""
+    bath = room_config("badezimmer")
+    living = room_config("wohnzimmer")
+    rooms = {"badezimmer": room_state(bath, temp=None, trv_local=20.5), "wohnzimmer": room_state(living)}
+    snap = snapshot(rooms)
+    since, brief = safety.outages({}, snap, 1000.0)
+    assert since == {"badezimmer": 1000.0} and brief == frozenset({"badezimmer"})
+    res = safety.evaluate(snap, _rooms_results(snap), brief=brief)
+    assert res.state == "ok" and res.issues == ()
+    since, brief = safety.outages(since, snap, 1000.0 + safety.SENSOR_BLIP_S)
+    assert brief == frozenset()
+    res = safety.evaluate(snap, _rooms_results(snap), brief=brief)
+    assert res.state == "degraded" and "room_using_trv_fallback:badezimmer" in res.issues
+    back = snapshot({"badezimmer": room_state(bath), "wohnzimmer": room_state(living)})
+    assert safety.outages(since, back, 2000.0) == ({}, frozenset())

@@ -40,6 +40,9 @@ from .valve_control import CORRECTION_MAX_K, CORRECTION_MIN_K
 from ..models import RoomCommand, RoomResult, SettingChange
 
 TOLERANCE_K = 0.25
+# A setpoint of ours given up before the thermostat answered it (a run stopped and started again, a target back within
+# seconds): its answer may still come this long after, and is no turn by hand (night of 2026-12-01)
+LATE_ANSWER_S = 120.0
 ANSWER_WITHIN_K = 1.0  # a thermostat's own rendering of a setpoint lies this close to it (its step, its limit by a step)
 MIN_RESEND_S = 60.0
 RETRY_UNCONFIRMED_S = 300.0
@@ -69,6 +72,8 @@ class RoomCtrlMemory:
     # The part of `sent_extra_k` that is the correction of a valve driven directly (way c, docs/PHASE13_VALVES.md §3.1):
     # the lead is the rest. A turn by hand is taken without either.
     sent_correction_k: float = 0.0
+    # Our setpoint before the last, sent and given up before the thermostat answered it (LATE_ANSWER_S)
+    withdrawn_target: float | None = None
 
     def to_storage(self) -> dict:
         # Kept over a restart so the rate limit still holds. A setpoint that differs after a restart
@@ -84,6 +89,7 @@ class RoomCtrlMemory:
             "extra_before_send": self.extra_before_send,
             "thermostat": self.thermostat,
             "sent_correction_k": self.sent_correction_k,
+            "withdrawn_target": self.withdrawn_target,
         }
 
     @classmethod
@@ -101,7 +107,15 @@ class RoomCtrlMemory:
             extra_before_send=_extra(as_float(data.get("extra_before_send"))),
             thermostat=data.get("thermostat") if isinstance(data.get("thermostat"), str) else None,
             sent_correction_k=_correction(as_float(data.get("sent_correction_k"))),
+            withdrawn_target=as_float(data.get("withdrawn_target")),
         )
+
+
+def _withdrawn(mem: RoomCtrlMemory, desired: float) -> float | None:
+    """The setpoint of ours that a new one replaces before the thermostat answered it."""
+    if mem.last_sent_target is not None and not mem.confirmed and abs(mem.last_sent_target - desired) > TOLERANCE_K:
+        return mem.last_sent_target
+    return mem.withdrawn_target if mem.last_sent_target == desired else None
 
 
 def _correction(value: float | None) -> float:
@@ -244,7 +258,8 @@ def knob_turn(
 
 
 def manual_change(
-    control_mode: str, thermostat_target: float | None, mem: RoomCtrlMemory, deliberate: bool = False
+    control_mode: str, thermostat_target: float | None, mem: RoomCtrlMemory, deliberate: bool = False,
+    now_ts: float | None = None,
 ) -> float | None:
     """A confirmed setpoint that changed on the thermostat itself: someone turned it by hand.
 
@@ -260,6 +275,9 @@ def manual_change(
         return None
     if deliberate:
         return thermostat_target
+    late = now_ts is None or mem.last_sent_ts is None or now_ts - mem.last_sent_ts <= LATE_ANSWER_S
+    if mem.withdrawn_target is not None and abs(thermostat_target - mem.withdrawn_target) <= TOLERANCE_K and late:
+        return None  # the late answer to a setpoint of ours given up a moment ago
     if mem.answered_with is not None and abs(thermostat_target - mem.answered_with) <= TOLERANCE_K:
         return None  # still its own rendering of what we sent
     if mem.confirmed:
@@ -386,7 +404,10 @@ def decide(
         if active and (
             mem.last_sent_target != desired or mem.sent_extra_k != extra or mem.sent_correction_k != correction
         ):
-            mem = replace(mem, last_sent_target=desired, confirmed=True, sent_extra_k=extra, sent_correction_k=correction)
+            mem = replace(
+                mem, last_sent_target=desired, confirmed=True, sent_extra_k=extra, sent_correction_k=correction,
+                withdrawn_target=_withdrawn(mem, desired),
+            )
         return cmd(ROOM_PLAN_HOLD, "in_sync", desired), mem
     if (
         active
@@ -433,5 +454,6 @@ def decide(
             extra_before_send=mem.sent_extra_k,
             thermostat=mem.thermostat,
             sent_correction_k=correction,
+            withdrawn_target=_withdrawn(mem, desired),
         )
     return cmd(ROOM_PLAN_SET, target_reason, desired, send=True), mem

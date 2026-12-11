@@ -253,6 +253,10 @@ async def test_sensor_failure_degrades_but_keeps_running(hass: HomeAssistant, fr
     freezer.tick(timedelta(seconds=70))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
+    assert hass.states.get("sensor.thriftherm_safety_state").state == "ok"  # a blip so far (safety.SENSOR_BLIP_S)
+    freezer.tick(timedelta(seconds=600))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
     safety = hass.states.get("sensor.thriftherm_safety_state")
     assert safety is not None and safety.state == "degraded"
     assert "room_temperature_missing:badezimmer" in safety.attributes["issues"]
@@ -1426,6 +1430,10 @@ async def test_rooms_of_a_cooling_heat_pump_never_call_the_boiler(hass: HomeAssi
     assert bath.target == 17.0 and bath.target_reason == "heat_pump_cooling" and bath.boiler_call == "not_allowed"
     assert coordinator.data["advice"].source == "none"
     assert coordinator.data["boiler_command"].plan == "block"
+    # blocked, the planned flow is the one the next run begins with, marked as not sent (mail 30.11.2026)
+    planned = hass.states.get("sensor.thriftherm_boiler_flow_setpoint_planned")
+    assert float(planned.state) == coordinator.data["boiler_command"].next_flow
+    assert planned.attributes["sent"] is False
     assert hass.states.get("sensor.thriftherm_badezimmer_thermostat_plan").attributes["setpoint"] == 17.0
 
     # frost protection always applies
@@ -2210,12 +2218,18 @@ async def test_without_a_gas_meter_every_burn_the_status_number_shows_counts(has
         await hass.async_block_till_done()
     assert cycles == ["1", "7"]  # on and off, nothing else
     assert coordinator.data["boiler_command"].starts_today == before + 1
-    # the heating shown as active is the burner, by the same sign
+    # the heating shown as active is the burner, by the same sign, and the lockout after its run (mail 30.11.2026)
     hass.states.async_set("sensor.statenumber", "4")
     await hass.async_block_till_done()
     assert hass.states.get("binary_sensor.thriftherm_boiler_space_heating_active").state == "on"
-    hass.states.async_set("sensor.statenumber", "8")  # the lockout after the run: the burner is off
+    hass.states.async_set("sensor.statenumber", "7")  # the pump runs on: no heating
     await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.thriftherm_boiler_space_heating_active").state == "off"
+    hass.states.async_set("sensor.statenumber", "8")  # the lockout after the run
+    await coordinator.async_refresh()
+    assert hass.states.get("binary_sensor.thriftherm_boiler_space_heating_active").state == "on"
+    hass.states.async_set("sensor.statenumber", "0")
+    await coordinator.async_refresh()
     assert hass.states.get("binary_sensor.thriftherm_boiler_space_heating_active").state == "off"
     monkeypatch.setattr(coordinator, "async_request_refresh", real)
 
@@ -2317,3 +2331,47 @@ async def test_the_boiler_state_shows_what_the_boiler_does_in_plain_words(hass: 
 async def test_without_a_status_number_there_is_no_boiler_state(hass: HomeAssistant) -> None:
     await _setup(hass)
     assert hass.states.get("sensor.thriftherm_boiler_state") is None
+
+
+async def test_the_boiler_through_entities_is_handed_back_in_the_first_stage_of_a_stop(hass: HomeAssistant) -> None:
+    """Audit 2026-12: the hand-back waited for EVENT_HOMEASSISTANT_STOP, on which the integrations behind the two
+    entities go down themselves. It is in stage 1 now, with the valves; the stop event finds nothing left to do."""
+    calls = _entity_boiler(hass)
+    await _blocked_entity_boiler(hass, calls)
+    calls.clear()
+    for job in list(hass._shutdown_jobs):  # stage 1 of a stop
+        if (task := hass.async_run_hass_job(job.job, *job.args)) is not None:
+            await task
+    assert [c[0] for c in calls] == ["set_value", "turn_on"]
+    assert hass.states.get("switch.boiler_heating").state == "on"
+
+
+async def test_a_hand_back_cut_off_in_the_first_stage_of_a_stop_is_made_up_on_the_stop_event(
+    hass: HomeAssistant, monkeypatch
+) -> None:
+    """Review of the audit: the boiler's entities did not answer within the time of stage 1; the flag of the final
+    hand-back stayed set, and the stop event, which has the time, did nothing any more."""
+    import asyncio
+
+    from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+
+    from custom_components.thriftherm import coordinator as coordinator_module
+
+    calls = _entity_boiler(hass)
+    await _blocked_entity_boiler(hass, calls)
+    hang = asyncio.Event()
+
+    async def a_number_that_does_not_answer(call) -> None:
+        await hang.wait()
+
+    hass.services.async_register("input_number", "set_value", a_number_that_does_not_answer)
+    monkeypatch.setattr(coordinator_module, "SHUTDOWN_HAND_BACK_S", 0.05)
+    for job in list(hass._shutdown_jobs):  # stage 1 of a stop
+        if (task := hass.async_run_hass_job(job.job, *job.args)) is not None:
+            await task
+    assert hass.states.get("switch.boiler_heating").state == "off"  # cut off: still blocked
+    hang.set()
+    calls = _entity_boiler(hass, value=hass.states.get("input_number.boiler_flow").state, heating="off")
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+    await hass.async_block_till_done()
+    assert [c[0] for c in calls] == ["set_value", "turn_on"] and hass.states.get("switch.boiler_heating").state == "on"

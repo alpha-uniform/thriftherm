@@ -122,6 +122,7 @@ from .const import (
     CONF_ROOM_NAME,
     CONF_ROOM_PREHEAT_MAX_MIN,
     CONF_ROOM_PRIORITY,
+    CONF_ROOM_SLOW_HEAT_UP,
     CONF_ROOM_SCHEDULE_ENTITY,
     CONF_ROOM_SCHEDULE_WEEKDAY,
     CONF_ROOM_SCHEDULE_WEEKEND,
@@ -710,6 +711,7 @@ def schema_room(cur: Mapping[str, Any], allow_add_another: bool, heat_pump: bool
             _req(CONF_ROOM_PRIORITY, cur, 5): _number(1, 10, 1),
             _opt(CONF_ROOM_GAIN_SENSORS, cur): _entity("sensor", multiple=True),
             _req(CONF_ROOM_LEAD_K, cur, DEFAULT_ROOM_LEAD_K): _number(0.0, ROOM_LEAD_MAX_K, 0.5, "K"),
+            _req(CONF_ROOM_SLOW_HEAT_UP, cur, False): selector.BooleanSelector(),
             vol.Required(
                 CONF_ROOM_VALVE_CONTROL,
                 default=cur.get(CONF_ROOM_VALVE_CONTROL) if cur.get(CONF_ROOM_VALVE_CONTROL) in VALVE_CONTROL_CHOICES

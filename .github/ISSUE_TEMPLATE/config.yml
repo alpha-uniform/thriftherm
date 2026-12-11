@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Setup guide / Einrichtung
+    url: https://github.com/alpha-uniform/thriftherm/blob/main/en/SETUP.md
+    about: How to set Thriftherm up, step by step (Deutsch unter de/EINRICHTUNG.md).
+  - name: Troubleshooting / Fehlersuche
+    url: https://github.com/alpha-uniform/thriftherm/blob/main/en/TROUBLESHOOTING.md
+    about: Common faults and what helps (Deutsch unter de/FEHLERSUCHE.md).

@@ -56,6 +56,7 @@ class ValveCaps:
     setpoint_offset: str | None = None  # Danfoss: moves the setpoint, no calibration of the sensor
     opening: str | None = None
     closing: str | None = None
+    closing_shut_pct: float = 100.0  # what its closing number shows when it shuts fully (`idle_open_pct`)
     child_lock: str | None = None
     window_detection: str | None = None
     battery: str | None = None
@@ -113,6 +114,7 @@ def caps_of(entities: tuple[Entity, ...], climate: str | None = None, measures: 
             found[role] = entity.entity_id
 
     remote = local = None
+    shut_pct = 100.0
     for x in entities:
         if x.domain == "number" and _is(x, "regulation_setpoint_offset"):
             if _temperature(x):
@@ -129,6 +131,8 @@ def caps_of(entities: tuple[Entity, ...], climate: str | None = None, measures: 
         elif x.domain == "number" and _is(x, "valve_closing_degree", "idle_valve_position"):
             if _percent(x):
                 take("closing", x)
+                if found.get("closing") == x.entity_id:
+                    shut_pct = 100.0 if _is(x, "valve_closing_degree") else 0.0
         elif x.domain == "number" and _is(x, "valve_opening_degree", "heating_valve_position", "valve_position"):
             if _percent(x):
                 take("opening", x)
@@ -154,8 +158,19 @@ def caps_of(entities: tuple[Entity, ...], climate: str | None = None, measures: 
     selection_disabled = found.pop("_selection_disabled", None) is not None and found.get("sensor_select") is None
     return ValveCaps(
         climate=climate, measures=measures, remote_option=remote, local_option=local, disabled=tuple(disabled),
-        selection_disabled=selection_disabled, disabled_roles=tuple(roles), **found,
+        selection_disabled=selection_disabled, disabled_roles=tuple(roles), closing_shut_pct=shut_pct, **found,
     )
+
+
+def idle_open_pct(caps: ValveCaps, closing_shown: float | None) -> float | None:
+    """How far the valve stays open once it shuts at its target, in percent; None where it has no number for it.
+
+    Zigbee2MQTT's `valve_closing_degree` is shut at 100 % and leaves the rest open below it; `idle_valve_position` is
+    the position at rest itself, shut at 0 (reported 30.11.2026: left below shut by another integration, the valve
+    kept heating its room whenever another one made the boiler run)."""
+    if not caps.closing or closing_shown is None:
+        return None
+    return min(max(abs(closing_shown - caps.closing_shut_pct), 0.0), 100.0)
 
 
 @dataclass(frozen=True)

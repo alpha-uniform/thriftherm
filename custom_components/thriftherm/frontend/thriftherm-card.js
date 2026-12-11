@@ -430,6 +430,7 @@ class ThrifthermCard extends HTMLElement {
       columns.push(this._column("boiler", this._t("boiler"), boiler, [
         flow !== null ? this._t("flow_setpoint", { value: this._temp(flow) }) : "",
         cost !== null ? this._t("cost_per_kwh", { value: this._num(cost * 100) }) : "",
+        this._flowDriver(),
       ], blockers.length ? this._t("blocked", { reason: blockers.join(", ") }) : ""));
     }
     if (hp) {
@@ -464,6 +465,14 @@ class ThrifthermCard extends HTMLElement {
       <div class="cols">${columns.join("")}</div>
       ${footer.length ? `<div class="compare-foot">${footer.map(esc).join(" · ")}</div>` : ""}
     </div>`;
+  }
+
+  // The room that set the flow in most of the last seven days, with its line clearly above the others' (plan Abgleich
+  // §3.2): everybody gets a higher flow for it. Shown, no warning: a tenant often cannot touch a lockshield.
+  _flowDriver() {
+    const driver = this._sys("learning_state")?.attributes.flow_driver;
+    if (!driver || driver.hours_share < 0.5 || driver.above_median_k < 1.0) return "";
+    return this._t("flow_driver", { room: driver.room, value: this._num(driver.above_median_k, 1) });
   }
 
   _column(iconName, name, command, facts, lock) {
@@ -606,13 +615,19 @@ class ThrifthermCard extends HTMLElement {
       return this._room(room);
     } catch (err) {
       console.error(`thriftherm-card: room ${room.key} could not be shown`, err);
-      return `<div class="room off"><div class="room-head"><span class="room-name"><span class="name">${esc(room.name)}</span></span></div></div>`;
+      return this._roomOff(room);
     }
+  }
+
+  // the room by its name alone, greyed: it is there, but nothing can be said or set
+  _roomOff(room) {
+    return `<div class="room off"><div class="room-head"><span class="room-name"><span class="name">${esc(room.name)}</span></span></div></div>`;
   }
 
   _room(room) {
     const target = this._s(room.ids.target);
-    if (!target) return "";
+    // unavailable for a moment (a reload, a restart): the row stays where it is instead of vanishing (audit 2026-12)
+    if (!target) return this._hass.states[room.ids.target] ? this._roomOff(room) : "";
     const a = target.attributes;
     const current = this._measured(a.temperature_entity);
     // in the cooling season a served room shows its cooling target; its heating target is the frost limit then
@@ -654,6 +669,8 @@ class ThrifthermCard extends HTMLElement {
     if (!cooling && !windowOpen && opening !== null && opening < 100) {
       reason = `${reason} · ${this._t("valve_opening", { value: this._num(opening, 0) })}`;
     }
+    // it may heat up slowly and gets no more flow than the other rooms ask for (plan Abgleich §6a): say why it is slow
+    if (!cooling && !windowOpen && demandState?.attributes.heats_slowly) reason = `${reason} · ${this._t("heats_slowly")}`;
 
     const open = this._open.has(room.key);
     // the gap to the target in °C, full at 2 degrees (0.8.2): the heat demand in percent read like a valve or an output
@@ -688,6 +705,15 @@ class ThrifthermCard extends HTMLElement {
     return out.join(" · ");
   }
 
+  // the room's balancing hint from what was learned (plan Abgleich §4), with the note that other heat bends it; none
+  // where it fits or too little is known yet
+  _balanceHint(room) {
+    const hints = this._sys("learning_state")?.attributes.balance_hints;
+    const row = (hints?.rooms || []).find((r) => r.room_key === room.key);
+    if (!row || ["fits", "too_few_data"].includes(row.tip)) return "";
+    return `${this._t(`balance_${row.tip}`)} ${this._t("balance_note")}`;
+  }
+
   // the room temperature where Thriftherm reads it: the room sensor, or the valve standing in for it
   _measured(entityId) {
     const s = this._s(entityId);
@@ -702,13 +728,15 @@ class ThrifthermCard extends HTMLElement {
     const target = this._s(room.ids.target);
     const info = shown("info") ? this._infoLine(room, target) : "";
     if (info) parts.push(`<div class="room-info">${esc(info)}</div>`);
+    const hint = shown("info") ? this._balanceHint(room) : "";
+    if (hint) parts.push(`<div class="room-info">${esc(hint)}</div>`);
     if (shown("now") && target && num(target.state) !== null) {
       const value = this._pending[target.entity_id] ?? num(target.state);
       parts.push(`<div class="stepper">
         <span class="step-label">${esc(this._t("now"))}</span>
-        <button class="round" data-action="override" data-entity="${esc(target.entity_id)}" data-room="${esc(room.key)}" data-delta="-1" aria-label="−">${icon("minus")}</button>
+        <button class="round" data-action="override" data-entity="${esc(target.entity_id)}" data-room="${esc(room.key)}" data-delta="-1" aria-label="${esc(this._t("now"))} −">${icon("minus")}</button>
         <span class="step-value">${esc(this._temp(value))}</span>
-        <button class="round" data-action="override" data-entity="${esc(target.entity_id)}" data-room="${esc(room.key)}" data-delta="1" aria-label="+">${icon("plus")}</button>
+        <button class="round" data-action="override" data-entity="${esc(target.entity_id)}" data-room="${esc(room.key)}" data-delta="1" aria-label="${esc(this._t("now"))} +">${icon("plus")}</button>
       </div>`);
     }
     for (const kind of ["comfort_temp", "setback_temp"]) {
@@ -716,11 +744,12 @@ class ThrifthermCard extends HTMLElement {
       const s = this._s(room.ids[kind]);
       if (!s || num(s.state) === null) continue;
       const value = this._pending[s.entity_id] ?? num(s.state);
+      const label = esc(this._t(kind === "comfort_temp" ? "comfort" : "setback"));
       parts.push(`<div class="stepper">
-        <span class="step-label">${esc(this._t(kind === "comfort_temp" ? "comfort" : "setback"))}</span>
-        <button class="round" data-action="step" data-entity="${esc(s.entity_id)}" data-delta="-1" aria-label="−">${icon("minus")}</button>
+        <span class="step-label">${label}</span>
+        <button class="round" data-action="step" data-entity="${esc(s.entity_id)}" data-delta="-1" aria-label="${label} −">${icon("minus")}</button>
         <span class="step-value">${esc(this._temp(value))}</span>
-        <button class="round" data-action="step" data-entity="${esc(s.entity_id)}" data-delta="1" aria-label="+">${icon("plus")}</button>
+        <button class="round" data-action="step" data-entity="${esc(s.entity_id)}" data-delta="1" aria-label="${label} +">${icon("plus")}</button>
       </div>`);
     }
     const buttons = [];
@@ -1051,7 +1080,7 @@ const STYLE = `
   .stepper { display: flex; align-items: center; gap: 8px; }
   .step-label { flex: 1; }
   .step-value { min-width: 72px; text-align: center; font-weight: 500; }
-  .round { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--divider-color); background: none; cursor: pointer;
+  .round { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--divider-color); background: none; cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center; color: var(--primary-color); }
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 18px; border: 1px solid var(--divider-color);

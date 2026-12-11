@@ -1,14 +1,14 @@
 [project]
 name = "thriftherm"
-version = "0.6.0b2"
-description = "Thriftherm for Home Assistant: cost-optimised gas boiler / air-to-air heat pump coordination"
+version = "0.9.0"  # the same as manifest.json (tests/test_manifest.py)
+description = "Thriftherm for Home Assistant: demand-driven heating control for a boiler over ebusd or district heating, room by room, with an optional air-to-air heat pump"
 readme = "README.md"
 requires-python = ">=3.14.2"
 license = { text = "MIT" }
 
 [project.optional-dependencies]
 # pip install -e ".[dev]"; pytest-xdist for `pytest -n auto`
-dev = ["pytest", "pytest-asyncio", "pytest-homeassistant-custom-component", "pytest-xdist"]
+dev = ["pytest", "pytest-asyncio", "pytest-homeassistant-custom-component", "pytest-xdist", "pytest-timeout", "ruff"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

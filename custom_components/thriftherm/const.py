@@ -203,6 +203,7 @@ VALVE_CONTROL_OFFSET: Final = "offset"
 VALVE_CONTROL_SETPOINT: Final = "setpoint"
 # how far above the room's target its thermostat is asked for while the boiler runs for the room (docs/PHASE13_VALVES.md §6)
 CONF_ROOM_LEAD_K: Final = "thermostat_lead_k"
+CONF_ROOM_SLOW_HEAT_UP: Final = "slow_heat_up"  # it may heat up slowly, never driving the flow (plan Abgleich §6a)
 CONF_ROOM_HEAT_PUMP: Final = "served_by_midea"
 CONF_ROOM_GAIN_SENSORS: Final = "internal_gain_sensors"
 CONF_ROOM_COMFORT_TEMP: Final = "comfort_temp"
@@ -377,6 +378,8 @@ SERVICE_SET_AWAY: Final = "set_away"
 SERVICE_CLEAR_AWAY: Final = "clear_away"
 SERVICE_RESET_LEARNING: Final = "reset_learning"
 SERVICE_BOOST: Final = "boost"
+SERVICE_START_BALANCING: Final = "start_balancing_run"  # plan Abgleich §6
+SERVICE_STOP_BALANCING: Final = "stop_balancing_run"
 
 # Physical plausibility ranges for incoming readings
 RANGE_ROOM_TEMP: Final = (-10.0, 45.0)

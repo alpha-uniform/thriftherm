@@ -16,6 +16,7 @@ from homeassistant.helpers.storage import Store
 
 from . import learning_reset
 from .engines import hand
+from .engines import balancing_run
 from .engines.boiler_memory import BoilerMemory
 from .engines.boiler import BoilerFault
 from .engines.gas_split import GasSplit
@@ -80,6 +81,8 @@ def restore(coord: ThrifthermCoordinator, data: dict[str, Any]) -> None:
     for key, raw in as_dict(data.get("overrides")).items():
         try:
             by = raw.get("by") if isinstance(raw, dict) else None
+            if by == "balancing_run":
+                continue  # a balancing run is not kept over a restart: its targets end with it
             who = by if by in hand.SHOWN else None
             ov = Override(float(raw["target"]), float(raw["until_ts"]), float(raw.get("set_at_ts", now)), who)
         except (KeyError, TypeError, ValueError):
@@ -103,6 +106,7 @@ def restore(coord: ThrifthermCoordinator, data: dict[str, Any]) -> None:
     keys = {room.key for room in coord.builder.rooms}
     coord._frost_rooms = tuple(key for key, _ in coord.control_memory.frost_since if key in keys)
     coord.boiler_memory = BoilerMemory.from_storage(data.get("boiler_memory"))
+    coord.balancing = balancing_run.Run.from_storage(data.get("balancing_run"), time.time())
     coord.gas_split = GasSplit.from_storage(data.get("gas_split"))
     coord.pump_share = PumpShare.from_storage(data.get("boiler_pump_share"))
     coord.boiler_fault = BoilerFault.from_storage(data.get("boiler_fault"))
@@ -276,6 +280,7 @@ def to_store(coord: ThrifthermCoordinator) -> dict[str, Any]:
         "boosts": coord.boosts,
         "boiler_control_mode": coord.boiler_control_mode,
         "boiler_memory": coord.boiler_memory.to_storage(),
+        "balancing_run": coord.balancing.to_storage(),  # the log of the last runs; one under way ends with a restart
         "gas_split": coord.gas_split.to_storage(),
         "boiler_pump_share": coord.pump_share.to_storage(),
         "boiler_fault": coord.boiler_fault.to_storage(),

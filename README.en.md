@@ -26,7 +26,7 @@ My boiler had a room controller on the eBUS that measured only its own room. So 
 
 **District heating, central heating or no own boiler.** Thriftherm heats the rooms to their schedules through their radiator valves, directly or through [Better Thermostat](https://github.com/KartoffelToby/better_thermostat), with pre-heating and away mode; nothing is ever sent to the heat supply. It really pays off with a heat pump: Thriftherm then compares electricity with the marginal price of district heat. Without a boiler, the heat pump can also heat on its own.
 
-To start, one temperature sensor or one smart valve per room is enough. Thriftherm drives smart valves directly (preview, Sonoff TRVZB/TRVZBT in use since 2026-11-15) or through Better Thermostat; both can be added later, room by room. What exactly works with which equipment is in the [overview in the setup guide](en/SETUP.md#what-works-with-your-equipment).
+To start, one temperature sensor or one smart valve per room is enough. Thriftherm drives smart valves directly (preview, tried on Sonoff TRVZB/TRVZBT and IKEA LILJEBAGGE) or through Better Thermostat; both can be added later, room by room. What exactly works with which equipment is in the [overview in the setup guide](en/SETUP.md#what-works-with-your-equipment).
 
 **Everything stays with you.** Thriftherm runs entirely locally in Home Assistant and sends no data anywhere: no cloud, no account, no usage statistics. The dashboard card loads nothing from the internet either.
 
@@ -105,7 +105,7 @@ This is what Thriftherm is developed on. Other devices work the same way as long
 | Boiler | Vaillant atmoTEC plus VCW 194/4-5 (non-condensing) |
 | eBUS adapter | [eBUS Adapter Shield C6](https://adapter.ebusd.eu/v5-c6/index.en.html), stick version, by ebusd.eu – sold in the [Elecrow shop](https://www.elecrow.com/store/ebusd) |
 | Gas meter reading | [WiFi ACM-ESP](https://www.seegel-systeme.de/produkt/wlan-acm-esp-kommunikationsmodul-fuer-elster-gaszaehler/) by Seegel Systeme, for Elster/Honeywell BK-G4A(T) |
-| Radiator thermostats | [SONOFF TRV Gen2 (TRV-ZBT)](https://sonoff.tech/en-us/products/sonoff-trv-gen2-zigbee-thermostatic-radiator-valve-trv-zbt), Zigbee2MQTT, driven directly (up to 0.7 with Better Thermostat) |
+| Radiator thermostats | [SONOFF TRV Gen2 (TRV-ZBT)](https://sonoff.tech/en-us/products/sonoff-trv-gen2-zigbee-thermostatic-radiator-valve-trv-zbt), Zigbee2MQTT, driven directly (up to 0.7 with Better Thermostat); IKEA LILJEBAGGE, Matter over Thread, driven directly since 2026-11-30 |
 
 ## Supported boilers
 
@@ -116,6 +116,8 @@ This is what Thriftherm is developed on. Other devices work the same way as long
 | Vaillant ecoTEC plus VCW AT 196/5-5 R2 | `bai` / `bai.<article-no>` | active control since November 2026 (eBUS Adapter Shield C6), `SetMode` arrives | a user in the simon42 forum |
 | Protherm Panther Condens 15 KKO-CS/1 | `bai` / product <article-no> | `SetMode` verified by its owner, `FlowTempDesired` follows at once; back to the panel after 14–36 min; only without the Thermolink on the bus | [honzalilak](https://github.com/honzalilak) ([ebusd #1827](https://github.com/john30/ebusd/discussions/1827)) |
 | Vaillant VCW DE 244/4-5-HL R1 (2011, part load limited to 10 kW) | still open | checked in operation with an eBUS Adapter Shield C5: block and release are taken (the burner starts a minute after the release) | [elektroduell](https://github.com/elektroduell) ([#7](https://github.com/alpha-uniform/thriftherm/issues/7)) |
+
+Status: *verified* means the owner reported reading and a write test (`SetMode`); *still open* means a detail is missing. A boiler not listed here is not ruled out but unknown: Thriftherm starts in *Observe only*, so it can be checked without risk.
 
 Each boiler is added as a profile: which ebusd messages carry its values and which message takes the setpoint. I can only test the boiler in my own home. Every other boiler is added from data its owners share, so **your boiler can be next**: open a [boiler data issue](https://github.com/alpha-uniform/thriftherm/issues/new?template=boiler_data.yml) with the model, the ebusd definition and what you observed. Whoever contributes data is credited in the table above if they wish; without a name the entry stays anonymous.
 
@@ -134,6 +136,16 @@ The full list is in the [setup guide, step 1](en/SETUP.md#1-what-you-need).
 
 **What has been tried.** All controllers start in *Observe only*: they compute and publish what they would do and write nothing until you release active control. Blocking, flow control and the safety fallbacks are verified on the maintainer's boiler. The learned corrections have so far seen outdoor temperatures down to 2 °C, no frost yet. The heat pump add-on controls the maintainer's Midea PortaSplit, icing and defrosting included; other units have not been tried yet.
 
+**What Thriftherm does not do.**
+- It replaces no protection of the boiler: frost protection, overheating protection and burner lockout stay with the appliance.
+- It does not control the hot water temperature: the boiler keeps setting it; Thriftherm can only switch its keep-warm off.
+- It sends nothing to the internet: no cloud, no telemetry, nothing loaded from outside. Everything runs in your Home Assistant.
+- Boilers without eBUS work only as a preview through entities so far; Thriftherm knows neither mixer circuits nor several heating circuits.
+
+## Reporting a problem
+
+Open an [issue](https://github.com/alpha-uniform/thriftherm/issues) and attach the diagnostics: Settings → Devices & services → Thriftherm → ⋮ → *Download diagnostics* (look through it first, it holds configuration, state and learned values). What helps with common faults is in [Troubleshooting](en/TROUBLESHOOTING.md). Please do not report a security problem in public, but as described in [SECURITY.md](.github/SECURITY.md).
+
 ## Development
 
 ```bash
@@ -142,7 +154,7 @@ python3 -m venv .venv
 ./.venv/bin/pytest -q -n auto
 ```
 
-The engines under `custom_components/thriftherm/engines/` are pure Python without Home Assistant imports and unit-tested (about 90 % line and branch coverage).
+The engines under `custom_components/thriftherm/engines/` are pure Python without Home Assistant imports and unit-tested (more than 95 % line and branch coverage).
 
 ## ☕ Support
 

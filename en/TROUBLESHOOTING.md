@@ -18,7 +18,7 @@ ebusd is not connected to the adapter or to MQTT, or the name filter lets nothin
 
 ### WP and Statenumber missing
 
-The ebusd name filter does not let them through. Extend the `filter-name` line in `mqtt-hassio.cfg` by `|^wp$|statenumber` and restart ebusd ([step 2.4](SETUP.md#24-show-the-heating-pump-and-status-number)). Both can take a few reads to appear.
+The ebusd name filter does not let them through. Extend the `filter-name` line in `mqtt-hassio.cfg` by `|^wp$|statenumber` and restart ebusd ([step 2.4](SETUP.md#24-show-the-heating-pump-and-status-number)). Both can take a few reads to appear. If the status number is set up but no value arrives for half an hour, Thriftherm says so under Settings → Repairs (*Boiler status number does not arrive*); *Boiler state* stays unknown meanwhile.
 
 ### Repair notice “No data from the boiler”
 

@@ -67,6 +67,11 @@ FOREIGN_RISE_K = 0.5
 FOREIGN_WITHIN_S = 600.0
 FOREIGN_REPORTS = 2
 HEAT_RATE_KEEP = 10
+# the reserve of a radiator (HeatRateStats.reserve_k) is taken to this flow by the radiator's law, against a room of
+# RESERVE_ROOM_C (engines/valve_plan.RADIATOR_EXPONENT)
+RESERVE_FLOW_C = 50.0
+RESERVE_ROOM_C = 20.0
+RESERVE_EXPONENT = 1.3
 # A preheat planned with a rate from fewer heat-ups than this takes the default in the places of those missing
 # (16.11.: one heat-up of the bedroom at a cycling boiler, 0.196 K/h, had it preheat 5.6 hours for one degree).
 HEAT_RATE_TRUSTED = 3
@@ -630,6 +635,8 @@ class HeatEpisode(Episode):
     since_high_sum: float = 0.0
     since_high_samples: int = 0
     behind_ts: float | None = None  # the last sample well below its target (HEAT_BEHIND_K)
+    flow_sum: float = 0.0  # the flow sent over the samples that had one (plan Abgleich §4.1)
+    flow_samples: int = 0
     recent: list[tuple[float, float]] = field(default_factory=list)  # the samples of the last FOREIGN_WITHIN_S
 
 
@@ -654,6 +661,9 @@ class HeatRateStats:
     # the mean indoor-outdoor gradient of each episode, in step with `rates`: a rate
     # measured in mild weather hides a small loss, one measured in frost a large one
     gradients: dict[str, dict[str, list[float | None]]] = field(default_factory=dict)
+    # the mean flow the boiler sent in each episode, in step with `rates` (None: not known, or the heat pump): a rate
+    # measured on a high flow hides a weak radiator (plan Abgleich §4.1)
+    flows: dict[str, dict[str, list[float | None]]] = field(default_factory=dict)
     episodes: dict[str, HeatEpisode] = field(default_factory=dict)
 
     def observe(
@@ -665,6 +675,7 @@ class HeatRateStats:
         window_open: bool,
         outdoor: float | None = None,
         short_k: float | None = None,
+        flow: float | None = None,
     ) -> float | None:
         """Feed one sample: `source` is the heat source that heats the room now, None for none; `short_k` how far the
         room is below its target, None where that is not known.
@@ -682,6 +693,8 @@ class HeatRateStats:
         gradient = None if outdoor is None else temp - outdoor
         fresh = HeatEpisode(ts, temp, ts, temp, gradient or 0.0, 1 if gradient is not None else 0, source)
         fresh.recent.append((ts, temp))
+        if flow is not None:
+            fresh.flow_sum, fresh.flow_samples = flow, 1
         if ep is None:
             self.episodes[room] = fresh
             return None
@@ -696,6 +709,9 @@ class HeatRateStats:
             self.episodes[room] = fresh  # warmth from elsewhere: what came so far goes without a value
             return None
         ep.recent.append((ts, temp))
+        if flow is not None:
+            ep.flow_sum += flow
+            ep.flow_samples += 1
         if gradient is not None:
             ep.since_high_sum += gradient
             ep.since_high_samples += 1
@@ -731,6 +747,9 @@ class HeatRateStats:
         grad = self.gradients.setdefault(room, {}).setdefault(ep.source, [])
         grad.append(None if ep.samples == 0 else round(ep.gradient_sum / ep.samples, 2))
         del grad[:-HEAT_RATE_KEEP]
+        flows = self.flows.setdefault(room, {}).setdefault(ep.source, [])
+        flows.append(None if ep.flow_samples == 0 else round(ep.flow_sum / ep.flow_samples, 1))
+        del flows[:-HEAT_RATE_KEEP]
         return rate
 
     def forget(self, rooms: Iterable[str] | None = None) -> None:
@@ -738,11 +757,13 @@ class HeatRateStats:
         if rooms is None:
             self.rates.clear()
             self.gradients.clear()
+            self.flows.clear()
             self.episodes.clear()
             return
         for room in rooms:
             self.rates.pop(room, None)
             self.gradients.pop(room, None)
+            self.flows.pop(room, None)
             self.episodes.pop(room, None)
 
     def rate(self, room: str, source: str) -> float | None:
@@ -812,8 +833,36 @@ class HeatRateStats:
             for room, by_source in self.rates.items()
         }
 
+    def reserve_k(self, room: str, source: str, cool_k: float | None) -> tuple[float, bool] | None:
+        """The gap to outdoors (K) the room's radiator holds: its heating power over its cool-down coefficient, in which
+        the room's size cancels out; and whether every episode's flow was known. Each episode is taken to a flow of
+        RESERVE_FLOW_C by the radiator's law first; one without a known flow counts as it was. None: nothing to tell."""
+        if cool_k is None or cool_k <= 0.0:
+            return None
+        rates = self.rates.get(room, {}).get(source, [])
+        grads = self.gradients.get(room, {}).get(source, [])
+        flows = list(self.flows.get(room, {}).get(source, []))
+        flows = ([None] * max(0, len(rates) - len(flows)) + flows)[-len(rates):] if rates else []
+        values, known = [], True
+        for rate, grad, flow in zip(rates, grads, flows, strict=False):
+            if grad is None:
+                continue
+            reserve = (rate + cool_k * grad) / cool_k
+            if flow is None or flow <= RESERVE_ROOM_C + 5.0:
+                known = False
+            else:
+                reserve *= ((RESERVE_FLOW_C - RESERVE_ROOM_C) / (flow - RESERVE_ROOM_C)) ** RESERVE_EXPONENT
+            values.append(reserve)
+        return (round(median(values), 1), known) if values else None
+
+    def rough_k_h_per_k(self, room: str, source: str) -> float | None:
+        """Heat-up rate over the gradient it was measured at (K/h per K): the rough measure without a cool-down learned."""
+        pairs = zip(self.rates.get(room, {}).get(source, []), self.gradients.get(room, {}).get(source, []), strict=False)
+        values = [rate / grad for rate, grad in pairs if grad]
+        return round(median(values), 4) if values else None
+
     def to_storage(self) -> dict:
-        return {"rates": self.rates, "gradients": self.gradients}
+        return {"rates": self.rates, "gradients": self.gradients, "flows": self.flows}
 
     @classmethod
     def from_storage(cls, data: dict | None, heat_pump_rooms: Iterable[str] = ()) -> HeatRateStats:
@@ -828,6 +877,7 @@ class HeatRateStats:
         served = set(heat_pump_rooms)
         rates = as_dict(data.get("rates"))
         gradients = as_dict(data.get("gradients"))
+        stored_flows = as_dict(data.get("flows"))
         for room, stored in rates.items():
             room = str(room)
             if isinstance(stored, list):  # the old store
@@ -843,14 +893,18 @@ class HeatRateStats:
                 grads = [as_float(x) for x in grads] if isinstance(grads, list) else []
                 # older stores have no gradients: pad them, so each entry has its own, paired before anything goes
                 grads = ([None] * max(0, len(values) - len(grads)) + grads)[-len(values):] if values else []
+                flows = as_dict(stored_flows.get(room)).get(source) if not isinstance(stored, list) else None
+                flows = [as_float(x) for x in flows] if isinstance(flows, list) else []
+                flows = ([None] * max(0, len(values) - len(flows)) + flows)[-len(values):] if values else []
                 # Only what `observe` would have kept (review 2026-11-13): a stored rate of 0 or below planned every
                 # preheat at its margin alone. A rate that goes, or is no number, takes its gradient along.
                 pairs = [
-                    (r, g) for r, g in ((as_float(v), g) for v, g in zip(values, grads, strict=True))
+                    (r, g, f) for r, g, f in ((as_float(v), g, f) for v, g, f in zip(values, grads, flows, strict=True))
                     if r is not None and HEAT_RATE_MIN <= r <= HEAT_RATE_MAX
                 ][-HEAT_RATE_KEEP:]
                 if not pairs:
                     continue
-                hs.rates.setdefault(room, {})[source] = [r for r, _ in pairs]
-                hs.gradients.setdefault(room, {})[source] = [g for _, g in pairs]
+                hs.rates.setdefault(room, {})[source] = [r for r, _, _ in pairs]
+                hs.gradients.setdefault(room, {})[source] = [g for _, g, _ in pairs]
+                hs.flows.setdefault(room, {})[source] = [f if f is None or 0.0 < f < 100.0 else None for _, _, f in pairs]
         return hs

@@ -60,12 +60,13 @@
           "boiler_spread_min_room_share": "Die Spreizung zwischen Vorlauf und Rücklauf sagt nur etwas über die Heizkurve, wenn genug Heizkörper Wärme abnehmen: Ein einzelner offener Heizkörper schickt das Wasser fast so warm zurück, wie es kam, und eine kleine Spreizung hat die Kurve dann fälschlich gesenkt. Fordern weniger Räume an als dieser Anteil der Räume, die gerade Wärme abnehmen können (aufgerundet, mindestens einer), zählt nur, ob die anfordernden Räume vorankommen. Räume, die nur mitheizen, werden nicht gezählt. 0,5 = die Hälfte der Räume. Für die Heizkurve je Lastfall sind mehr Räume als dieser Anteil die Mehrheit (0,5: drei von vier Räumen).",
           "boiler_heat_up_rate_k_h": "Wie schnell ein Raum warm werden soll, wenn die Therme ihn heizt, bei jedem Aufheizen eines Raums, der 1 Grad oder mehr unter Soll liegt (nach dem Hochstellen, nach der Absenkung oder einem offenen Fenster). Geht es langsamer, hebt Thriftherm den Vorlauf für diesen Raum alle 20 Minuten an und merkt sich je Raum, wie viel nötig war, als Start fürs nächste Aufheizen; geht es deutlich schneller, senkt es ihn wieder. Mehr Tempo kostet mehr Gas. Wirkt nur bei aktiver Thermensteuerung. 0 lässt den Vorlauf wie bisher: Heizkurve, gelernte Korrektur und bis zu 8 Grad Zuschlag, solange ein Raum weit unter Soll ist.",
           "boiler_flame": "Nur nötig ohne Gaszähler und ohne Statuscodes (ebusd), z. B. bei OpenTherm. Thriftherm nimmt das beste Brennerzeichen, das es gibt: zuerst den Gasdurchfluss, dann den Statuscode der Therme, dann diesen Sensor, sonst die Pumpe.",
-          "gas_flow": "Sagt Thriftherm auch, wann der Brenner läuft. Nur eintragen, wenn er die Flamme in etwa einer Minute zeigt; einen trägen Impulssensor lieber leer lassen, dann zählt der Statuscode der Therme. Für Gas nach Zweck reicht der Zählerstand (Volumen)."
+          "gas_flow": "Sagt Thriftherm auch, wann der Brenner läuft. Nur eintragen, wenn er die Flamme in etwa einer Minute zeigt; einen trägen Impulssensor lieber leer lassen, dann zählt der Statuscode der Therme. Für Gas nach Zweck reicht der Zählerstand (Volumen).",
+          "boiler_allow_active_control": "Aus: Thriftherm liest die Therme nur und schreibt nichts an sie. Einschalten, sobald die Werte oben stimmen."
         }
       },
       "midea": {
         "title": "Wärmepumpe (optionales Zusatzmodul)",
-        "description": "Optional. Alles leer lassen, um nur die smarte Thermensteuerung zu nutzen; die Wärmepumpe lässt sich später in den Optionen ergänzen. Für den COP werden Ansaug-/Ausblassensoren und die Luftmengenkennlinie benötigt. Format der Kennlinie: rpm:m3h,rpm:m3h (z. B. 400:250,900:600).",
+        "description": "Optional. Alles leer lassen, um nur die smarte Thermensteuerung zu nutzen; die Wärmepumpe lässt sich später in den Optionen ergänzen. Für den COP werden Ansaug-/Ausblassensoren und die Luftmengenkennlinie benötigt. Format der Kennlinie: rpm:m3h,rpm:m3h (z. B. 400:250,900:600). Den Raum, in dem das Gerät steht, wählst du nach dem Anlegen der Räume unter Optionen › Wärmepumpe.",
         "data": {
           "midea_climate": "Climate-Entität der Wärmepumpe",
           "midea_power": "Elektrische Leistung (Steckdose)",
@@ -132,10 +133,12 @@
               "priority": "Priorität (1 = höchste)",
               "internal_gain_sensors": "Leistungssensoren interner Wärmequellen",
               "thermostat_lead_k": "Vorhalt am Thermostat, solange die Therme den Raum heizt (0 = aus; es bekommt so viel über dem Ziel, bis der Raum fast dort ist, damit es nicht vorher drosselt; nicht für direkt gesteuerte Ventile)",
+              "slow_heat_up": "Darf langsam aufheizen (treibt den Vorlauf nie über die anderen Räume, heizt dafür länger)",
               "valve_control": "Wie die Ventile geregelt werden (nur für direkt gesteuerte Ventile)"
             },
             "data_description": {
               "thermostat_lead_k": "Nur für ein Raumthermostat (Better, Versatile oder Generic Thermostat); direkt gesteuerte Ventile bekommen keinen Vorhalt.",
+              "slow_heat_up": "Für einen großen, selten genutzten Raum: Solange andere Räume Wärme wollen, bekommt er nicht mehr Vorlauf als sie, und keinen Zuschlag fürs Aufheizen.",
               "valve_control": "Nur für direkt gesteuerte Ventile (Heizkörperventile im Feld oben); Automatisch lassen, die anderen Wege sind zum Testen."
             }
           }
@@ -243,7 +246,8 @@
           "boiler_spread_min_room_share": "Die Spreizung zwischen Vorlauf und Rücklauf sagt nur etwas über die Heizkurve, wenn genug Heizkörper Wärme abnehmen: Ein einzelner offener Heizkörper schickt das Wasser fast so warm zurück, wie es kam, und eine kleine Spreizung hat die Kurve dann fälschlich gesenkt. Fordern weniger Räume an als dieser Anteil der Räume, die gerade Wärme abnehmen können (aufgerundet, mindestens einer), zählt nur, ob die anfordernden Räume vorankommen. Räume, die nur mitheizen, werden nicht gezählt. 0,5 = die Hälfte der Räume. Für die Heizkurve je Lastfall sind mehr Räume als dieser Anteil die Mehrheit (0,5: drei von vier Räumen).",
           "boiler_heat_up_rate_k_h": "Wie schnell ein Raum warm werden soll, wenn die Therme ihn heizt, bei jedem Aufheizen eines Raums, der 1 Grad oder mehr unter Soll liegt (nach dem Hochstellen, nach der Absenkung oder einem offenen Fenster). Geht es langsamer, hebt Thriftherm den Vorlauf für diesen Raum alle 20 Minuten an und merkt sich je Raum, wie viel nötig war, als Start fürs nächste Aufheizen; geht es deutlich schneller, senkt es ihn wieder. Mehr Tempo kostet mehr Gas. Wirkt nur bei aktiver Thermensteuerung. 0 lässt den Vorlauf wie bisher: Heizkurve, gelernte Korrektur und bis zu 8 Grad Zuschlag, solange ein Raum weit unter Soll ist.",
           "boiler_flame": "Nur nötig ohne Gaszähler und ohne Statuscodes (ebusd), z. B. bei OpenTherm. Thriftherm nimmt das beste Brennerzeichen, das es gibt: zuerst den Gasdurchfluss, dann den Statuscode der Therme, dann diesen Sensor, sonst die Pumpe.",
-          "gas_flow": "Sagt Thriftherm auch, wann der Brenner läuft. Nur eintragen, wenn er die Flamme in etwa einer Minute zeigt; einen trägen Impulssensor lieber leer lassen, dann zählt der Statuscode der Therme. Für Gas nach Zweck reicht der Zählerstand (Volumen)."
+          "gas_flow": "Sagt Thriftherm auch, wann der Brenner läuft. Nur eintragen, wenn er die Flamme in etwa einer Minute zeigt; einen trägen Impulssensor lieber leer lassen, dann zählt der Statuscode der Therme. Für Gas nach Zweck reicht der Zählerstand (Volumen).",
+          "boiler_allow_active_control": "Aus: Thriftherm liest die Therme nur und schreibt nichts an sie. Einschalten, sobald die Werte oben stimmen."
         }
       },
       "midea": {
@@ -275,7 +279,8 @@
         },
         "data_description": {
           "heat_pump_shortfall": "Therme oder Fernwärme hilft: am schnellsten warm, ein paar Cent teurer. Wärmepumpe dreht höher: ohne Therme, ihr COP sinkt. Langsamer warm werden: die Wärmepumpe bleibt auf kleinster Leistung; erst ab einem halben Grad unter Soll hilft Therme oder Fernwärme, bis alle Räume am Soll sind. Wärmepumpe allein: sie bleibt auf kleinster Leistung, und solange sie die günstigere Quelle ist, rufen ihre Räume die Therme nicht. Die Therme heizt die anderen Räume weiter, und alle, wenn die Wärmepumpe teurer oder gesperrt ist. Bei Fernwärme heißt das nur kleinste Leistung. Ohne zentrale Heizung dreht sie immer höher.",
-          "heat_pump_fan_stage": "Auto: Das Gerät wählt selbst. Eine höhere Stufe bringt mehr Wärme in die Räume (gemessen: Voll rund 7 % mehr als Auto bei gleichem Strom), ist aber lauter. Trocknen und Schnell aufheizen nutzen ihre eigene Stufe und geben danach diese zurück. Eine Stufe, die das Gerät nicht hat, gilt als Auto. Eine Stufe von Hand bleibt."
+          "heat_pump_fan_stage": "Auto: Das Gerät wählt selbst. Eine höhere Stufe bringt mehr Wärme in die Räume (gemessen: Voll rund 7 % mehr als Auto bei gleichem Strom), ist aber lauter. Trocknen und Schnell aufheizen nutzen ihre eigene Stufe und geben danach diese zurück. Eine Stufe, die das Gerät nicht hat, gilt als Auto. Eine Stufe von Hand bleibt.",
+          "midea_allow_active_control": "Aus: Thriftherm liest die Wärmepumpe nur und sendet ihr keine Befehle."
         },
         "sections": {
           "switching": {
@@ -450,10 +455,12 @@
               "priority": "Priorität (1 = höchste)",
               "internal_gain_sensors": "Leistungssensoren interner Wärmequellen",
               "thermostat_lead_k": "Vorhalt am Thermostat, solange die Therme den Raum heizt (0 = aus; es bekommt so viel über dem Ziel, bis der Raum fast dort ist, damit es nicht vorher drosselt; nicht für direkt gesteuerte Ventile)",
+              "slow_heat_up": "Darf langsam aufheizen (treibt den Vorlauf nie über die anderen Räume, heizt dafür länger)",
               "valve_control": "Wie die Ventile geregelt werden (nur für direkt gesteuerte Ventile)"
             },
             "data_description": {
               "thermostat_lead_k": "Nur für ein Raumthermostat (Better, Versatile oder Generic Thermostat); direkt gesteuerte Ventile bekommen keinen Vorhalt.",
+              "slow_heat_up": "Für einen großen, selten genutzten Raum: Solange andere Räume Wärme wollen, bekommt er nicht mehr Vorlauf als sie, und keinen Zuschlag fürs Aufheizen.",
               "valve_control": "Nur für direkt gesteuerte Ventile (Heizkörperventile im Feld oben); Automatisch lassen, die anderen Wege sind zum Testen."
             }
           }
@@ -913,6 +920,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -1091,6 +1103,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -1198,6 +1215,9 @@
           },
           "calls_again_below": {
             "name": "Ruft die Therme wieder unter (°C)"
+          },
+          "heats_slowly": {
+            "name": "Heizt langsam (Option)"
           },
           "valve_opening_pct": {
             "name": "Ventil offen (%)"
@@ -1328,6 +1348,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -1482,6 +1507,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -1727,6 +1757,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -1881,6 +1916,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -1990,7 +2030,16 @@
         }
       },
       "boiler_flow_setpoint": {
-        "name": "Therme Vorlauf-Soll (geplant)"
+        "name": "Therme Vorlauf-Soll (geplant)",
+        "state_attributes": {
+          "sent": {
+            "name": "Gesendet",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
       },
       "room_thermostat_plan": {
         "name": "Thermostat-Plan",
@@ -2086,6 +2135,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -2283,6 +2337,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -2434,6 +2493,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -2556,6 +2620,12 @@
           "rooms_heating_up": {
             "name": "Räume, die mit Zuschlag aufheizen"
           },
+          "flow_driver": {
+            "name": "Raum, der den Vorlauf treibt (7 Tage)"
+          },
+          "balance_hints": {
+            "name": "Abgleich-Tipps je Raum"
+          },
           "curve_by_load": {
             "name": "Heizkurven-Korrektur je Lastfall und Raum"
           },
@@ -2596,6 +2666,68 @@
           },
           "last_reset": {
             "name": "Zuletzt zurückgesetzt"
+          }
+        }
+      },
+      "balancing_run": {
+        "name": "Abgleich-Lauf",
+        "state": {
+          "idle": "Läuft nicht",
+          "waiting": "Wartet auf die Nacht",
+          "preparing": "Räume auf Komfort",
+          "stepping": "Prüft den Vorlauf",
+          "recovering": "Zurück zum Ziel"
+        },
+        "state_attributes": {
+          "rooms": {
+            "name": "Beteiligte Räume"
+          },
+          "stage": {
+            "name": "Stufe"
+          },
+          "flow_tested_c": {
+            "name": "Geprüfter Vorlauf (°C)"
+          },
+          "flow_holding_c": {
+            "name": "Niedrigster Vorlauf, der hielt (°C)"
+          },
+          "flow_failing_c": {
+            "name": "Höchster Vorlauf, der nicht hielt (°C)"
+          },
+          "critical_room": {
+            "name": "Raum, der nicht mehr hielt"
+          },
+          "until": {
+            "name": "Endet spätestens"
+          },
+          "reason": {
+            "name": "Warum er endete oder nicht beginnen konnte",
+            "state": {
+              "done": "Fertig",
+              "stopped": "Abgebrochen",
+              "restart": "Durch einen Neustart beendet",
+              "time_up": "Endzeit erreicht",
+              "not_settled": "Räume erreichten ihr Komfortziel nicht",
+              "no_night": "Keine passende Nacht binnen einer Woche",
+              "boiler_control_not_active": "Thermensteuerung nicht aktiv",
+              "not_heating_season": "Keine Heizsaison",
+              "away": "Modus Abwesend",
+              "outdoor_unknown": "Außentemperatur unbekannt",
+              "boiler_fault": "Störung der Therme oder keine Daten",
+              "too_few_rooms": "Weniger als zwei Räume nehmen teil",
+              "window_open": "Ein Fenster ist offen",
+              "temperature_missing": "Die Temperatur eines Raums fehlt",
+              "mode_heat_pump_only": "Der Betriebsmodus Nur Wärmepumpe lässt die Therme gesperrt",
+              "flow_at_minimum": "Der Vorlauf steht schon am Minimum",
+              "target_changed": "Ein Ziel wurde von Hand geändert",
+              "hot_water": "Warmwasser",
+              "frost": "Frostschutz",
+              "too_cold": "Ein Raum fiel mehr als 1 Grad unter sein Ziel",
+              "weather_changed": "Das Wetter änderte sich um mehr als 3 Grad"
+            }
+          },
+          "last_runs": {
+            "name": "Letzte Läufe"
           }
         }
       }
@@ -2694,6 +2826,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -2883,6 +3020,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -3053,6 +3195,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -3294,6 +3441,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -3389,6 +3541,12 @@
       },
       "room_drying": {
         "name": "Jetzt trocknen"
+      },
+      "balancing_start": {
+        "name": "Abgleich-Lauf starten"
+      },
+      "balancing_stop": {
+        "name": "Abgleich-Lauf abbrechen"
       }
     },
     "number": {
@@ -3490,6 +3648,11 @@
               "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
               "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
               "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
               "rooms_slow": "Räume heizen langsam auf",
               "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
               "rooms_satisfied": "Räume warm ohne Bedarf",
@@ -3648,6 +3811,28 @@
           "description": "Minuten bis „Schnell aufheizen“ endet."
         }
       }
+    },
+    "start_balancing_run": {
+      "name": "Abgleich-Lauf starten",
+      "description": "Heute Nacht oder, nachts gedrückt, sofort: Jeder Raum, den die Therme heizt, geht auf sein Komfortziel, und der Vorlauf wird in vier Stufen zu 90 Minuten auf den niedrigsten eingegrenzt, den die Räume halten. Das Ergebnis setzt die Heizkurve des Raums, der nicht mehr hielt.",
+      "fields": {
+        "until": {
+          "name": "Bis",
+          "description": "Wann der Lauf spätestens endet (Standard: so lange er braucht, höchstens etwa 14 Stunden, wenn die Räume kalt beginnen)."
+        },
+        "free_day_only": {
+          "name": "Nur vor einem freien Tag",
+          "description": "Auf eine Nacht warten, auf die ein Samstag oder Sonntag folgt."
+        },
+        "at_once": {
+          "name": "Sofort",
+          "description": "Gleich beginnen statt bis 22 Uhr zu warten, etwa an einem dunklen, kalten Abend."
+        }
+      }
+    },
+    "stop_balancing_run": {
+      "name": "Abgleich-Lauf abbrechen",
+      "description": "Einen Abgleich-Lauf sofort beenden; die Zeitpläne gelten wieder, nichts wird übernommen."
     }
   },
   "issues": {
@@ -3666,6 +3851,10 @@
     "boiler_data_unavailable": {
       "title": "Keine Daten von der Therme",
       "description": "Über ebusd kommen gerade keine brauchbaren Werte. Es wird nichts an die Therme gesendet, sie läuft auf ihrem Drehknopf weiter. Prüfe die ebusd-App und den eBUS-Adapter."
+    },
+    "boiler_state_number_silent": {
+      "title": "Status-Nummer der Therme kommt nicht an",
+      "description": "Für die Status-Nummer der Therme ist {entity_id} eingerichtet, aber seit einer halben Stunde kommt dort kein Wert an. *Therme Zustand* bleibt deshalb unbekannt, und Thriftherm unterscheidet Brenner und Warmwasser nur grob. Meist fehlt `statenumber` im `filter-name` von ebusd (Einrichtung, Schritt 2.4)."
     },
     "schedule_missing": {
       "title": "{room}: Zeitplan-Helfer fehlt",
@@ -3703,9 +3892,33 @@
       "title": "{room}: Ventil öffnet spät",
       "description": "Das Heizkörperventil {valves} in {room} öffnet erst {threshold} K unter seinem Sollwert, deshalb bleibt der Raum unter dem Ziel. Stell die Genauigkeit am Ventil feiner, etwa auf −0,4 (Sonoff TRVZB: Temperaturgenauigkeit, Schritte von 0,2). Dieser Hinweis verschwindet von selbst."
     },
+    "valve_idle_open": {
+      "title": "{room}: Ventil schließt nicht ganz",
+      "description": "Das Heizkörperventil {valves} in {room} ist so eingestellt, dass es bis zu {open} % offen bleibt, wenn der Raum warm ist. Es heizt dann weiter, sobald ein anderer Raum die Therme laufen lässt, und der Raum wird zu warm. Stell das Ventil so ein, dass es ganz schließt (Sonoff TRVZB: Schließgrad 100 % bzw. Ventilstellung im Ruhezustand 0 %). Dieser Hinweis verschwindet von selbst."
+    },
+    "flow_driver_clear": {
+      "title": "{room} bestimmt den Vorlauf für alle Räume",
+      "description": "Seit drei Wochen bestimmt {room} in {share} % der Heizstunden den Vorlauf, mit voll offenem Ventil und einer Linie {above} K über der der anderen Räume. Alle Räume bekommen dafür einen höheren Vorlauf. Nachsehen lohnt sich: Heizkörper entlüften, Rücklaufverschraubung und Voreinstellung des Ventils offen (in einer Mietwohnung den Vermieter fragen), nichts verdeckt den Heizkörper, der Raumfühler sitzt nicht direkt daneben. Hilft das alles nicht, ist der Heizkörper für den Raum klein. Diese Meldung verschwindet von selbst."
+    },
     "valve_entities_disabled": {
       "title": "{room}: Entitäten am Ventil ausgeschaltet",
       "description": "Das Ventil in {room} kann die Raumtemperatur nicht übernehmen: {entities} ist in Home Assistant deaktiviert. Es regelt solange nach seinem eigenen Fühler mit Offset. Aktiviere die Entität (Einstellungen → Geräte → das Ventil → Entitäten), dann stellt Thriftherm das Ventil auf die Raumtemperatur. Dieser Hinweis verschwindet von selbst."
+    },
+    "room_temperature_missing": {
+      "title": "{room}: keine Temperatur",
+      "description": "Seit einer halben Stunde misst nichts mehr {room}: weder der Temperaturfühler noch ein Ventil, das einspringt. Thriftherm kann nicht sagen, ob der Raum Wärme braucht, also fordert er keine an und kann auskühlen; auch der Frostschutz von Thriftherm sieht ihn nicht. Prüfe Batterie und Verbindung des Fühlers oder wähle in den Optionen des Raums einen anderen."
+    },
+    "outdoor_temperature_missing": {
+      "title": "Keine Außentemperatur",
+      "description": "Die Außentemperatur fehlt seit einer halben Stunde. Ein paar Stunden rechnet Thriftherm mit dem letzten Wert weiter; danach folgt der Vorlauf der Therme der Mitte ihrer Kurve, die Kurve lernt nichts, und der Vergleich der Wärmepumpe mit der Therme läuft ohne Wetter. Prüfe den Fühler oder wähle unter Optionen › Außentemperatur einen anderen."
+    },
+    "heat_pump_unavailable_only_source": {
+      "title": "Die Wärmepumpe ist weg, und sonst heizt nichts",
+      "description": "Die Wärmepumpe ist seit einer halben Stunde in Home Assistant nicht erreichbar, und sonst heizt nichts: Der Betriebsmodus lässt die Therme gesperrt, oder es gibt keine andere Wärmequelle. Die Räume kühlen aus. Prüfe das Gerät und seine Integration oder wähle einen Betriebsmodus, in dem Therme oder Zentralheizung helfen."
+    },
+    "evaluation_failing": {
+      "title": "Thriftherm kann nicht auswerten: nichts wird gesteuert",
+      "description": "Mehrere Zyklen in Folge sind gescheitert mit: {error}\n\nThriftherm sendet so lange keine Befehle; die Therme fällt auf ihren eigenen Regler oder Drehknopf zurück, Thermostate und Ventile behalten, was sie zuletzt bekommen haben. Die Meldung verschwindet von selbst, sobald ein Zyklus wieder läuft. Bleibt sie, lade die Diagnose herunter (Einstellungen → Geräte & Dienste → Thriftherm → ⋮) und öffne ein Issue mit den Logzeilen von custom_components.thriftherm."
     }
   },
   "exceptions": {

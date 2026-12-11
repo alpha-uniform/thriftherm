@@ -4,6 +4,35 @@
 
 Since 0.7.0 the configuration is at version 4; from 0.5.0 to 0.6.8 it was at version 3.
 
+## 0.9.0 – 2026-12-11
+
+- New: balancing run by button or action. In one night Thriftherm finds the flow at which the critical room just keeps up, then sets that room's line on trial. With `at_once` it begins right away instead of at 22:00; cold rooms may warm up for up to 6 hours first.
+- Fixed: *Boiler hot water active* was unknown instead of off without Status01 and without a hot water sensor.
+- Fixed: "uses the thermostat's own temperature" showed at a room sensor's short blip; it now shows after 10 minutes.
+- New: bottleneck display: which room drives the flow and how often its valve is fully open meanwhile; a repair notice only in a clear case after three weeks.
+- New: balancing tips from the learned data: which radiators have reserve and which are too small.
+- New: during learning, a steady line is lowered carefully on trial and taken back as soon as a room no longer keeps up.
+- New: room option *May heat up slowly* for large rooms seldom used: the room never drives the flow above the others.
+- *Quick heat-up* now raises the boiler's flow as well: 15 degrees above the room's line while it calls. Nothing is learned meanwhile.
+- The limit compensation averages its starting value between outdoor temperature ranges instead of jumping in 5 K steps.
+- *Boiler heating active* again includes the burner lockout after a heating run (S.8) where the boiler's status number is read; the heating starts still count the burner only.
+- *Boiler flow setpoint (planned)* shows the flow the next heating run begins with while the heating is blocked; the attribute *Sent* says whether it is being sent.
+- New repair notice when the boiler's status number (ebusd Statenumber) that is set up delivers no value for half an hour.
+- New: repairs for silent outages: a room or the outdoor temperature without a reading for half an hour, the heat pump away where nothing else heats, and an evaluation that keeps failing.
+- When Home Assistant stops, valves, heat pump and a boiler through entities are handed back side by side and without a long wait.
+- The balancing run does not begin while a room taking part has no reading or the mode is *Heat pump only*.
+- Card: a room whose values are unavailable for a moment stays in place, greyed; the plus/minus buttons are larger and labelled for screen readers.
+- Form: the switches *Release active control* say what "off" means; the heat pump step says where its room is chosen.
+- Fixed: a thermostat that still reports Thriftherm's previous setpoint seconds after a new one no longer counts as a change by hand.
+- Fixed: a schedule block too short to heat no longer counts as the start of comfort; blocks of one second after midnight made the room preheat every evening.
+- Fixed: a Sonoff TRVZB driven directly that no longer shut fully after Better Thermostat (closing degree below 100 %) kept heating its room whenever another one made the boiler run. Thriftherm now sets the closing degree to shut fully and gives the old value back when it goes; a value you set yourself later stays and is reported.
+- Fixed: an opening degree Better Thermostat had left together with the closing degree counted as your upper limit, and the valve never opened further. Thriftherm recognises the pair and sets the opening degree to 100 %; an opening degree below 100 % at a valve that shuts fully stays your limit.
+- Fixed: after the window, Thriftherm switches a valve driven directly back to the mode it had and no longer takes the setpoint the valve shows by itself for a change by hand. Some valves used to open fully then, and your own change by hand was lost.
+- Fixed: a frost room with its window open got no heat through a valve driven directly, although the boiler ran for it.
+- Fixed: if switching a valve driven directly back on after an airing did not arrive, it stayed off. Thriftherm now sends it up to three times.
+- Fixed: after the clock was set back, a flow below the minimum could go to the boiler.
+- Fixed: with MQTT down, the warning about the boiler command was logged every minute instead of once per outage.
+
 ## 0.8.5 – 2026-11-27
 
 - Fixed: when Thriftherm switched a valve driven directly off for an open window, its frost setpoint counted as a turn at the valve. The room then stayed on frost protection for two hours.
@@ -25,7 +54,7 @@ Since 0.7.0 the configuration is at version 4; from 0.5.0 to 0.6.8 it was at ver
 - The card shows in the room row how far a valve with an opening limit (Sonoff TRVZB/TRVZBT) is open, when it is below 100 %.
 - Instead of the heat demand in percent, the card and the example dashboard show the deviation from target in degrees; the sensor *Deviation from target* is now on, *Heat demand (internal estimate)* sits under Diagnostic.
 - The release in the options is enough: Thriftherm then switches the control from *Observe only* to *Active* by itself. The setup now describes going active for valves driven directly too.
-- The COP map shipped for the Midea PortaSplit now reaches down to −6 °C outside (measured until 24 Nov).
+- The COP map shipped for the Midea PortaSplit now reaches down to −6 °C outside.
 
 ## 0.8.1 – 2026-11-25
 

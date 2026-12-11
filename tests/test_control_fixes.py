@@ -211,7 +211,7 @@ def test_in_the_lockout_a_falling_flow_burning_gas_frost_and_a_quick_heat_up_are
     assert (cmd.flow_setpoint, cmd.waiting) == (40.0, None)  # frost protection goes straight to its floor
     quick = replace(_room(demand=1.0), target_reason="schedule_comfort+boost", boost_active=True)
     cmd, _ = bc.decide(replace(_status(t + 120, 1.0, HEATING_AFTER, 0.0), rooms=(quick,)), mem)
-    assert (cmd.flow_setpoint, cmd.waiting) == (38.0, None)  # the user asked for heat now
+    assert (cmd.flow_setpoint, cmd.waiting) == (39.0, "ramp_limit")  # the user asked for heat now: only the ramp holds it
 
 
 def test_a_boiler_without_a_status_code_rises_as_before():

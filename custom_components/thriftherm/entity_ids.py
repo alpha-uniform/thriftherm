@@ -54,6 +54,7 @@ OBJECT_IDS: Final[dict[str, dict[str, str]]] = {
         "boiler_flow_setpoint": "boiler_flow_setpoint_planned",
         "room_thermostat_plan": "thermostat_plan",
         "learning_state": "learning_state",
+        "balancing_run": "balancing_run",
     },
     "binary_sensor": {
         "boiler_heating_active": "boiler_space_heating_active",
@@ -78,6 +79,8 @@ OBJECT_IDS: Final[dict[str, dict[str, str]]] = {
         "room_boost": "quick_heat_up",
         "room_drying": "dry_now",
         "resume_automatic": "back_to_automatic",
+        "balancing_start": "start_balancing_run",
+        "balancing_stop": "stop_balancing_run",
     },
     "datetime": {
         "away_return": "planned_return",

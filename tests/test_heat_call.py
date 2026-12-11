@@ -676,3 +676,13 @@ def test_a_room_heating_along_heats_to_its_own_target_one_preheating_early_to_th
     along = heat_call.join({"wohnzimmer": living}, {"wohnzimmer": "idle"}, {"wohnzimmer": 18.5}, NOW)["wohnzimmer"]
     assert heat_call.heats_along_to(along, living) == 18.5  # in comfort: until its own target, as the join ends there
     assert heat_call.heats_along_to(living, living) is None  # not heating along
+
+
+def test_a_room_in_the_balancing_run_is_never_judged_stalled():
+    """Night of 2026-11-30: the bath hung 0.3 K below its comfort, was judged stalled, the boiler blocked, and the run's
+    preparation waited two hours for a room the control no longer heated."""
+    _, mem = step(rr(temp=19.7, reason="balancing_run"), CallMemory(), NOW)
+    state, mem = step(rr(temp=20.8, trend=0.1, reason="balancing_run"), mem, NOW + HOUR)
+    assert state == "calling"
+    state, _ = step(rr(temp=20.7, reason="balancing_run"), CallMemory(stalled_target=21.0), NOW)
+    assert state == "calling"

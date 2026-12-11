@@ -1131,3 +1131,151 @@ def test_the_room_climate_speaks_the_native_names_and_the_old_ones_only_where_ho
     old = {"current_temperature", "target_temperature", "_attr_temperature_unit"} & set(RoomClimate.__dict__)
     assert old == (set() if hasattr(ClimateEntity, "native_current_temperature") else
                    {"current_temperature", "target_temperature", "_attr_temperature_unit"})
+
+
+# ------------------------------------------------------------------ forum 28.11.2026 (TRV602Z, window and hand)
+async def _window_shut_and_the_valve_jumps_to_its_highest(hass, coordinator, bath, freezer) -> None:
+    """The window opens past its delay (the valve goes off) and shuts again; switched on, the valve reports its highest
+    setpoint on its own (a TRV602Z in heat: fully open, 35 °C, a new MQTT state with no context of ours)."""
+    from homeassistant.components.climate import HVACMode
+
+    from .test_hand import _cycle
+
+    hass.states.async_set("binary_sensor.bath_window", "on")
+    await _cycle(hass, coordinator, freezer, 60)
+    await _cycle(hass, coordinator, freezer, 15 * 60)
+    assert bath.hvac_mode == HVACMode.OFF
+    hass.states.async_set("binary_sensor.bath_window", "off")
+    await _cycle(hass, coordinator, freezer, 60)
+    assert bath.hvac_mode == HVACMode.HEAT
+    bath._attr_target_temperature = 35.0
+    bath.async_write_ha_state()
+    await _cycle(hass, coordinator, freezer, 60)
+
+
+async def test_the_highest_setpoint_a_valve_shows_once_switched_on_after_the_window_is_no_hand(hass, freezer) -> None:
+    """Forum 28.11.2026: after the window the valve showed 35 °C by itself, read as a turn at the valve: 34.5 °C (35
+    without the lead) held as a change by hand, the valve fully open for the whole hold."""
+    from .test_hand import _cycle
+
+    coordinator, bath, _ = await _direct(hass, freezer)
+    await _window_shut_and_the_valve_jumps_to_its_highest(hass, coordinator, bath, freezer)
+    assert "badezimmer" not in coordinator.overrides
+    await _cycle(hass, coordinator, freezer, 70)
+    assert bath.target_temperature == 21.5
+
+
+async def test_a_change_by_hand_outlasts_a_window_opened_and_shut(hass, freezer, hass_admin_user) -> None:
+    """Forum 28.11.2026: 18.5 °C set by hand, the window opened and shut: the valve's jump to its highest after the
+    window replaced the person's 18.5 with 34.5 and a new hold."""
+    from homeassistant.core import Context
+
+    from .test_hand import _cycle, _set
+
+    coordinator, bath, _ = await _direct(hass, freezer)
+    await _set(hass, "climate.bath", 18.5, Context(user_id=hass_admin_user.id))
+    await _cycle(hass, coordinator, freezer, 60)
+    hand = coordinator.overrides["badezimmer"]
+    assert hand.target == 18.5
+    await _window_shut_and_the_valve_jumps_to_its_highest(hass, coordinator, bath, freezer)
+    assert coordinator.overrides["badezimmer"] == hand
+
+
+async def test_after_the_window_a_valve_in_auto_goes_back_to_auto(hass, freezer) -> None:
+    """Forum 28.11.2026: switched on with heat, the TRV602Z went fully open; it goes back to the mode it had."""
+    from homeassistant.components.climate import HVACMode
+
+    from .test_hand import _cycle
+
+    coordinator, bath, _ = await _direct(hass, freezer, modes=[HVACMode.HEAT, HVACMode.AUTO, HVACMode.OFF])
+    bath._attr_hvac_mode = HVACMode.AUTO
+    bath.async_write_ha_state()
+    await _cycle(hass, coordinator, freezer, 60)
+    hass.states.async_set("binary_sensor.bath_window", "on")
+    await _cycle(hass, coordinator, freezer, 60)
+    await _cycle(hass, coordinator, freezer, 15 * 60)
+    assert bath.hvac_mode == HVACMode.OFF
+    hass.states.async_set("binary_sensor.bath_window", "off")
+    await _cycle(hass, coordinator, freezer, 60)
+    assert bath.hvac_mode == HVACMode.AUTO
+    await _cycle(hass, coordinator, freezer, 70)
+    assert "badezimmer" not in coordinator.overrides
+
+
+async def test_a_stop_does_not_wait_for_a_cycle_that_hangs(hass, freezer, monkeypatch) -> None:
+    """Audit 2026-12: stage 1 of a stop has 20 seconds. The hand-back waited up to 120 for the cycle under way (one
+    hanging on a device that does not answer), and the valves kept what Thriftherm had set."""
+    import asyncio
+
+    from custom_components.thriftherm import coordinator as coordinator_module
+
+    coordinator, _, calls = await _direct(hass, freezer)
+    hass.states.async_set("select.bath_temperature_sensor_select", "remote_temperature",
+                          {"options": ["local_temperature", "remote_temperature", "remote_source_offline"]})
+    calls["select"].clear()
+    monkeypatch.setattr(coordinator_module, "SHUTDOWN_CYCLE_WAIT_S", 0.0)  # the clock of the test stands still
+    hanging = asyncio.Event()
+
+    async def a_cycle_that_hangs() -> None:
+        async with coordinator._debounced_refresh.async_lock():
+            await hanging.wait()
+
+    cycle = hass.async_create_task(a_cycle_that_hangs())
+    await asyncio.sleep(0)
+    try:
+        for job in list(hass._shutdown_jobs):
+            if (task := hass.async_run_hass_job(job.job, *job.args)) is not None:
+                await task
+    finally:
+        hanging.set()
+        await cycle
+    options = [c.data["option"] for c in calls["select"] if c.data["entity_id"] == "select.bath_temperature_sensor_select"]
+    assert options == ["local_temperature"]
+
+
+@pytest.mark.parametrize("action", ["off", "frost"])
+async def test_a_frost_room_with_its_window_open_gets_heat_through_its_valve(hass, freezer, action) -> None:
+    """Audit 2026-12: half an hour after the window opened the room counts as a frost room and the boiler is released
+    for it, but its valve stayed off (or at the frost limit, below the room's frost target): heat for nobody."""
+    from homeassistant.components.climate import HVACMode
+
+    from .test_hand import _cycle
+
+    coordinator, bath, _ = await _direct(hass, freezer, **({} if action == "off" else {"window_valve_action": "frost"}))
+    params = coordinator.builder.params
+    hass.states.async_set("binary_sensor.bath_window", "on")
+    await _cycle(hass, coordinator, freezer, 60)
+    await _cycle(hass, coordinator, freezer, 60)
+    hass.states.async_set("sensor.bath_temp", "6.5")
+    for _ in range(4):
+        await _cycle(hass, coordinator, freezer, 10 * 60)  # past the half hour an airing is given
+    assert coordinator.data["safety"].frost_rooms == ("badezimmer",)
+    assert bath.hvac_mode == HVACMode.HEAT
+    assert bath.target_temperature >= params.frost_temp + 1.5
+
+
+async def test_leaving_active_room_control_hands_the_valves_back_after_the_cycle_under_way(hass, freezer) -> None:
+    """Audit 2026-12: the hand-back began at once, beside a cycle that was still writing the valves: what the cycle
+    sent after it stayed on the valve, and nothing handed it back a second time."""
+    import asyncio
+
+    coordinator, _, calls = await _direct(hass, freezer)
+    hass.states.async_set("select.bath_temperature_sensor_select", "remote_temperature",
+                          {"options": ["local_temperature", "remote_temperature", "remote_source_offline"]})
+    calls["select"].clear()
+    sending = asyncio.Event()
+
+    async def a_cycle_still_sending() -> None:
+        async with coordinator._debounced_refresh.async_lock():
+            await sending.wait()
+
+    cycle = hass.async_create_task(a_cycle_still_sending())
+    await asyncio.sleep(0)
+    coordinator.set_room_control_mode("shadow")
+    for _ in range(5):
+        await asyncio.sleep(0)
+    assert not calls["select"]  # not beside the cycle
+    sending.set()
+    await cycle
+    await hass.async_block_till_done()
+    assert [c.data["option"] for c in calls["select"]] == ["local_temperature"]

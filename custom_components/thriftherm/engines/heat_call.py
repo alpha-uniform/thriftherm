@@ -103,7 +103,9 @@ JOINED_SETBACK = "joined_setback"
 JOINED_REASONS = (JOINED_COMFORT, JOINED_PREHEAT, JOINED_SETBACK)
 
 _COMFORT_REASONS = ("schedule_comfort",)
-_URGENT_REASONS = ("boost",)  # quick heat-up asks for heat now, no stall or end-of-window rule
+# quick heat-up asks for heat now, no stall or end-of-window rule; so does a room in the balancing run, which has to
+# reach and hold its comfort (night of 2026-11-30: judged stalled 0.3 K below, the run waited for it in vain)
+_URGENT_REASONS = ("boost", "balancing_run")
 
 
 @dataclass(frozen=True)

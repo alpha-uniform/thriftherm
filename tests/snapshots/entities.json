@@ -725,6 +725,7 @@
     "boiler_call": "calling",
     "calls_again_below": null,
     "friendly_name": "Badezimmer Heat demand (internal estimate)",
+    "heats_slowly": false,
     "icon": "mdi:radiator",
     "internal_gain_w": null,
     "issues": [],
@@ -1246,6 +1247,7 @@
   "sensor.thriftherm_learning_state": {
    "attributes": {
     "adjustments_last_24h": 0,
+    "balance_hints": null,
     "boiler_limit_k": 0.0,
     "boiler_limit_learned_k": null,
     "calling_rooms": 2,
@@ -1253,6 +1255,7 @@
     "cop_bins": 0,
     "curve_by_load": {},
     "device_class": "enum",
+    "flow_driver": null,
     "flow_mean_c": null,
     "flow_return_spread_k": null,
     "flow_set_by": null,
@@ -1461,6 +1464,7 @@
     "boiler_call": "calling",
     "calls_again_below": null,
     "friendly_name": "Wohnzimmer Heat demand (internal estimate)",
+    "heats_slowly": false,
     "icon": "mdi:radiator",
     "internal_gain_w": null,
     "issues": [],
@@ -1872,6 +1876,54 @@
    "unique_id": "ENTRY_badezimmer_boost",
    "unit_of_measurement": null
   },
+  "button.thriftherm_start_balancing_run": {
+   "attributes": {
+    "friendly_name": "Thriftherm Start balancing run",
+    "icon": "mdi:tune-vertical"
+   },
+   "capabilities": null,
+   "device": {
+    "child": false,
+    "identifiers": [
+     "thriftherm/ENTRY"
+    ],
+    "manufacturer": "Thriftherm",
+    "model": "Heating control",
+    "name": "Thriftherm",
+    "parent": null
+   },
+   "options": {},
+   "original_device_class": null,
+   "original_icon": "mdi:tune-vertical",
+   "state": "unknown",
+   "translation_key": "balancing_start",
+   "unique_id": "ENTRY_balancing_start",
+   "unit_of_measurement": null
+  },
+  "button.thriftherm_stop_balancing_run": {
+   "attributes": {
+    "friendly_name": "Thriftherm Stop balancing run",
+    "icon": "mdi:stop-circle-outline"
+   },
+   "capabilities": null,
+   "device": {
+    "child": false,
+    "identifiers": [
+     "thriftherm/ENTRY"
+    ],
+    "manufacturer": "Thriftherm",
+    "model": "Heating control",
+    "name": "Thriftherm",
+    "parent": null
+   },
+   "options": {},
+   "original_device_class": null,
+   "original_icon": "mdi:stop-circle-outline",
+   "state": "unknown",
+   "translation_key": "balancing_stop",
+   "unique_id": "ENTRY_balancing_stop",
+   "unit_of_measurement": null
+  },
   "climate.thriftherm_badezimmer_room_climate": {
    "attributes": {
     "current_temperature": 18.5,
@@ -2396,6 +2448,7 @@
     "boiler_call": "calling",
     "calls_again_below": null,
     "friendly_name": "Badezimmer Heat demand (internal estimate)",
+    "heats_slowly": false,
     "icon": "mdi:radiator",
     "internal_gain_w": null,
     "issues": [],
@@ -2543,6 +2596,55 @@
    "unique_id": "ENTRY_badezimmer_thermostat_plan",
    "unit_of_measurement": null
   },
+  "sensor.thriftherm_balancing_run": {
+   "attributes": {
+    "critical_room": null,
+    "device_class": "enum",
+    "flow_failing_c": null,
+    "flow_holding_c": null,
+    "flow_tested_c": null,
+    "friendly_name": "Thriftherm Balancing run",
+    "icon": "mdi:tune-vertical",
+    "last_runs": [],
+    "options": [
+     "idle",
+     "waiting",
+     "preparing",
+     "stepping",
+     "recovering"
+    ],
+    "reason": null,
+    "rooms": [],
+    "stage": 0,
+    "until": null
+   },
+   "capabilities": {
+    "options": [
+     "idle",
+     "waiting",
+     "preparing",
+     "stepping",
+     "recovering"
+    ]
+   },
+   "device": {
+    "child": false,
+    "identifiers": [
+     "thriftherm/ENTRY"
+    ],
+    "manufacturer": "Thriftherm",
+    "model": "Heating control",
+    "name": "Thriftherm",
+    "parent": null
+   },
+   "options": {},
+   "original_device_class": "enum",
+   "original_icon": "mdi:tune-vertical",
+   "state": "idle",
+   "translation_key": "balancing_run",
+   "unique_id": "ENTRY_balancing_run",
+   "unit_of_measurement": null
+  },
   "sensor.thriftherm_boiler_burner_share": {
    "attributes": {
     "flow_setpoint": 49.0,
@@ -2666,6 +2768,7 @@
     "device_class": "temperature",
     "friendly_name": "Thriftherm Boiler flow setpoint (planned)",
     "icon": "mdi:thermometer-chevron-up",
+    "sent": true,
     "state_class": "measurement",
     "unit_of_measurement": "°C"
    },
@@ -3200,6 +3303,26 @@
   "sensor.thriftherm_learning_state": {
    "attributes": {
     "adjustments_last_24h": 0,
+    "balance_hints": {
+     "note": "other_heat_sources",
+     "rooms": [
+      {
+       "episodes": 0,
+       "heat_pump_too": true,
+       "needed": 5,
+       "room": "Badezimmer",
+       "room_key": "badezimmer",
+       "tip": "too_few_data"
+      },
+      {
+       "episodes": 0,
+       "needed": 5,
+       "room": "Wohnzimmer",
+       "room_key": "wohnzimmer",
+       "tip": "too_few_data"
+      }
+     ]
+    },
     "boiler_limit_k": 0.0,
     "boiler_limit_learned_k": null,
     "calling_rooms": 2,
@@ -3207,6 +3330,7 @@
     "cop_bins": 0,
     "curve_by_load": {},
     "device_class": "enum",
+    "flow_driver": null,
     "flow_mean_c": null,
     "flow_return_spread_k": null,
     "flow_set_by": "Badezimmer",
@@ -3418,6 +3542,7 @@
     "boiler_call": "calling",
     "calls_again_below": null,
     "friendly_name": "Wohnzimmer Heat demand (internal estimate)",
+    "heats_slowly": false,
     "icon": "mdi:radiator",
     "internal_gain_w": null,
     "issues": [],
@@ -3829,6 +3954,54 @@
    "unique_id": "ENTRY_badezimmer_boost",
    "unit_of_measurement": null
   },
+  "button.thriftherm_start_balancing_run": {
+   "attributes": {
+    "friendly_name": "Thriftherm Start balancing run",
+    "icon": "mdi:tune-vertical"
+   },
+   "capabilities": null,
+   "device": {
+    "child": false,
+    "identifiers": [
+     "thriftherm/ENTRY"
+    ],
+    "manufacturer": "Thriftherm",
+    "model": "Heating control",
+    "name": "Thriftherm",
+    "parent": null
+   },
+   "options": {},
+   "original_device_class": null,
+   "original_icon": "mdi:tune-vertical",
+   "state": "unknown",
+   "translation_key": "balancing_start",
+   "unique_id": "ENTRY_balancing_start",
+   "unit_of_measurement": null
+  },
+  "button.thriftherm_stop_balancing_run": {
+   "attributes": {
+    "friendly_name": "Thriftherm Stop balancing run",
+    "icon": "mdi:stop-circle-outline"
+   },
+   "capabilities": null,
+   "device": {
+    "child": false,
+    "identifiers": [
+     "thriftherm/ENTRY"
+    ],
+    "manufacturer": "Thriftherm",
+    "model": "Heating control",
+    "name": "Thriftherm",
+    "parent": null
+   },
+   "options": {},
+   "original_device_class": null,
+   "original_icon": "mdi:stop-circle-outline",
+   "state": "unknown",
+   "translation_key": "balancing_stop",
+   "unique_id": "ENTRY_balancing_stop",
+   "unit_of_measurement": null
+  },
   "climate.thriftherm_badezimmer_room_climate": {
    "attributes": {
     "current_temperature": 18.5,
@@ -4359,6 +4532,7 @@
     "boiler_call": "calling",
     "calls_again_below": null,
     "friendly_name": "Badezimmer Heat demand (internal estimate)",
+    "heats_slowly": false,
     "icon": "mdi:radiator",
     "internal_gain_w": null,
     "issues": [],
@@ -4506,6 +4680,55 @@
    "unique_id": "ENTRY_badezimmer_thermostat_plan",
    "unit_of_measurement": null
   },
+  "sensor.thriftherm_balancing_run": {
+   "attributes": {
+    "critical_room": null,
+    "device_class": "enum",
+    "flow_failing_c": null,
+    "flow_holding_c": null,
+    "flow_tested_c": null,
+    "friendly_name": "Thriftherm Balancing run",
+    "icon": "mdi:tune-vertical",
+    "last_runs": [],
+    "options": [
+     "idle",
+     "waiting",
+     "preparing",
+     "stepping",
+     "recovering"
+    ],
+    "reason": null,
+    "rooms": [],
+    "stage": 0,
+    "until": null
+   },
+   "capabilities": {
+    "options": [
+     "idle",
+     "waiting",
+     "preparing",
+     "stepping",
+     "recovering"
+    ]
+   },
+   "device": {
+    "child": false,
+    "identifiers": [
+     "thriftherm/ENTRY"
+    ],
+    "manufacturer": "Thriftherm",
+    "model": "Heating control",
+    "name": "Thriftherm",
+    "parent": null
+   },
+   "options": {},
+   "original_device_class": "enum",
+   "original_icon": "mdi:tune-vertical",
+   "state": "idle",
+   "translation_key": "balancing_run",
+   "unique_id": "ENTRY_balancing_run",
+   "unit_of_measurement": null
+  },
   "sensor.thriftherm_boiler_burner_share": {
    "attributes": {
     "flow_setpoint": 49.0,
@@ -4629,6 +4852,7 @@
     "device_class": "temperature",
     "friendly_name": "Thriftherm Boiler flow setpoint (planned)",
     "icon": "mdi:thermometer-chevron-up",
+    "sent": true,
     "state_class": "measurement",
     "unit_of_measurement": "°C"
    },
@@ -5163,6 +5387,26 @@
   "sensor.thriftherm_learning_state": {
    "attributes": {
     "adjustments_last_24h": 0,
+    "balance_hints": {
+     "note": "other_heat_sources",
+     "rooms": [
+      {
+       "episodes": 0,
+       "heat_pump_too": true,
+       "needed": 5,
+       "room": "Badezimmer",
+       "room_key": "badezimmer",
+       "tip": "too_few_data"
+      },
+      {
+       "episodes": 0,
+       "needed": 5,
+       "room": "Wohnzimmer",
+       "room_key": "wohnzimmer",
+       "tip": "too_few_data"
+      }
+     ]
+    },
     "boiler_limit_k": 0.0,
     "boiler_limit_learned_k": null,
     "calling_rooms": 2,
@@ -5170,6 +5414,7 @@
     "cop_bins": 0,
     "curve_by_load": {},
     "device_class": "enum",
+    "flow_driver": null,
     "flow_mean_c": null,
     "flow_return_spread_k": null,
     "flow_set_by": "Badezimmer",
@@ -5381,6 +5626,7 @@
     "boiler_call": "calling",
     "calls_again_below": null,
     "friendly_name": "Wohnzimmer Heat demand (internal estimate)",
+    "heats_slowly": false,
     "icon": "mdi:radiator",
     "internal_gain_w": null,
     "issues": [],
@@ -5687,6 +5933,54 @@
    "state": "unknown",
    "translation_key": "resume_automatic",
    "unique_id": "ENTRY_resume_automatic",
+   "unit_of_measurement": null
+  },
+  "button.thriftherm_start_balancing_run": {
+   "attributes": {
+    "friendly_name": "Thriftherm Start balancing run",
+    "icon": "mdi:tune-vertical"
+   },
+   "capabilities": null,
+   "device": {
+    "child": false,
+    "identifiers": [
+     "thriftherm/ENTRY"
+    ],
+    "manufacturer": "Thriftherm",
+    "model": "Heating control",
+    "name": "Thriftherm",
+    "parent": null
+   },
+   "options": {},
+   "original_device_class": null,
+   "original_icon": "mdi:tune-vertical",
+   "state": "unknown",
+   "translation_key": "balancing_start",
+   "unique_id": "ENTRY_balancing_start",
+   "unit_of_measurement": null
+  },
+  "button.thriftherm_stop_balancing_run": {
+   "attributes": {
+    "friendly_name": "Thriftherm Stop balancing run",
+    "icon": "mdi:stop-circle-outline"
+   },
+   "capabilities": null,
+   "device": {
+    "child": false,
+    "identifiers": [
+     "thriftherm/ENTRY"
+    ],
+    "manufacturer": "Thriftherm",
+    "model": "Heating control",
+    "name": "Thriftherm",
+    "parent": null
+   },
+   "options": {},
+   "original_device_class": null,
+   "original_icon": "mdi:stop-circle-outline",
+   "state": "unknown",
+   "translation_key": "balancing_stop",
+   "unique_id": "ENTRY_balancing_stop",
    "unit_of_measurement": null
   },
   "climate.thriftherm_badezimmer_room_climate": {
@@ -6177,6 +6471,7 @@
     "boiler_call": "calling",
     "calls_again_below": null,
     "friendly_name": "Badezimmer Heat demand (internal estimate)",
+    "heats_slowly": false,
     "icon": "mdi:radiator",
     "internal_gain_w": null,
     "issues": [],
@@ -6275,6 +6570,55 @@
    "translation_key": "room_trend",
    "unique_id": "ENTRY_badezimmer_trend",
    "unit_of_measurement": "°C/h"
+  },
+  "sensor.thriftherm_balancing_run": {
+   "attributes": {
+    "critical_room": null,
+    "device_class": "enum",
+    "flow_failing_c": null,
+    "flow_holding_c": null,
+    "flow_tested_c": null,
+    "friendly_name": "Thriftherm Balancing run",
+    "icon": "mdi:tune-vertical",
+    "last_runs": [],
+    "options": [
+     "idle",
+     "waiting",
+     "preparing",
+     "stepping",
+     "recovering"
+    ],
+    "reason": null,
+    "rooms": [],
+    "stage": 0,
+    "until": null
+   },
+   "capabilities": {
+    "options": [
+     "idle",
+     "waiting",
+     "preparing",
+     "stepping",
+     "recovering"
+    ]
+   },
+   "device": {
+    "child": false,
+    "identifiers": [
+     "thriftherm/ENTRY"
+    ],
+    "manufacturer": "Thriftherm",
+    "model": "Heating control",
+    "name": "Thriftherm",
+    "parent": null
+   },
+   "options": {},
+   "original_device_class": "enum",
+   "original_icon": "mdi:tune-vertical",
+   "state": "idle",
+   "translation_key": "balancing_run",
+   "unique_id": "ENTRY_balancing_run",
+   "unit_of_measurement": null
   },
   "sensor.thriftherm_boiler_burner_share": {
    "attributes": {
@@ -6399,6 +6743,7 @@
     "device_class": "temperature",
     "friendly_name": "Thriftherm Boiler flow setpoint (planned)",
     "icon": "mdi:thermometer-chevron-up",
+    "sent": true,
     "state_class": "measurement",
     "unit_of_measurement": "°C"
    },
@@ -6578,6 +6923,25 @@
   "sensor.thriftherm_learning_state": {
    "attributes": {
     "adjustments_last_24h": 0,
+    "balance_hints": {
+     "note": "other_heat_sources",
+     "rooms": [
+      {
+       "episodes": 0,
+       "needed": 5,
+       "room": "Badezimmer",
+       "room_key": "badezimmer",
+       "tip": "too_few_data"
+      },
+      {
+       "episodes": 0,
+       "needed": 5,
+       "room": "Wohnzimmer",
+       "room_key": "wohnzimmer",
+       "tip": "too_few_data"
+      }
+     ]
+    },
     "boiler_limit_k": 0.0,
     "boiler_limit_learned_k": null,
     "calling_rooms": 2,
@@ -6585,6 +6949,7 @@
     "cop_bins": 0,
     "curve_by_load": {},
     "device_class": "enum",
+    "flow_driver": null,
     "flow_mean_c": null,
     "flow_return_spread_k": null,
     "flow_set_by": "Badezimmer",
@@ -6796,6 +7161,7 @@
     "boiler_call": "calling",
     "calls_again_below": null,
     "friendly_name": "Wohnzimmer Heat demand (internal estimate)",
+    "heats_slowly": false,
     "icon": "mdi:radiator",
     "internal_gain_w": null,
     "issues": [],
@@ -7620,6 +7986,7 @@
     "boiler_call": "calling",
     "calls_again_below": null,
     "friendly_name": "Badezimmer Heat demand (internal estimate)",
+    "heats_slowly": false,
     "icon": "mdi:radiator",
     "internal_gain_w": null,
     "issues": [],
@@ -8041,6 +8408,7 @@
   "sensor.thriftherm_learning_state": {
    "attributes": {
     "adjustments_last_24h": 0,
+    "balance_hints": null,
     "boiler_limit_k": 0.0,
     "boiler_limit_learned_k": null,
     "calling_rooms": 2,
@@ -8048,6 +8416,7 @@
     "cop_bins": 0,
     "curve_by_load": {},
     "device_class": "enum",
+    "flow_driver": null,
     "flow_mean_c": null,
     "flow_return_spread_k": null,
     "flow_set_by": null,
@@ -8256,6 +8625,7 @@
     "boiler_call": "calling",
     "calls_again_below": null,
     "friendly_name": "Wohnzimmer Heat demand (internal estimate)",
+    "heats_slowly": false,
     "icon": "mdi:radiator",
     "internal_gain_w": null,
     "issues": [],

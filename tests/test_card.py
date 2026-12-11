@@ -1073,3 +1073,104 @@ def test_the_bar_shows_the_gap_to_the_target_in_degrees_not_the_percentage() -> 
     assert _bar("21.2", "21")["width"] is None  # at or above its target: no bar
     assert _bar("17", "21")["width"] == 100.0
     assert texts.CARD["de"]["below_target"] == "{value} unter Soll"
+
+
+def _boiler_facts(driver) -> list[str]:
+    result = _run_card(f"""
+      const main = new (customElements.get("thriftherm-card"))();
+      main.setConfig({{}});
+      const hass = makeHass();
+      const system = (entity_id, tk, state, attributes) => {{
+        hass.entities[entity_id] = {{ entity_id, platform: "thriftherm", translation_key: tk }};
+        hass.states[entity_id] = {{ entity_id, state, attributes, last_updated: "t0" }};
+      }};
+      system("sensor.thriftherm_boiler_command", "boiler_command", "heat", {{ blockers: [], commands_sent: true }});
+      system("sensor.thriftherm_learning_state", "learning_state", "learning", {{ flow_driver: {json.dumps(driver)} }});
+      await shown(main, hass);
+      main._compare = true;  // the comparison of the heat sources tapped open
+      main.hass = {{ ...hass, states: {{ ...hass.states }} }};
+      console.log(JSON.stringify({{ facts: [...main.shadowRoot.innerHTML.matchAll(/class="fact">([^<]*)</g)].map((m) => m[1]) }}));
+    """)
+    return result["facts"]
+
+
+def test_the_boiler_column_says_which_room_drives_the_flow_and_by_how_much():
+    """Plan Abgleich §3.2: shown by default, a repair issue only in a clear case."""
+    driver = {"room": "Bad", "hours": 50.0, "hours_share": 0.8, "above_median_k": 4.1, "valve_full_share": 1.0}
+    assert "Bad drives the flow (+4.1 K over the others)" in _boiler_facts(driver)
+    # a room that sets the flow now and then, or hardly above the others, is no bottleneck worth a line
+    assert not any("drives the flow" in f for f in _boiler_facts({**driver, "above_median_k": 0.6}))
+    assert not any("drives the flow" in f for f in _boiler_facts({**driver, "hours_share": 0.3}))
+    assert not any("drives the flow" in f for f in _boiler_facts(None))
+
+
+def test_an_open_room_shows_its_balancing_hint_with_the_note_on_other_heat():
+    """Plan Abgleich §4.5: on the room's own page, with the reason; nothing where it fits or too little is known."""
+    hints = {"note": "other_heat_sources", "rooms": [
+        {"room": "Bad", "room_key": "badezimmer", "tip": "radiator_weak"},
+        {"room": "Wohnen", "room_key": "wohnzimmer", "tip": "fits"},
+    ]}
+    result = _run_card(f"""
+      const room = new (customElements.get("thriftherm-room-card"))();
+      const seen = {{}};
+      for (const key of ["badezimmer", "wohnzimmer"]) {{
+        room.setConfig({{ room: key }});
+        const hass = makeHass();
+        hass.entities["sensor.thriftherm_learning_state"] = {{ entity_id: "sensor.thriftherm_learning_state", platform: "thriftherm", translation_key: "learning_state" }};
+        hass.states["sensor.thriftherm_learning_state"] = {{ entity_id: "sensor.thriftherm_learning_state", state: "learning", attributes: {{ balance_hints: {json.dumps(hints)} }}, last_updated: "t0" }};
+        await shown(room, hass);
+        seen[key] = [...room.shadowRoot.innerHTML.matchAll(/room-info">([^<]*)</g)].map((m) => m[1]);
+      }}
+      console.log(JSON.stringify(seen));
+    """)
+    assert any(line.startswith("Balancing: the radiator manages this room only just") for line in result["badezimmer"])
+    assert any("Other heat" in line for line in result["badezimmer"])
+    assert not any(line.startswith("Balancing") for line in result["wohnzimmer"])
+
+
+def test_a_room_held_to_the_others_flow_says_that_it_heats_slowly_by_its_option() -> None:
+    """Plan Abgleich §6a: a limit always shows its reason."""
+    result = _run_card("""
+      const main = new (customElements.get("thriftherm-card"))();
+      main.setConfig({});
+      const hass = makeHass();
+      const demand = "sensor.thriftherm_badezimmer_heat_demand";
+      hass.entities[demand] = { entity_id: demand, platform: "thriftherm", translation_key: "room_demand", device_id: "badezimmer" };
+      hass.states[demand] = { entity_id: demand, state: "40", attributes: { boiler_call: "calling", heats_slowly: true }, last_updated: "t0" };
+      await shown(main, hass);
+      const reasons = [...main.shadowRoot.innerHTML.matchAll(/class="reason">([^<]*)</g)].map((m) => m[1]);
+      console.log(JSON.stringify({ reasons }));
+    """)
+    assert result["reasons"][0].endswith(" · heats slowly (option)")
+
+
+def test_a_room_whose_target_went_unavailable_stays_on_the_card_by_its_name() -> None:
+    """Audit 2026-12: during a reload the room's row vanished without a word and the list jumped."""
+    result = _run_card("""
+      const main = new (customElements.get("thriftherm-card"))();
+      main.setConfig({});
+      const hass = makeHass();
+      await shown(main, hass);
+      const target = "sensor.thriftherm_badezimmer_target_temperature";
+      const gone = { ...hass, states: { ...hass.states, [target]: { entity_id: target, state: "unavailable", attributes: {}, last_updated: "t1" } } };
+      await shown(main, gone);
+      const html = main.shadowRoot.innerHTML;
+      console.log(JSON.stringify({ off: /class="room off"[^]*?Badezimmer/.test(html), living: html.includes("Wohnzimmer") }));
+    """)
+
+    assert result == {"off": True, "living": True}
+
+
+def test_the_step_buttons_say_what_they_change() -> None:
+    """Audit 2026-12: a screen reader read only "minus" and "plus", for three rows alike."""
+    result = _run_card("""
+      const room = new (customElements.get("thriftherm-room-card"))();
+      room.setConfig({ room: "badezimmer" });
+      await shown(room, makeHass());
+      const labels = [...room.shadowRoot.innerHTML.matchAll(/aria-label="([^"]*)"/g)].map((m) => m[1]);
+      console.log(JSON.stringify({ labels }));
+    """)
+
+    for row in ("now", "comfort", "setback"):
+        word = texts.card_texts("en")["card"][row]
+        assert f"{word} −" in result["labels"] and f"{word} +" in result["labels"]

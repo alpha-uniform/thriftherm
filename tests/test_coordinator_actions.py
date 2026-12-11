@@ -1153,9 +1153,9 @@ async def test_the_heat_up_learning_is_told_how_far_each_room_is_below_its_targe
     told = {}
     observe = coordinator.heat_rates.observe
 
-    def recording(room, ts, temp, source, window_open, outdoor=None, short_k=None):
+    def recording(room, ts, temp, source, window_open, outdoor=None, short_k=None, flow=None):
         told[room] = (temp, short_k)
-        return observe(room, ts, temp, source, window_open, outdoor, short_k=short_k)
+        return observe(room, ts, temp, source, window_open, outdoor, short_k=short_k, flow=flow)
 
     monkeypatch.setattr(coordinator.heat_rates, "observe", recording)
     await coordinator.async_refresh()
@@ -1163,6 +1163,48 @@ async def test_the_heat_up_learning_is_told_how_far_each_room_is_below_its_targe
     assert told and any(short is not None for _, short in told.values())
     for key, (temp, short) in told.items():
         assert short == (None if temp is None else round(rooms[key].target - temp, 2))
+
+
+async def test_a_heat_up_by_the_boiler_is_told_the_flow_the_rooms_get(hass: HomeAssistant, monkeypatch) -> None:
+    """Plan Abgleich §4.1: a rate measured on a high flow hides a weak radiator; the heat pump's heat-ups get none."""
+    from custom_components.thriftherm.engines.learning import HEAT_BY_BOILER
+
+    coordinator = (await _setup(hass, options=RELEASED)).runtime_data
+    told = {}
+    observe = coordinator.heat_rates.observe
+
+    def recording(room, ts, temp, source, window_open, outdoor=None, short_k=None, flow=None):
+        told[room] = (source, flow)
+        return observe(room, ts, temp, source, window_open, outdoor, short_k=short_k, flow=flow)
+
+    monkeypatch.setattr(coordinator.heat_rates, "observe", recording)
+    await coordinator.async_refresh()
+    assert told and all(flow is None for _, flow in told.values())  # observe only: the boiler follows its own knob
+    coordinator.boiler_control_mode = "active"
+    await coordinator.async_refresh()
+    cmd = coordinator.data["boiler_command"]
+    assert told
+    for room, (source, flow) in told.items():
+        given = source == HEAT_BY_BOILER and room not in cmd.throttle_rooms  # a valve open in part: not that flow
+        assert flow == (cmd.flow_for_rooms if given else None)
+
+
+async def test_the_boiler_control_is_told_how_far_each_valve_may_open(hass: HomeAssistant, monkeypatch) -> None:
+    """Review 27.11.: the opening was set only after the boiler had decided, so "fully open" never reached it."""
+    from custom_components.thriftherm.engines import boiler_control
+
+    coordinator = (await _setup(hass, options=RELEASED)).runtime_data
+    monkeypatch.setattr(coordinator, "_valve_openings", lambda: {"wohnzimmer": 100.0})
+    seen = {}
+    decide = boiler_control.decide
+
+    def recording(inp, mem):
+        seen.update({r.key: r.valve_opening_pct for r in inp.rooms})
+        return decide(inp, mem)
+
+    monkeypatch.setattr(boiler_control, "decide", recording)
+    await coordinator.async_refresh()
+    assert seen == {"badezimmer": None, "wohnzimmer": 100.0}
 
 
 async def test_the_cop_is_told_when_a_quick_heat_up_runs_the_unit_above_its_least_speed(hass: HomeAssistant, monkeypatch) -> None:
@@ -1251,9 +1293,9 @@ async def test_a_slow_heat_up_is_learned_only_where_the_radiator_can_heat(
     told = {}
     observe = coordinator.heat_rates.observe
 
-    def recording(room, ts, temp, source, window_open, outdoor=None, short_k=None):
+    def recording(room, ts, temp, source, window_open, outdoor=None, short_k=None, flow=None):
         told[room] = source
-        return observe(room, ts, temp, source, window_open, outdoor, short_k=short_k)
+        return observe(room, ts, temp, source, window_open, outdoor, short_k=short_k, flow=flow)
 
     monkeypatch.setattr(coordinator.heat_rates, "observe", recording)
     await coordinator.async_refresh()
@@ -1282,3 +1324,67 @@ def test_a_write_sequence_sent_in_part_keeps_the_memory_of_what_was_sent():
     assert (kept.opening_pct, kept.opening_ts, kept.opening_before, kept.opening_prev) == (30.0, 100.0, 100.0, 100.0)
     assert (kept.setpoint_c, kept.setpoint_ts, kept.exercise_ts) == (21.0, 1.0, 50.0)  # held back: as before
     assert module._memory_after_part(before, nxt, []) == replace(before, exercise_ts=50.0)
+
+
+def test_what_was_seen_of_a_valves_position_at_rest_is_kept_where_its_plan_went_out_in_part():
+    """Shut, or set by a person: read at the valve, no write stands for it. Lost with a plan held back, a person's
+    value was taken for one of before and written over."""
+    from custom_components.thriftherm import coordinator as module
+    from custom_components.thriftherm.engines import valve_plan as vp
+
+    before = vp.ValveMemory(closing_ts=1.0, closing_before=70.0)
+    nxt = replace(before, closing_seen=True, closing_by_hand=True, setpoint_c=22.0)
+    assert module._memory_after_part(before, nxt, []) == replace(before, closing_seen=True, closing_by_hand=True)
+    # the top of a pair found while Thriftherm limits the valve goes with what the valve was left with
+    limited = vp.ValveMemory(opening_pct=20.0, opening_ts=1.0, opening_before=50.0)
+    found = replace(limited, closing_ts=2.0, closing_before=50.0, opening_left=50.0, opening_before=100.0)
+    assert module._memory_after_part(limited, found, []) == found
+
+
+async def test_the_balancing_hints_are_built_from_what_was_learned(hass: HomeAssistant) -> None:
+    """Plan Abgleich §4: each room's reserve from its heat-ups by the boiler and its cool-down, shown at the learning
+    state; a room with too few heat-ups says how many there are."""
+    from custom_components.thriftherm.engines.learning import CoolRateStats, HeatRateStats
+
+    coordinator = (await _setup(hass, options=RELEASED)).runtime_data
+    coordinator.heat_rates = HeatRateStats(
+        rates={"wohnzimmer": {"boiler": [0.5] * 6}, "badezimmer": {"boiler": [0.3] * 2}},
+        gradients={"wohnzimmer": {"boiler": [15.0] * 6}, "badezimmer": {"boiler": [15.0] * 2}},
+    )
+    coordinator.cool_rates = CoolRateStats(rates={"wohnzimmer": [0.02] * 6, "badezimmer": [0.03] * 6})
+    await coordinator.async_refresh()
+    rows = {row["room"]: row for row in coordinator.data["balance_hints"]["rooms"]}
+    assert rows["wohnzimmer"]["measure"] == "reserve_k_flow_unknown" and rows["wohnzimmer"]["value"] == 40.0
+    assert rows["badezimmer"] == {"room": "badezimmer", "tip": "too_few_data", "episodes": 2, "needed": 5,
+                                  "heat_pump_too": True}  # the heat pump serves the bathroom here
+    shown = hass.states.get("sensor.thriftherm_learning_state").attributes["balance_hints"]
+    assert shown["note"] == "other_heat_sources" and {row["room"] for row in shown["rooms"]} == {"Wohnzimmer", "Badezimmer"}
+
+
+async def test_a_quick_heat_up_with_the_boiler_teaches_no_room_a_heat_up_rate(hass: HomeAssistant, freezer) -> None:
+    """Audit 2026-12: since the quick heat-up raises the boiler's flow by 15 K, every room the boiler heats in it rose
+    faster than it will with the curve's flow; the rate went into the rooms' preheating all the same."""
+    from custom_components.thriftherm.engines.learning import HEAT_BY_BOILER
+
+    await _climate_calls(hass)
+    async_mock_service(hass, "mqtt", "publish")
+    coordinator = (await _setup(hass, options=RELEASED)).runtime_data
+    coordinator.set_boiler_control_mode("active")
+    coordinator.set_mode("boiler_only")
+    for bath, living in (("19.0", "19.0"), ("19.1", "19.1")):
+        hass.states.async_set("sensor.bath_temp", bath)
+        hass.states.async_set("sensor.living_temp", living)
+        await coordinator.async_refresh()
+        freezer.tick(timedelta(minutes=10))
+    assert coordinator.data["boiler_command"].plan == "heat"
+    assert {e.source for e in coordinator.heat_rates.episodes.values()} == {HEAT_BY_BOILER}
+
+    await coordinator.async_boost("badezimmer", 30)
+    assert coordinator.data["rooms"]["badezimmer"].boost_active
+    assert coordinator.heat_rates.episodes == {}
+    for bath, living in (("19.8", "19.6"), ("20.6", "20.2")):
+        freezer.tick(timedelta(minutes=10))
+        hass.states.async_set("sensor.bath_temp", bath)
+        hass.states.async_set("sensor.living_temp", living)
+        await coordinator.async_refresh()
+    assert coordinator.heat_rates.episodes == {} and coordinator.heat_rates.rates == {}

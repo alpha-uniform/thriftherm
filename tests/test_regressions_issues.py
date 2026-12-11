@@ -645,3 +645,53 @@ def test_the_burner_overshoot_above_a_sent_maximum_is_no_hot_water():
     # far above what was sent it still is hot water, and with the heating blocked the maximum still tells
     assert bc.hot_water_suspected(72.0, 60.0, 55.0, heating_flow_c=55.0, reported_mode=None, status_known=True)
     assert bc.hot_water_suspected(60.0, 52.0, 55.0, heating_blocked=True, reported_mode=None, status_known=True)
+
+
+# ------------------------------------------------------------------ a valve that did not shut at rest (reported 30.11.2026)
+async def test_a_valve_left_not_shutting_at_rest_is_set_to_shut_given_back_and_a_persons_value_stays(
+    hass: HomeAssistant, freezer
+) -> None:
+    """An integration that drove the valve before left its closing degree below 100: at its target the valve stayed
+    open in part, and its room overshot whenever another one made the boiler run. Thriftherm sets it to shut, gives
+    back what it had when it only observes, and keeps a value a person sets afterwards (a repair says so)."""
+    from custom_components.thriftherm import issues
+
+    from .test_hand import _cycle
+    from .test_valve_direct import _direct
+
+    coordinator, _, calls = await _direct(hass, freezer, room={"served_by_midea": False})
+    registry = er.async_get(hass)
+    device = registry.async_get("climate.bath").device_id
+    registry.async_get_or_create("number", "mqtt", "trv_bath_valve_closing_degree",
+                                 suggested_object_id="bath_valve_closing_degree", device_id=device)
+    closing = "number.bath_valve_closing_degree"
+    hass.states.async_set(closing, "70", {"unit_of_measurement": "%"})
+    # ... and its opening as the other half of the pair (4.12.2026): opened fully with it, given back at the end
+    registry.async_get_or_create("number", "mqtt", "trv_bath_valve_opening_degree",
+                                 suggested_object_id="bath_valve_opening_degree", device_id=device)
+    opening = "number.bath_valve_opening_degree"
+    hass.states.async_set(opening, "30", {"unit_of_measurement": "%"})
+
+    def written(entity: str = closing) -> list[float]:
+        return [c.data["value"] for c in calls["number"] if c.data["entity_id"] == entity]
+
+    await _cycle(hass, coordinator, freezer, 60)
+    assert written() == [100.0] and written(opening) == [100.0]
+    hass.states.async_set(closing, "100", {"unit_of_measurement": "%"})
+    hass.states.async_set(opening, "100", {"unit_of_measurement": "%"})
+    await _cycle(hass, coordinator, freezer, 60)
+    assert written() == [100.0]
+    assert "valve_idle_open_badezimmer" not in issues.detect(hass, coordinator)
+
+    hass.states.async_set(closing, "90", {"unit_of_measurement": "%"})  # a person's, afterwards: kept, and said
+    await _cycle(hass, coordinator, freezer, 60)
+    await _cycle(hass, coordinator, freezer, 600)
+    assert written() == [100.0]
+    assert issues.detect(hass, coordinator)["valve_idle_open_badezimmer"]["open"] == "10"
+
+    hass.states.async_set(closing, "100", {"unit_of_measurement": "%"})
+    await _cycle(hass, coordinator, freezer, 60)
+    assert "valve_idle_open_badezimmer" not in issues.detect(hass, coordinator)
+    coordinator.set_room_control_mode("shadow")  # observe only: what it had before Thriftherm
+    await hass.async_block_till_done()
+    assert written() == [100.0, 70.0] and written(opening) == [100.0, 30.0]

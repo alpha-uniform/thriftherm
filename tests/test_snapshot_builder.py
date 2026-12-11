@@ -681,3 +681,20 @@ async def test_a_power_sensor_in_another_unit_is_named_with_its_unit(hass: HomeA
     for lang in ("en", "de"):
         wording = texts.SAFETY_ISSUES[lang]["midea_power_sensor_invalid:wrong_unit"]
         assert "{unit}" in wording and wording != texts.SAFETY_ISSUES[lang]["midea_power_sensor_invalid"]
+
+
+async def test_a_block_too_short_to_heat_for_is_no_comfort_start(hass: HomeAssistant, freezer) -> None:
+    """A forum report of 2026-11-27: while away the schedules were set to one second after midnight every day (an empty one
+    was refused), and each evening the rooms preheated up to four hours for that second. A block shorter than the
+    half hour in which a room no longer calls (heat_call.COMFORT_END_GUARD_S) is no comfort start; the next one that
+    lasts is.
+    """
+    tuesday = datetime(2026, 11, 24, 21, 0, tzinfo=BERLIN)
+    second = [_block("00:00:00", "00:00:01")]
+    morning = [_block("00:00:00", "00:00:01"), _block("06:00:00", "08:00:00", 20)]
+    snap, bath, living = await _rooms_with_schedules(hass, freezer, tuesday, second, morning)
+    assert not bath.schedule.active and bath.schedule.next_start is None
+    res = room_engine.evaluate_room(bath, snap.now, "auto", snap.params)  # 18.5 °C in the room, comfort temperature 21
+    assert res.target_reason == "schedule_setback" and res.preheat_for_ts is None
+    assert living.schedule.next_start == datetime(2026, 11, 25, 6, 0, tzinfo=BERLIN)
+    assert living.schedule_next_temp == 20.0

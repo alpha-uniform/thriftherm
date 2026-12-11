@@ -43,3 +43,17 @@ jobs:
         run: pip install -U pytest-homeassistant-custom-component pytest-xdist pytest-timeout
       - name: Run tests
         run: pytest -q -n auto --timeout=120  # in parallel: 8 s instead of 30; a test hanging fails after 2 minutes
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Unused and undefined names, redefinitions (pyflakes rules of ruff)
+        # the full rule set of pyproject.toml still has old findings (long lines); these must stay at none
+        run: pip install ruff && ruff check --select F custom_components tests scripts
+      - name: The card parses
+        run: node --check custom_components/thriftherm/frontend/thriftherm-card.js

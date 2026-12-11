@@ -44,6 +44,7 @@ from . import texts
 from .boiler_profiles import BOILER_STATES
 from .coordinator import ThrifthermConfigEntry, ThrifthermCoordinator
 from .engines import gas_split, heat_call
+from .engines import balancing_run
 from .engines.boiler_learning import PHASE_LEARNING, PHASE_PAUSED, PHASE_REFINING
 from .entity import DescribedEntity, ThrifthermEntity, is_wanted
 
@@ -141,6 +142,37 @@ def _iso(ts: float | None) -> str | None:
     return None if ts is None else dt_util.utc_from_timestamp(ts).isoformat()
 
 
+def _named_hints(hints: dict | None, names: dict) -> dict | None:
+    if hints is None:
+        return None
+    return {**hints, "rooms": [{**row, "room": names.get(row["room"], row["room"]), "room_key": row["room"]} for row in hints["rooms"]]}
+
+
+def _balancing_attrs(d: Data) -> dict[str, Any]:
+    """What the balancing run does now, and what the last runs found (plan Abgleich §6)."""
+    run = d.get("balancing_run") or balancing_run.Run()
+    names = d.get("room_names") or {}
+
+    def named(entry: dict) -> dict:
+        result = entry.get("result")
+        if not result:
+            return dict(entry, ts=_iso(entry.get("ts")))
+        shown = {**result, "critical": names.get(result.get("critical"), result.get("critical")), "ts": _iso(result.get("ts"))}
+        return dict(entry, ts=_iso(entry.get("ts")), result=shown)
+
+    return {
+        "rooms": [names.get(k, k) for k in run.rooms],
+        "stage": run.stage,
+        "flow_tested_c": run.test_c,
+        "flow_holding_c": run.hi_c,
+        "flow_failing_c": run.lo_c,
+        "critical_room": names.get(run.critical, run.critical),
+        "until": _iso(run.until_ts),
+        "reason": run.reason,
+        "last_runs": [named(entry) for entry in run.log],
+    }
+
+
 def _learning_attrs(d: Data) -> dict[str, Any]:
     c = d["boiler_command"]
     names = d.get("room_names") or {}
@@ -168,6 +200,11 @@ def _learning_attrs(d: Data) -> dict[str, Any]:
         # what each room's opening on another room's flow was corrected by, learned (engines/flow_throttle.py)
         "valve_opening_learned_pct": {names.get(k, k): v for k, v in (d.get("flow_adjust") or {}).items()},
         "curve_by_load": c.curve_by_load,
+        # the room that drove the flow in the last seven days, how far its line lay above the others' median and how often
+        # its valve was fully open then (engines/flow_driver.py)
+        "flow_driver": (
+            None if c.flow_driver is None else {**c.flow_driver, "room": names.get(c.flow_driver["room"], c.flow_driver["room"])}
+        ),
         "heat_up_extra_k": {names.get(k, k): v for k, v in (c.heat_up_k or {}).items()},
         "rooms_heating_up": [names.get(k, k) for k in c.heating_up],
         # nothing blocks it, but it only learns from a running burner
@@ -179,6 +216,8 @@ def _learning_attrs(d: Data) -> dict[str, Any]:
         # how fast the air conditioner cools its rooms: only where cooling is allowed (docs/PHASE12_COOLING.md §20.3)
         **({"room_ac_cool_rates": d["ac_cool_rates"]} if d.get("ac_cool_rates") is not None else {}),
         "room_heating_power_k_h": d.get("heating_power"),
+        # a ranking of the rooms' radiators by their reserve and a careful hint each (engines/balance_hints.py)
+        "balance_hints": _named_hints(d.get("balance_hints"), names),
         "cop_bins": len(d.get("cop_map") or {}),
         "cop_basis": d.get("expected_cop_basis"),
         "last_reset": d.get("learning_reset"),
@@ -416,6 +455,15 @@ SYSTEM_SENSORS: tuple[ThrifthermSensorDescription, ...] = (
         attr_fn=_learning_attrs,
     ),
     _desc(
+        "balancing_run",
+        boiler_only=True,
+        device_class=SensorDeviceClass.ENUM,
+        options=list(balancing_run.PHASES),
+        icon="mdi:tune-vertical",
+        value_fn=lambda d: (d.get("balancing_run") or balancing_run.Run()).phase,
+        attr_fn=_balancing_attrs,
+    ),
+    _desc(
         "boiler_state",
         boiler_only=True,
         needs_input=CONF_BOILER_STATE_NUMBER,
@@ -442,7 +490,11 @@ SYSTEM_SENSORS: tuple[ThrifthermSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         icon="mdi:thermometer-chevron-up",
-        value_fn=lambda d: d["boiler_command"].flow_setpoint,
+        # what is sent; while the heating is blocked the flow the next run begins with (mail 30.11.2026)
+        value_fn=lambda d: d["boiler_command"].flow_setpoint
+        if d["boiler_command"].flow_setpoint is not None
+        else d["boiler_command"].next_flow,
+        attr_fn=lambda d: {"sent": d["boiler_command"].flow_setpoint is not None},
     ),
     _desc(
         "midea_command",
@@ -535,6 +587,8 @@ ROOM_SENSORS: tuple[ThrifthermSensorDescription, ...] = (
                 else None
             ),
             "valve_opening_pct": r.valve_opening_pct,  # how far its valves may open, for the card (0.8.2)
+            # it may heat up slowly and gets no more flow than the other rooms ask for now (plan Abgleich §6a)
+            "heats_slowly": r.flow_capped,
         },
     ),
     _room_desc(
@@ -581,7 +635,7 @@ class DescribedSensor(DescribedEntity, SensorEntity):
     # long lists that repeat what the history of the state already holds, or the learning store
     _unrecorded_attributes = frozenset(
         {"recent_plans", "recent_commands", "cop_map_by_outdoor_temp", "reasons",
-         "room_heat_up_rates", "room_cooling_rates", "room_heating_power_k_h"}
+         "room_heat_up_rates", "room_cooling_rates", "room_heating_power_k_h", "balance_hints"}
     )
 
     @property
@@ -624,7 +678,8 @@ class ThermostatPlanSensor(ThrifthermEntity, SensorEntity):
             "lead_k": cmd.lead_k,
             "reason": cmd.reason,
             "commands_sent": self.coordinator.data.get("room_control_mode") == "active",
-            # the last jump of the thermostat that was a late radio echo, not a hand on the knob
+            # the last jump of the thermostat that was no hand on the knob: a late radio echo, or the setpoint a valve
+            # shows by itself once switched on again after the window
             "echo_ignored_at": None if echo is None else dt_util.utc_from_timestamp(echo[0]).isoformat(),
             "echo_ignored_value": None if echo is None else echo[1],
         }

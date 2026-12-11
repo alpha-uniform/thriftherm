@@ -18,7 +18,7 @@ ebusd ist nicht mit dem Adapter oder mit MQTT verbunden, oder der Namensfilter l
 
 ### WP und Statenumber fehlen
 
-Der Namensfilter von ebusd lässt sie nicht durch. Die Zeile `filter-name` in der `mqtt-hassio.cfg` um `|^wp$|statenumber` ergänzen und ebusd neu starten ([Schritt 2.4](EINRICHTUNG.md#24-heizungspumpe-und-status-nummer-sichtbar-machen)). Beide erscheinen oft erst nach ein paar Abfragen.
+Der Namensfilter von ebusd lässt sie nicht durch. Die Zeile `filter-name` in der `mqtt-hassio.cfg` um `|^wp$|statenumber` ergänzen und ebusd neu starten ([Schritt 2.4](EINRICHTUNG.md#24-heizungspumpe-und-status-nummer-sichtbar-machen)). Beide erscheinen oft erst nach ein paar Abfragen. Ist die Status-Nummer eingerichtet, kommt aber eine halbe Stunde lang kein Wert, meldet Thriftherm das unter Einstellungen → Reparaturen (*Status-Nummer der Therme kommt nicht an*); *Therme Zustand* bleibt dann unbekannt.
 
 ### Reparaturmeldung „Keine Daten von der Therme“
 

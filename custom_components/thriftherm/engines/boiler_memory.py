@@ -12,7 +12,7 @@ from math import isfinite
 
 from ..const import BOILER_PLAN_BLOCK, BOILER_PLAN_HEAT
 from ..models import Parameters, RoomResult
-from . import heat_up
+from . import flow_driver, heat_up
 from .boiler_load import CLASSES, ROOM_MARK, LoadLine, class_of, line_of, lines_from_storage, lines_to_storage
 from .common import as_dict, as_float, as_floats
 
@@ -148,6 +148,14 @@ class BoilerMemory:
     comp_left_k: float = 0.0
     comp_left_ts: float | None = None
     comp_left_key: str | None = None
+    # which room set the flow, a day each for three weeks (engines/flow_driver.py), and the cycle it was booked at (not
+    # stored)
+    drivers: tuple[flow_driver.Day, ...] = ()
+    drivers_ts: float | None = None
+    slow_capped: tuple[str, ...] = ()  # the rooms held to the others' flow in the last cycle (not stored)
+    slow_capped_ts: Mapping[str, float] = field(default_factory=dict)  # ... and when each was last (not stored)
+    flow_drop_from: float | None = None  # the flow sent before the last drop, and when (not stored)
+    flow_drop_ts: float | None = None
 
     def to_storage(self) -> dict:
         # The timers go with it: after a restart the controller must still know that it
@@ -179,6 +187,7 @@ class BoilerMemory:
             "comp_last_up": self.comp_last_up,
             "comp_left_k": self.comp_left_k,
             "comp_left_key": self.comp_left_key,
+            "drivers": flow_driver.to_storage(self.drivers),
         }
 
     @classmethod
@@ -227,6 +236,7 @@ class BoilerMemory:
             comp_last_up=last_up if isinstance(last_up := data.get("comp_last_up"), bool) else None,
             comp_left_k=left if (left := _comp_value(data.get("comp_left_k"))) is not None else 0.0,
             comp_left_key=left_key if comp_key_ok(left_key := data.get("comp_left_key")) else None,
+            drivers=flow_driver.from_storage(data.get("drivers")),
             **{key: as_float(data.get(key)) for key in _STORED_FLOATS},
         )
 
@@ -258,6 +268,10 @@ class BoilerInputs:
     # before they did locks the heating (and the pump) off for the minimum state time.
     room_data_pending: bool = False
     day_start_ts: float | None = None  # local midnight of today: the day's starts are counted from it
+    # the balancing run (engines/balancing_run.py): the flow it tests, sent instead of the curve's, and whether every
+    # valve stays fully open ("all valves open", as by hand)
+    forced_flow_c: float | None = None
+    free_valves: bool = False
     no_new_release: bool = False  # signs of a fault of the boiler: a block stays (engines/boiler.py)
     # the rooms heating along last cycle (heat_call.join), each with its valve's opening in %: a trial of the curve is
     # judged by the burner only while these stay as they were (boiler_learning.review_trials)

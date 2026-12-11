@@ -8,6 +8,8 @@ Rules:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from ..const import SAFETY_DEGRADED, SAFETY_FALLBACK, SAFETY_OK, SYSTEM_NONE
 from ..models import HeatingSnapshot, RoomResult, SafetyResult
 
@@ -20,6 +22,9 @@ FROST_HYSTERESIS_K = 1.0
 # A room whose window has been open no longer than this is no frost room (decided 2026-11-15): a sensor by the open
 # window at −20 °C outside fired the boiler for the frost rule. Open longer, it counts again: a window forgotten.
 FROST_WINDOW_GRACE_S = 30 * 60.0
+# a room sensor out this long is a fault; shorter it is a blip (Zigbee "unavailable" for a moment), and the room goes on
+# by its valve's reading without a word (simon42 #28, 09.12.2026: the message came at every blip)
+SENSOR_BLIP_S = 10 * 60.0
 
 
 def _aired(readings: tuple[tuple[str, str | None, float | None], ...]) -> bool:
@@ -50,6 +55,18 @@ def arrivals(snapshot: HeatingSnapshot, rooms: dict[str, RoomResult]) -> set[str
     return found
 
 
+def outages(
+    since: Mapping[str, float], snapshot: HeatingSnapshot, now_ts: float,
+) -> tuple[dict[str, float], frozenset[str]]:
+    """Since when each room's own sensor is out (one not set up is not out), and the rooms out for less than
+    SENSOR_BLIP_S: their missing reading is no fault yet."""
+    out = {
+        key: since.get(key, now_ts) for key, state in snapshot.rooms.items()
+        if not state.temperature.valid and state.temperature.reason != "not_configured"
+    }
+    return out, frozenset(key for key, ts in out.items() if now_ts - ts < SENSOR_BLIP_S)
+
+
 def evaluate(
     snapshot: HeatingSnapshot,
     rooms: dict[str, RoomResult],
@@ -58,6 +75,7 @@ def evaluate(
     celsius: bool = True,
     arrived: frozenset[str] | None = None,
     heat_pump_gone_s: float | None = None,
+    brief: frozenset[str] = frozenset(),
 ) -> SafetyResult:
     """`celsius` False: Home Assistant shows temperatures in another unit, which every limit here would misread.
 
@@ -84,7 +102,7 @@ def evaluate(
         issues.append(f"room_temperature_missing:{key}")
     for key, r in rooms.items():
         state = snapshot.rooms.get(key)
-        if state is not None and not_arrived(f"room:{key}", state.temperature):
+        if key in brief or (state is not None and not_arrived(f"room:{key}", state.temperature)):
             pending.update({f"room_temperature_missing:{key}", f"room_using_trv_fallback:{key}"})
         if r.window_unknown:
             issues.append(f"window_state_unknown:{key}")

@@ -341,7 +341,7 @@ Je Raum gibt es drei Wege: die Ventile direkt (ohne weitere Integration), Better
 
 ### Ventile direkt (Vorschau)
 
-Mit Sonoff TRVZB/TRVZBT und Zigbee2MQTT erprobt; andere Ventile (ZHA, Shelly und weitere) sind bisher nur nachgestellt getestet.
+Mit Sonoff TRVZB/TRVZBT (Zigbee2MQTT) und IKEA LILJEBAGGE (Matter, korrigierter Sollwert) erprobt; andere Ventile (ZHA, Shelly und weitere) sind bisher nur nachgestellt getestet.
 
 1. Am Ventil in Home Assistant die Entitäten *Fühlerauswahl* und *Fremdtemperatur-Eingang* aktivieren, falls sie deaktiviert sind (*Einstellungen → Geräte → Entitäten*).
 2. Beim TRVZB/TRVZBT die *Temperaturgenauigkeit* auf −0,4 stellen.

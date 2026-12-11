@@ -90,6 +90,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Thrifth
             "cop_map_by_outdoor_temp": data.get("cop_map"),  # with the COP of each band, for the shipped map (docs/PUBLISHING.md)
             "heat_rates": coordinator.heat_rates.to_dict(),
             "cool_rates": coordinator.cool_rates.to_dict(),
+            "balance_hints": data.get("balance_hints"),
             "ac_cool_rates": coordinator.ac_cool_rates.to_dict(),
             "boiler_memory": coordinator.boiler_memory.to_storage(),
             # ts, outdoor, flow, return, spread, rooms calling, rooms able, burner share, curve correction used,

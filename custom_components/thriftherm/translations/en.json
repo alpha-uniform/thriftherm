@@ -60,12 +60,13 @@
           "boiler_spread_min_room_share": "The flow/return spread only says something about the heating curve while enough radiators take heat: one open radiator returns the water almost as warm as it went out, and a small spread then used to lower the curve wrongly. With fewer calling rooms than this share of the rooms that can take heat right now (rounded up, at least one), only the progress of the calling rooms counts. Rooms that merely heat along are not counted. 0.5 = half of the rooms. The heating curve per load class counts more rooms than this share as the majority (0.5: three of four rooms).",
           "boiler_heat_up_rate_k_h": "How fast a room is to warm up while the boiler heats it, for every heat-up of a room that is 1 °C or more below its target (after a raise, the setback or an open window). Slower than this, Thriftherm raises the flow for this room every 20 minutes and remembers per room how much it took, as the start for its next heat-up; much faster, it lowers it again. More speed burns more gas. Only acts with active boiler control. 0 leaves the flow as before: heating curve, learned correction and up to 8 °C extra while a room is far below target.",
           "boiler_flame": "Only needed without a gas meter and without status codes (ebusd), e.g. with OpenTherm. Thriftherm takes the best burner sign there is: the gas flow first, then the boiler's status code, then this sensor, else the pump.",
-          "gas_flow": "Also tells Thriftherm when the burner runs. Enter it only if it shows the flame within about a minute; a slow pulse sensor is better left empty, then the boiler's status code counts. The meter reading (volume) is enough for gas by purpose."
+          "gas_flow": "Also tells Thriftherm when the burner runs. Enter it only if it shows the flame within about a minute; a slow pulse sensor is better left empty, then the boiler's status code counts. The meter reading (volume) is enough for gas by purpose.",
+          "boiler_allow_active_control": "Off: Thriftherm only reads the boiler and writes nothing to it. Switch it on once the values above look right."
         }
       },
       "midea": {
         "title": "Heat pump (optional add-on)",
-        "description": "Optional. Leave everything empty to use the smart boiler control only; the heat pump can be added later in the options. Intake/outlet sensors and the airflow curve are needed for the COP. Airflow curve format: rpm:m3h,rpm:m3h (e.g. 400:250,900:600).",
+        "description": "Optional. Leave everything empty to use the smart boiler control only; the heat pump can be added later in the options. Intake/outlet sensors and the airflow curve are needed for the COP. Airflow curve format: rpm:m3h,rpm:m3h (e.g. 400:250,900:600). The room the unit stands in is chosen after the rooms exist, under Options › Heat pump.",
         "data": {
           "midea_climate": "Heat pump climate entity",
           "midea_power": "Electrical power (smart plug)",
@@ -132,10 +133,12 @@
               "priority": "Priority (1 = highest)",
               "internal_gain_sensors": "Power sensors of internal heat sources",
               "thermostat_lead_k": "Lead at the thermostat while the boiler heats the room (0 = off; it is asked for this much above the target until the room is nearly there, so that it does not throttle early; not for valves driven directly)",
+              "slow_heat_up": "May heat up slowly (never drives the flow above the other rooms; heats longer instead)",
               "valve_control": "How the valves are controlled (only for valves driven directly)"
             },
             "data_description": {
               "thermostat_lead_k": "Only for a room thermostat (Better, Versatile or Generic Thermostat); valves driven directly get no lead.",
+              "slow_heat_up": "For a large room seldom used: while other rooms want heat it gets no more flow than they ask for, and no extra for heating up.",
               "valve_control": "Only for valves driven directly (radiator valves in the field above); leave it on Automatic, the other ways are for testing."
             }
           }
@@ -243,7 +246,8 @@
           "boiler_spread_min_room_share": "The flow/return spread only says something about the heating curve while enough radiators take heat: one open radiator returns the water almost as warm as it went out, and a small spread then used to lower the curve wrongly. With fewer calling rooms than this share of the rooms that can take heat right now (rounded up, at least one), only the progress of the calling rooms counts. Rooms that merely heat along are not counted. 0.5 = half of the rooms. The heating curve per load class counts more rooms than this share as the majority (0.5: three of four rooms).",
           "boiler_heat_up_rate_k_h": "How fast a room is to warm up while the boiler heats it, for every heat-up of a room that is 1 °C or more below its target (after a raise, the setback or an open window). Slower than this, Thriftherm raises the flow for this room every 20 minutes and remembers per room how much it took, as the start for its next heat-up; much faster, it lowers it again. More speed burns more gas. Only acts with active boiler control. 0 leaves the flow as before: heating curve, learned correction and up to 8 °C extra while a room is far below target.",
           "boiler_flame": "Only needed without a gas meter and without status codes (ebusd), e.g. with OpenTherm. Thriftherm takes the best burner sign there is: the gas flow first, then the boiler's status code, then this sensor, else the pump.",
-          "gas_flow": "Also tells Thriftherm when the burner runs. Enter it only if it shows the flame within about a minute; a slow pulse sensor is better left empty, then the boiler's status code counts. The meter reading (volume) is enough for gas by purpose."
+          "gas_flow": "Also tells Thriftherm when the burner runs. Enter it only if it shows the flame within about a minute; a slow pulse sensor is better left empty, then the boiler's status code counts. The meter reading (volume) is enough for gas by purpose.",
+          "boiler_allow_active_control": "Off: Thriftherm only reads the boiler and writes nothing to it. Switch it on once the values above look right."
         }
       },
       "midea": {
@@ -275,7 +279,8 @@
         },
         "data_description": {
           "heat_pump_shortfall": "Boiler or district heating helps: warm fastest, a few cents dearer. Heat pump runs higher: no boiler, its COP drops. Warm up slower: the heat pump stays at its least power; boiler or district heating helps only from half a degree below target, then until every room is there. Heat pump alone: it stays at its least power, and while it is the cheaper source its rooms do not call the boiler. The boiler goes on heating the other rooms, and all rooms if the heat pump is dearer or blocked. With district heating this means least power only. Without central heating it always runs higher.",
-          "heat_pump_fan_stage": "Auto lets the unit choose. A higher stage carries more of the heat into the rooms (measured: full about 7 % more than auto at the same power), but is louder. Drying and quick heat-up use their own stage and give this one back afterwards. A stage the unit does not offer counts as auto. A stage chosen by hand stays."
+          "heat_pump_fan_stage": "Auto lets the unit choose. A higher stage carries more of the heat into the rooms (measured: full about 7 % more than auto at the same power), but is louder. Drying and quick heat-up use their own stage and give this one back afterwards. A stage the unit does not offer counts as auto. A stage chosen by hand stays.",
+          "midea_allow_active_control": "Off: Thriftherm only reads the heat pump and sends it no commands."
         },
         "sections": {
           "switching": {
@@ -450,10 +455,12 @@
               "priority": "Priority (1 = highest)",
               "internal_gain_sensors": "Power sensors of internal heat sources",
               "thermostat_lead_k": "Lead at the thermostat while the boiler heats the room (0 = off; it is asked for this much above the target until the room is nearly there, so that it does not throttle early; not for valves driven directly)",
+              "slow_heat_up": "May heat up slowly (never drives the flow above the other rooms; heats longer instead)",
               "valve_control": "How the valves are controlled (only for valves driven directly)"
             },
             "data_description": {
               "thermostat_lead_k": "Only for a room thermostat (Better, Versatile or Generic Thermostat); valves driven directly get no lead.",
+              "slow_heat_up": "For a large room seldom used: while other rooms want heat it gets no more flow than they ask for, and no extra for heating up.",
               "valve_control": "Only for valves driven directly (radiator valves in the field above); leave it on Automatic, the other ways are for testing."
             }
           }
@@ -913,6 +920,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -1091,6 +1103,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -1198,6 +1215,9 @@
           },
           "calls_again_below": {
             "name": "Calls the boiler again below (°C)"
+          },
+          "heats_slowly": {
+            "name": "Heats slowly (option)"
           },
           "valve_opening_pct": {
             "name": "Valve open (%)"
@@ -1328,6 +1348,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -1482,6 +1507,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -1727,6 +1757,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -1881,6 +1916,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -1990,7 +2030,16 @@
         }
       },
       "boiler_flow_setpoint": {
-        "name": "Boiler flow setpoint (planned)"
+        "name": "Boiler flow setpoint (planned)",
+        "state_attributes": {
+          "sent": {
+            "name": "Sent",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
       },
       "room_thermostat_plan": {
         "name": "Thermostat plan",
@@ -2086,6 +2135,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -2283,6 +2337,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -2434,6 +2493,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -2556,6 +2620,12 @@
           "rooms_heating_up": {
             "name": "Rooms heating up on an extra"
           },
+          "flow_driver": {
+            "name": "Room driving the flow (7 days)"
+          },
+          "balance_hints": {
+            "name": "Balancing hints per room"
+          },
           "curve_by_load": {
             "name": "Heating curve correction per load class and room"
           },
@@ -2596,6 +2666,68 @@
           },
           "last_reset": {
             "name": "Last reset"
+          }
+        }
+      },
+      "balancing_run": {
+        "name": "Balancing run",
+        "state": {
+          "idle": "Not running",
+          "waiting": "Waiting for the night",
+          "preparing": "Rooms to comfort",
+          "stepping": "Testing the flow",
+          "recovering": "Back to the targets"
+        },
+        "state_attributes": {
+          "rooms": {
+            "name": "Rooms taking part"
+          },
+          "stage": {
+            "name": "Stage"
+          },
+          "flow_tested_c": {
+            "name": "Flow tested (°C)"
+          },
+          "flow_holding_c": {
+            "name": "Least flow that held (°C)"
+          },
+          "flow_failing_c": {
+            "name": "Most flow that did not hold (°C)"
+          },
+          "critical_room": {
+            "name": "Room that no longer held"
+          },
+          "until": {
+            "name": "Ends at the latest"
+          },
+          "reason": {
+            "name": "Why it ended or could not begin",
+            "state": {
+              "done": "Done",
+              "stopped": "Stopped",
+              "restart": "Ended by a restart",
+              "time_up": "End time reached",
+              "not_settled": "Rooms did not reach their comfort",
+              "no_night": "No suitable night within a week",
+              "boiler_control_not_active": "Boiler control not active",
+              "not_heating_season": "Not the heating season",
+              "away": "Away mode",
+              "outdoor_unknown": "Outdoor temperature unknown",
+              "boiler_fault": "Boiler fault or no data",
+              "too_few_rooms": "Fewer than two rooms take part",
+              "window_open": "A window is open",
+              "temperature_missing": "A room's temperature is missing",
+              "mode_heat_pump_only": "The operating mode Heat pump only keeps the boiler blocked",
+              "flow_at_minimum": "The flow is at its minimum already",
+              "target_changed": "A target was changed by hand",
+              "hot_water": "Hot water",
+              "frost": "Frost protection",
+              "too_cold": "A room fell more than a degree below its target",
+              "weather_changed": "The weather changed by more than 3 degrees"
+            }
+          },
+          "last_runs": {
+            "name": "Last runs"
           }
         }
       }
@@ -2694,6 +2826,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -2883,6 +3020,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -3053,6 +3195,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -3294,6 +3441,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -3389,6 +3541,12 @@
       },
       "room_drying": {
         "name": "Dry now"
+      },
+      "balancing_start": {
+        "name": "Start balancing run"
+      },
+      "balancing_stop": {
+        "name": "Stop balancing run"
       }
     },
     "number": {
@@ -3490,6 +3648,11 @@
               "flow_no_help": "More flow did not help this room (radiator, valve or short burner runs): step taken back, none for a day",
               "flow_less_trial": "More flow did not help this room: trying less",
               "flow_less_hurt": "Less flow left this room worse off: step taken back, none down for a day",
+              "brisk_calls": "Rooms got to their targets briskly: the heating curve comes down a step",
+              "probe": "The room held its target for a day: trying a little less flow",
+              "probe_hold_slope": "Where the room still held in two weathers sets the slope of its heating curve",
+              "balancing_run": "Balancing run",
+              "rooms_lagging_at_flow_max": "A room does not get there although the flow stands at its maximum: its radiator is too small for it, or something holds it back",
               "rooms_slow": "Rooms heating up slowly",
               "rooms_lagging": "Boiler cycles and a room does not reach its target",
               "rooms_satisfied": "Rooms warm without demand",
@@ -3648,6 +3811,28 @@
           "description": "Minutes until quick heat-up ends."
         }
       }
+    },
+    "start_balancing_run": {
+      "name": "Start balancing run",
+      "description": "Tonight, or at once at night: every room the boiler heats goes to its comfort target, and the flow is narrowed down in four stages of 90 minutes to the least the rooms hold. The result sets the heating curve of the room that no longer held.",
+      "fields": {
+        "until": {
+          "name": "Until",
+          "description": "When the run ends at the latest (default: as long as it needs, about 14 hours at most if the rooms start cold)."
+        },
+        "free_day_only": {
+          "name": "Only before a free day",
+          "description": "Wait for a night followed by a Saturday or Sunday."
+        },
+        "at_once": {
+          "name": "At once",
+          "description": "Begin now instead of waiting for 22:00, e.g. on a dark, cold evening."
+        }
+      }
+    },
+    "stop_balancing_run": {
+      "name": "Stop balancing run",
+      "description": "End a balancing run at once; the schedules apply again, nothing is taken."
     }
   },
   "issues": {
@@ -3666,6 +3851,10 @@
     "boiler_data_unavailable": {
       "title": "No data from the boiler",
       "description": "ebusd is not delivering usable values right now. Nothing is sent to the boiler; it keeps running on its own front knob. Check the ebusd app and the eBUS adapter."
+    },
+    "boiler_state_number_silent": {
+      "title": "Boiler status number does not arrive",
+      "description": "{entity_id} is set up for the boiler's status number, but no value has arrived there for half an hour. *Boiler state* therefore stays unknown, and Thriftherm tells the burner and hot water apart only roughly. Usually `statenumber` is missing from ebusd's `filter-name` (setup, step 2.4)."
     },
     "schedule_missing": {
       "title": "{room}: schedule helper missing",
@@ -3703,9 +3892,33 @@
       "title": "{room}: valve opens late",
       "description": "The radiator valve {valves} in {room} opens only {threshold} K below its setpoint, so the room stays below its target. Set its temperature accuracy finer at the valve, to −0.4 say (Sonoff TRVZB: temperature accuracy, steps of 0.2). This notice goes away by itself."
     },
+    "valve_idle_open": {
+      "title": "{room}: valve does not shut fully",
+      "description": "The radiator valve {valves} in {room} is set to stay up to {open} % open once the room is warm. It then keeps heating whenever another room makes the boiler run, and the room gets too warm. Set the valve to shut fully (Sonoff TRVZB: closing degree 100 %, or idle valve position 0 %). This notice goes away by itself."
+    },
+    "flow_driver_clear": {
+      "title": "{room} sets the flow for every room",
+      "description": "For three weeks {room} has set the flow in {share} % of the heating hours, with its valve fully open and its line {above} K above the other rooms'. All rooms get a higher flow for it. Worth a look: bleed the radiator, check that the lockshield and the valve's presetting are open (ask your landlord in a rented flat), that nothing covers the radiator, and that the room sensor is not next to it. If none of that helps, the radiator is small for the room. This notice goes away by itself."
+    },
     "valve_entities_disabled": {
       "title": "{room}: valve entities switched off",
       "description": "The valve in {room} cannot take the room temperature: {entities} is disabled in Home Assistant. It goes by its own sensor and an offset meanwhile. Enable the entity (Settings → Devices → the valve → Entities), then Thriftherm puts the valve on the room temperature. This notice goes away by itself."
+    },
+    "room_temperature_missing": {
+      "title": "{room}: no temperature",
+      "description": "Nothing has measured {room} for half an hour: neither its temperature sensor nor a valve standing in for it. Thriftherm cannot tell whether the room needs heat, so the room calls for none and can cool down; Thriftherm's frost protection does not see it either. Check the battery and the connection of the sensor, or choose another one in the options of the room."
+    },
+    "outdoor_temperature_missing": {
+      "title": "No outdoor temperature",
+      "description": "The outdoor temperature has been missing for half an hour. For a few hours Thriftherm goes on with the last value; after that the boiler's flow follows the middle of its curve and the curve learns nothing, and the heat pump's comparison with the boiler uses no weather. Check the sensor, or choose another one under Options › Outdoor temperature."
+    },
+    "heat_pump_unavailable_only_source": {
+      "title": "The heat pump is away and nothing else heats",
+      "description": "The heat pump has not been reachable in Home Assistant for half an hour, and nothing else heats: the operating mode leaves the boiler blocked, or there is no other heat source. The rooms cool down. Check the unit and its integration, or choose an operating mode in which the boiler or the central heating helps."
+    },
+    "evaluation_failing": {
+      "title": "Thriftherm cannot evaluate: nothing is controlled",
+      "description": "Several cycles in a row failed with: {error}\n\nThriftherm sends no commands meanwhile; the boiler falls back to its own controller or knob, thermostats and valves keep what they last got. This message goes away by itself once a cycle runs again. If it stays, download the diagnostics (Settings → Devices & services → Thriftherm → ⋮) and open an issue with the log lines of custom_components.thriftherm."
     }
   },
   "exceptions": {

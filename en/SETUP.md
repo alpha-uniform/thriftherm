@@ -341,7 +341,7 @@ There are three ways per room: the valves directly (no other integration), Bette
 
 ### Valves directly (preview)
 
-In use on Sonoff TRVZB/TRVZBT with Zigbee2MQTT since 2026-11-15; other valves (ZHA, Shelly and more) have only been tested with simulated ones so far.
+Tried on Sonoff TRVZB/TRVZBT (Zigbee2MQTT) and IKEA LILJEBAGGE (Matter, corrected setpoint); other valves (ZHA, Shelly and more) have only been tested with simulated ones so far.
 
 1. On the valve in Home Assistant, enable the entities *sensor selection* and *external temperature input* if they are disabled (*Settings → Devices → Entities*).
 2. On a TRVZB/TRVZBT, set the *temperature accuracy* to −0.4.

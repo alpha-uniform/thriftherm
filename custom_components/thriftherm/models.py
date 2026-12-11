@@ -108,6 +108,7 @@ class RoomConfig:
     preheat_max_s: float | None = None  # longest preheat; set, the room also calls up to the end of its block
     cooling_schedule_entity: str | None = None  # weekly schedule helper of its cooling comfort (docs/PHASE12_COOLING.md)
     lead_k: float = 0.5  # asked of its thermostat above the target while the boiler runs for it (heat_call.lead_k)
+    slow_heat_up: bool = False  # it may heat up slowly: it never drives the flow above the other rooms' (plan Abgleich §6a)
     # Its radiator valves, driven directly (docs/PHASE13_VALVES.md): the first one is also `climate_entity`, so setpoint,
     # hand, reappearance, silence and lead work as for a room thermostat; Thriftherm writes the others the same setpoint
     # and gives each the room temperature or an offset as it can take it (engines/valve_plan.py).
@@ -415,6 +416,10 @@ class RoomResult:
     # how far its valves may open, as the valves with an opening limit show it (Sonoff TRVZB/TRVZBT; the least of
     # several); None without one. Thriftherm's own limit while heating along or by the flow, else the person's
     valve_opening_pct: float | None = None
+    # it may heat up slowly (plan Abgleich §6a): it never drives the flow above the other rooms', and heats longer instead;
+    # `flow_capped`: it was held to the others' flow in the last cycle, so its slow rise says nothing about its line
+    slow_heat_up: bool = False
+    flow_capped: bool = False
     # where `temperature` comes from: the room sensor, or the valve standing in for it (None: no
     # value, or the average of several valves)
     temperature_entity: str | None = None
@@ -531,6 +536,8 @@ class BoilerCommand:
     disable_hc: bool
     reason: str
     curve_flow: float | None = None
+    # while the heating is blocked: the flow the next heating run begins with, the curve and what was learned
+    next_flow: float | None = None
     offset_k: float = 0.0  # what the learning adds at the current outdoor temperature
     offset_level_k: float = 0.0  # its level part, added at every outdoor temperature
     offset_slope_k: float = 0.0  # its slope part, added in full at -10 °C
@@ -571,6 +578,11 @@ class BoilerCommand:
     heat_up_k: dict | None = None  # each room's heat-up extra: in force now, or where its next heat-up starts
     heating_up: tuple[str, ...] = ()  # the rooms whose heat-up adds to the flow now
     curve_by_load: dict | None = None  # the line of each load class: correction now, level, slope, found, hours
+    # the room that drove the flow in the last seven days, and the one of three weeks if it is a clear bottleneck
+    # (engines/flow_driver.py)
+    flow_driver: dict | None = None
+    flow_driver_clear: dict | None = None
+    slow_capped: tuple[str, ...] = ()  # rooms that may heat up slowly, held to the other rooms' flow now
 
 
 @dataclass(frozen=True)

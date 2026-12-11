@@ -95,6 +95,18 @@ class LoadLine:
     fast_calls: int = 0  # holding calls in a row that got the room to its target briskly (boiler_learning.count_calls)
     fast_call_ts: float | None = None  # ... and when the last of them ended: a day on, the count starts over
     borrowed: bool = False  # its value is not its own yet: `line_of` takes it from where the line starts
+    # The probe (plan Abgleich §5.2, boiler_learning.probe): since when the line has set the flow quietly (no step, no
+    # lag) in which outdoor band, with the lag hours it had then; whether the trial running is a probe; the bands in
+    # which a probe was taken back (half a kelvin there from then on); and where the room still held: (band, outdoor
+    # temperature, correction, when), the points the slope is taken from.
+    quiet_since_ts: float | None = None
+    quiet_lag_h: float = 0.0
+    quiet_band: int | None = None
+    quiet_hours: float = 0.0  # its operation hours when the quiet began: a quiet day needs hours of operation
+    probe_trial: bool = False
+    probe_fine: tuple[int, ...] = ()
+    probe_settled: tuple[int, ...] = ()  # ... and those in which a half-kelvin probe was taken back too: a week's wait
+    holds: tuple[tuple[int, float, float, float], ...] = ()
 
     @property
     def lag_share(self) -> float:
@@ -119,6 +131,14 @@ class LoadLine:
             "fast_calls": self.fast_calls,
             "fast_call_ts": self.fast_call_ts,
             "borrowed": self.borrowed,
+            "quiet_since_ts": self.quiet_since_ts,
+            "quiet_lag_h": round(self.quiet_lag_h, 4),
+            "quiet_band": self.quiet_band,
+            "quiet_hours": round(self.quiet_hours, 4),
+            "probe_trial": self.probe_trial,
+            "probe_fine": list(self.probe_fine),
+            "probe_settled": list(self.probe_settled),
+            "holds": [list(h) for h in self.holds],
         }
 
     @classmethod
@@ -164,10 +184,47 @@ class LoadLine:
             fast_calls=int(calls) if calls is not None and isfinite(calls) and calls > 0 else 0,
             fast_call_ts=stamp_of("fast_call_ts"),
             borrowed=data.get("borrowed") is True,
+            quiet_since_ts=stamp_of("quiet_since_ts"),
+            quiet_lag_h=number("quiet_lag_h"),
+            quiet_band=_band_of(data.get("quiet_band")),
+            quiet_hours=number("quiet_hours"),
+            probe_trial=whole and data.get("probe_trial") is True,
+            probe_fine=tuple(sorted({b for b in map(_band_of, _list(data.get("probe_fine"))) if b is not None})),
+            probe_settled=tuple(sorted({b for b in map(_band_of, _list(data.get("probe_settled"))) if b is not None})),
+            holds=_holds_of(data.get("holds")),
         )
 
 
 Lines = Mapping[str, LoadLine]
+
+OUTDOOR_BAND_K = 5  # the outdoor bands of the probe's holding points, as those of the boiler's limit (boiler_limit.band)
+OUTDOOR_BAND_MIN, OUTDOOR_BAND_MAX = -10, 15
+
+
+def outdoor_band(outdoor_c: float | None) -> int | None:
+    if outdoor_c is None or not isfinite(outdoor_c):
+        return None
+    return int(min(max(floor(outdoor_c / OUTDOOR_BAND_K) * OUTDOOR_BAND_K, OUTDOOR_BAND_MIN), OUTDOOR_BAND_MAX))
+
+
+def _list(value: object) -> list:
+    return value if isinstance(value, list) else []
+
+
+def _band_of(value: object) -> int | None:
+    ok = isinstance(value, int) and not isinstance(value, bool)
+    return value if ok and OUTDOOR_BAND_MIN <= value <= OUTDOOR_BAND_MAX and value % OUTDOOR_BAND_K == 0 else None
+
+
+def _holds_of(value: object) -> tuple[tuple[int, float, float, float], ...]:
+    holds = []
+    for row in _list(value):
+        if not isinstance(row, list) or len(row) != 4 or _band_of(row[0]) is None:
+            continue
+        numbers = [as_float(v) for v in row[1:]]
+        if all(v is not None and isfinite(v) for v in numbers):
+            holds.append((row[0], *numbers))
+    return tuple(holds)
 
 
 def lines_from_storage(data: object) -> dict[str, LoadLine]:
@@ -367,6 +424,8 @@ def counts(r: RoomResult) -> bool:
         return False
     if valve_limited(r):
         return False
+    if r.flow_capped:  # it may heat up slowly and was held to the others' flow: that, not the flow, holds it back
+        return False
     if r.target_steady_s is not None and r.target_steady_s < TREND_WINDOW_S:
         return False
     if r.temperature_age_s is not None and r.temperature_age_s > TREND_WINDOW_S:
@@ -480,7 +539,7 @@ def stepped(line: LoadLine, level_k: float, slope_k: float, moved_k: float, now_
         line, level_k=level_k, slope_k=slope_k, last_step_k=moved_k, last_step_ts=now_ts,
         trial=None, trial_share=None, trial_open=False, trial_run_k=0.0, trial_along=None, trial_heat_up=False,
         no_help_ts=None, fast_calls=0,
-        borrowed=False,
+        borrowed=False, probe_trial=False,
     )
 
 

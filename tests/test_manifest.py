@@ -33,3 +33,12 @@ def test_every_integration_whose_code_is_imported_is_named_in_the_manifest():
     platforms = {platform.value for platform in Platform}  # entity platforms need no entry
     missing = {domain: files for domain, files in _imported_components().items() if domain not in named | platforms}
     assert missing == {}
+
+
+def test_the_project_file_carries_the_version_of_the_manifest():
+    """Audit 2026-12: pyproject.toml, published with the rest, still said 0.6.0b2 at 0.9.0."""
+    import tomllib
+
+    manifest = json.loads((PACKAGE / "manifest.json").read_text(encoding="utf-8"))
+    project = tomllib.loads((PACKAGE.parent.parent / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert project["version"] == manifest["version"]

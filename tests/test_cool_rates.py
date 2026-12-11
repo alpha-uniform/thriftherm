@@ -222,3 +222,46 @@ def test_how_long_the_compressor_has_run():
     blind = replace(unit, compressor_hz=None, history=())
     assert ran_s(blind, ControlMemory(phase_since_ts=now - 660), now) == pytest.approx(660.0)
     assert ran_s(blind, ControlMemory(), now) is None
+
+
+# ------------------------------------------------------------------ the flow of each heat-up (plan Abgleich §4.1)
+def _heat_up(stats, room="wohnzimmer", flows=(50.0, 50.0, 50.0, 50.0, 50.0), start=0.0):
+    from custom_components.thriftherm.engines.learning import HEAT_BY_BOILER
+
+    for i, (temp, flow) in enumerate(zip([19.0, 19.5, 20.0, 20.5, 21.0], flows, strict=True)):
+        stats.observe(room, start + i * 1800.0, temp, source=HEAT_BY_BOILER, window_open=False, outdoor=5.0, flow=flow)
+    return stats.observe(room, start + 5 * 1800.0, 21.0, source=None, window_open=False, outdoor=5.0)
+
+
+def test_a_heat_up_by_the_boiler_keeps_the_mean_flow_it_was_heated_with():
+    from custom_components.thriftherm.engines.learning import HEAT_BY_BOILER, HeatRateStats
+
+    stats = HeatRateStats()
+    _heat_up(stats, flows=(40.0, 44.0, 48.0, 52.0, 56.0))
+    assert stats.flows["wohnzimmer"][HEAT_BY_BOILER] == [48.0]
+    assert HeatRateStats.from_storage(stats.to_storage()).flows == stats.flows
+
+
+def test_the_reserve_is_the_gradient_the_radiator_holds_taken_to_one_flow():
+    """heating power / cool-down coefficient: the gap to outdoors the radiator holds, whatever the room's size; taken to
+    a flow of 50 °C by the radiator's law, so a room that drives the flow is not judged by its higher flow."""
+    from custom_components.thriftherm.engines.learning import HEAT_BY_BOILER, HeatRateStats
+
+    stats = HeatRateStats()
+    _heat_up(stats)  # 1.0 K/h at 15 K and 50 °C: power 1.3 K/h with 0.02/h
+    reserve, normalized = stats.reserve_k("wohnzimmer", HEAT_BY_BOILER, 0.02)
+    assert normalized and reserve == pytest.approx(65.0, abs=2.0)
+    hotter = HeatRateStats()
+    _heat_up(hotter, flows=(65.0,) * 5)  # the same rise at a flow of 65 °C: a weaker radiator
+    assert hotter.reserve_k("wohnzimmer", HEAT_BY_BOILER, 0.02)[0] == pytest.approx(65.0 * (30 / 45) ** 1.3, abs=2.0)
+
+
+def test_without_a_flow_or_a_cool_down_the_reserve_falls_back():
+    from custom_components.thriftherm.engines.learning import HEAT_BY_BOILER, HeatRateStats
+
+    old = HeatRateStats.from_storage({"rates": {"bad": {"boiler": [1.0]}}, "gradients": {"bad": {"boiler": [15.0]}}})
+    assert old.flows["bad"][HEAT_BY_BOILER] == [None]  # an older store: no flow known
+    assert old.reserve_k("bad", HEAT_BY_BOILER, 0.02) == (pytest.approx(65.0, abs=0.5), False)
+    # no cool-down learned: the quotient of rate and gradient, marked rough by the caller
+    assert old.reserve_k("bad", HEAT_BY_BOILER, None) is None
+    assert old.rough_k_h_per_k("bad", HEAT_BY_BOILER) == pytest.approx(1.0 / 15.0, abs=0.001)

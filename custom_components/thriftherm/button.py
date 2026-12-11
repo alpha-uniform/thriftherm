@@ -28,6 +28,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ThrifthermConfigEntry, a
         dried = [r for r in coordinator.builder.rooms if r.bathroom_drying and r.served_by_heat_pump]
         buttons.extend(DryingButton(coordinator, r.key) for r in dried)
     buttons.append(ResumeButton(coordinator))  # an override can be set by action in any installation
+    if coordinator.has_boiler:
+        buttons.extend((BalancingStartButton(coordinator), BalancingStopButton(coordinator)))
     async_add_entities(buttons)
 
 
@@ -47,6 +49,34 @@ class ResumeButton(SettingEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.coordinator.async_clear_override(None)
+
+
+class BalancingStartButton(SettingEntity, ButtonEntity):
+    """Start a balancing run tonight (plan Abgleich §6); the sensor *Balancing run* says what it does or why it cannot."""
+
+    _attr_translation_key = "balancing_start"
+    _attr_icon = "mdi:tune-vertical"
+
+    def __init__(self, coordinator: ThrifthermCoordinator) -> None:
+        super().__init__(coordinator, "balancing_start")
+        self.suggest_english_entity_id()
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_start_balancing_run()
+
+
+class BalancingStopButton(SettingEntity, ButtonEntity):
+    """End a balancing run at once; the schedules apply again, nothing is taken."""
+
+    _attr_translation_key = "balancing_stop"
+    _attr_icon = "mdi:stop-circle-outline"
+
+    def __init__(self, coordinator: ThrifthermCoordinator) -> None:
+        super().__init__(coordinator, "balancing_stop")
+        self.suggest_english_entity_id()
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_stop_balancing_run()
 
 
 class BoostButton(SettingEntity, ButtonEntity):

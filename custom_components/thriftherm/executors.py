@@ -68,12 +68,13 @@ async def async_write_valve(hass: HomeAssistant, valve: str, write: Write, conte
     return False
 
 
-async def async_send_setmode(hass: HomeAssistant, topic: str, text: str) -> bool:
+async def async_send_setmode(hass: HomeAssistant, topic: str, text: str, level: int = logging.WARNING) -> bool:
     """Publish a SetMode telegram to ebusd. Never retained: a stale retained telegram would outlive us.
 
-    False when the publish failed: the telegram then counts as not sent.
+    False when the publish failed: the telegram then counts as not sent. `level`: what a failure is logged at.
     """
-    if await _call(hass, "mqtt", "publish", {"topic": topic, "payload": text, "qos": 0, "retain": False}, "boiler SetMode"):
+    data = {"topic": topic, "payload": text, "qos": 0, "retain": False}
+    if await _call(hass, "mqtt", "publish", data, "boiler SetMode", level):
         _LOGGER.debug("thriftherm boiler SetMode sent: %s", text)
         return True
     return False

@@ -232,3 +232,18 @@ async def test_the_diagnostics_show_the_bands(hass: HomeAssistant) -> None:
     diag = await async_get_config_entry_diagnostics(hass, entry)
     assert diag["learning"]["cop_map"]["bands"]["2"]["run_s"] > 0
     assert diag["learning"]["cop_map_by_outdoor_temp"]["+4..+6"]["cop"] == 3.8
+
+
+async def test_a_store_of_a_newer_version_is_said_plainly_instead_of_a_traceback(hass: HomeAssistant, hass_storage) -> None:
+    """Audit 2026-12: after a downgrade the store's migration raised NotImplementedError through the setup."""
+    from homeassistant.config_entries import ConfigEntryState
+
+    key = f"{STORAGE_KEY}.stored"
+    hass_storage[key] = {"version": STORAGE_VERSION + 1, "minor_version": 1, "key": key, "data": {"mode": "auto"}}
+    _set_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data=_entry_data(), entry_id="stored", unique_id=DOMAIN, title="Thriftherm")
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert "newer version of Thriftherm" in (entry.reason or "")
+    assert hass_storage[key]["version"] == STORAGE_VERSION + 1  # left as it is for the version that wrote it

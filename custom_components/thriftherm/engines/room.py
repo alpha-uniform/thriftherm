@@ -353,7 +353,9 @@ def target_temperature(
     now_ts = now.timestamp()
 
     if state.override is not None and state.override.until_ts > now_ts:
-        return state.override.target, "override", None
+        # the balancing run's comfort over the schedule (engines/balancing_run.py) is no change by hand
+        reason = "balancing_run" if state.override.by == "balancing_run" else "override"
+        return state.override.target, reason, None
 
     if mode == MODE_OFF:
         return params.frost_temp, "mode_off_frost_protection", None
@@ -756,6 +758,7 @@ def evaluate_room(
         preheat_for_ts=preheat_for_ts,
         comfort_end_ts=None if end is None else end.timestamp(),
         short_preheat=cfg.preheat_max_s is not None,
+        slow_heat_up=cfg.slow_heat_up,
         thermostat_heating=state.thermostat_heating,
         valve_unable=state.valve_unable,
         temperature_entity=temp_entity,
