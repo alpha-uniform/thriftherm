@@ -111,6 +111,7 @@ from .const import (
     CONF_ROOM_CLIMATE,
     CONF_ROOM_COMFORT_TEMP,
     CONF_ROOM_COOLING_SCHEDULE_ENTITY,
+    CONF_ROOM_SECOND_SCHEDULE_ENTITY,
     CONF_ROOM_DRYING,
     CONF_ROOM_DRYING_AUTO,
     CONF_ROOM_ECHO_FILTER,
@@ -703,8 +704,9 @@ def schema_room(cur: Mapping[str, Any], allow_add_another: bool, heat_pump: bool
             _req(CONF_ROOM_SCHEDULE_WEEKDAY, cur, DEFAULT_SCHEDULE_WEEKDAY): _text(),
             _req(CONF_ROOM_SCHEDULE_WEEKEND, cur, DEFAULT_SCHEDULE_WEEKEND): _text(),
             _opt(CONF_ROOM_PREHEAT_MAX_MIN, cur): _number(0, 720, 5, "min"),
+            _opt(CONF_ROOM_SECOND_SCHEDULE_ENTITY, cur): _entity("schedule"),
         },
-        collapsed=True,
+        collapsed=not cur.get(CONF_ROOM_SECOND_SCHEDULE_ENTITY),  # a room with a second schedule shows it
     )
     fields[vol.Required(SECTION_ROOM_ADVANCED)] = _section(
         {

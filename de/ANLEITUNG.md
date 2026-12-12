@@ -75,6 +75,8 @@ Zwei Schutzregeln gelten immer zusätzlich:
 
 Jeder Raum kann einen **Zeitplan-Helfer** von Home Assistant nutzen (*Einstellungen → Geräte & Dienste → Helfer → Zeitplan*). Seine Blöcke sind die Komfortzeiten. Ein Block mit dem Attribut `temperature` nutzt diese statt der Komforttemperatur. Räume ohne Helfer nutzen die Zeitfenster aus den Raum-Optionen.
 
+**Zweiter Zeitplan.** Ein Raum kann einen zweiten Zeitplan-Helfer bekommen (Raum-Optionen, unter *Komfortzeiten ohne Zeitplan-Helfer, längstes Vorheizen, zweiter Zeitplan*), etwa für Tage, an denen du ganztags zu Hause bist. Steht die Auswahl *Zeitplan* auf *Zweiter Zeitplan*, folgen alle Räume mit so einem Helfer ihm, die anderen bleiben bei ihrem üblichen. Wann das gilt, bestimmst du: von Hand oder per Automation, etwa nach einem Kalender. Die Auswahl gibt es, sobald ein Raum einen zweiten Zeitplan hat, und sie bleibt über einen Neustart. Für Tage außer Haus ist der Modus *Abwesend* da.
+
 ### Ohne festen Zeitplan
 
 Wer lieber von Hand regelt als nach Uhrzeit:

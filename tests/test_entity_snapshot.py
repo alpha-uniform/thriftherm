@@ -52,6 +52,13 @@ def _scenarios() -> dict[str, tuple[dict, dict]]:
     }
 
 
+_HA_ADDED = frozenset({"temperature_unit"})
+
+
+def _ours(values: Any) -> dict[str, Any]:
+    return {k: v for k, v in values.items() if k not in _HA_ADDED}
+
+
 def _plain(value: Any) -> Any:
     return json.loads(json.dumps(value, default=str, sort_keys=True))
 
@@ -84,11 +91,12 @@ def _collect(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, Any]:
             "original_device_class": reg.original_device_class,
             "original_icon": reg.original_icon,
             "unit_of_measurement": reg.unit_of_measurement,
-            "capabilities": reg.capabilities,
+            "capabilities": None if reg.capabilities is None else _ours(reg.capabilities),
             "options": {k: dict(v) for k, v in reg.options.items()},
             "device": device(reg.device_id),
             "state": None if state is None else state.state,
-            "attributes": None if state is None else dict(state.attributes),
+            # Home Assistant's own additions over its releases (2026.12: a climate's temperature_unit) are not ours
+            "attributes": None if state is None else _ours(state.attributes),
         }
     return _plain(out)
 

@@ -120,11 +120,12 @@
             }
           },
           "times": {
-            "name": "Comfort windows without a schedule helper, longest preheat",
+            "name": "Comfort windows without a schedule helper, longest preheat, second schedule",
             "data": {
               "schedule_weekday": "Comfort windows Mon–Fri",
               "schedule_weekend": "Comfort windows Sat–Sun",
-              "preheat_max_min": "Longest preheat (optional; empty: four hours at most, with the boiler also longer if set. Set, the room also calls the boiler up to the end of its block, for a short block)"
+              "preheat_max_min": "Longest preheat (optional; empty: four hours at most, with the boiler also longer if set. Set, the room also calls the boiler up to the end of its block, for a short block)",
+              "second_schedule_entity": "Second schedule: schedule helper (optional, e.g. all day at home; in force with “Schedule: Second schedule”, without one the room keeps its usual schedule)"
             }
           },
           "advanced": {
@@ -442,11 +443,12 @@
             }
           },
           "times": {
-            "name": "Comfort windows without a schedule helper, longest preheat",
+            "name": "Comfort windows without a schedule helper, longest preheat, second schedule",
             "data": {
               "schedule_weekday": "Comfort windows Mon–Fri",
               "schedule_weekend": "Comfort windows Sat–Sun",
-              "preheat_max_min": "Longest preheat (optional; empty: four hours at most, with the boiler also longer if set. Set, the room also calls the boiler up to the end of its block, for a short block)"
+              "preheat_max_min": "Longest preheat (optional; empty: four hours at most, with the boiler also longer if set. Set, the room also calls the boiler up to the end of its block, for a short block)",
+              "second_schedule_entity": "Second schedule: schedule helper (optional, e.g. all day at home; in force with “Schedule: Second schedule”, without one the room keeps its usual schedule)"
             }
           },
           "advanced": {
@@ -3293,6 +3295,13 @@
       }
     },
     "select": {
+      "schedule": {
+        "name": "Schedule",
+        "state": {
+          "normal": "Normal",
+          "second": "Second schedule"
+        }
+      },
       "mode": {
         "name": "Operating mode",
         "state": {

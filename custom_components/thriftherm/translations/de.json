@@ -120,11 +120,12 @@
             }
           },
           "times": {
-            "name": "Komfortzeiten ohne Zeitplan-Helfer, längstes Vorheizen",
+            "name": "Komfortzeiten ohne Zeitplan-Helfer, längstes Vorheizen, zweiter Zeitplan",
             "data": {
               "schedule_weekday": "Komfortzeiten Mo–Fr",
               "schedule_weekend": "Komfortzeiten Sa–So",
-              "preheat_max_min": "Längstes Vorheizen (optional; leer: höchstens vier Stunden, mit der Therme gesetzt auch länger. Gesetzt ruft der Raum die Therme auch bis zum Ende seines Blocks, für einen kurzen Block)"
+              "preheat_max_min": "Längstes Vorheizen (optional; leer: höchstens vier Stunden, mit der Therme gesetzt auch länger. Gesetzt ruft der Raum die Therme auch bis zum Ende seines Blocks, für einen kurzen Block)",
+              "second_schedule_entity": "Zweiter Zeitplan: Zeitplan-Helfer (optional, z. B. ganztags zu Hause; gilt bei „Zeitplan: Zweiter Zeitplan“, ohne ihn bleibt der Raum bei seinem üblichen)"
             }
           },
           "advanced": {
@@ -442,11 +443,12 @@
             }
           },
           "times": {
-            "name": "Komfortzeiten ohne Zeitplan-Helfer, längstes Vorheizen",
+            "name": "Komfortzeiten ohne Zeitplan-Helfer, längstes Vorheizen, zweiter Zeitplan",
             "data": {
               "schedule_weekday": "Komfortzeiten Mo–Fr",
               "schedule_weekend": "Komfortzeiten Sa–So",
-              "preheat_max_min": "Längstes Vorheizen (optional; leer: höchstens vier Stunden, mit der Therme gesetzt auch länger. Gesetzt ruft der Raum die Therme auch bis zum Ende seines Blocks, für einen kurzen Block)"
+              "preheat_max_min": "Längstes Vorheizen (optional; leer: höchstens vier Stunden, mit der Therme gesetzt auch länger. Gesetzt ruft der Raum die Therme auch bis zum Ende seines Blocks, für einen kurzen Block)",
+              "second_schedule_entity": "Zweiter Zeitplan: Zeitplan-Helfer (optional, z. B. ganztags zu Hause; gilt bei „Zeitplan: Zweiter Zeitplan“, ohne ihn bleibt der Raum bei seinem üblichen)"
             }
           },
           "advanced": {
@@ -3293,6 +3295,13 @@
       }
     },
     "select": {
+      "schedule": {
+        "name": "Zeitplan",
+        "state": {
+          "normal": "Normal",
+          "second": "Zweiter Zeitplan"
+        }
+      },
       "mode": {
         "name": "Betriebsmodus",
         "state": {

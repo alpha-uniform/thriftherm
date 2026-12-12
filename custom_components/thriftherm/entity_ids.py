@@ -74,6 +74,7 @@ OBJECT_IDS: Final[dict[str, dict[str, str]]] = {
         "boiler_control": "boiler_control",
         "room_control": "room_control",
         "season": "season",
+        "schedule": "schedule",
     },
     "button": {
         "room_boost": "quick_heat_up",

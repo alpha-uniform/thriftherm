@@ -95,6 +95,13 @@ def detect(
             }
         elif not missing and not room.schedule_entity and not room.schedule_weekday and not room.schedule_weekend:
             found[f"no_schedule_{room.key}"] = {"translation_key": "no_schedule", "room": room.name}
+        # a second schedule that is gone: on it the room keeps its usual schedule without a word
+        second_entity = getattr(room, "second_schedule_entity", None)
+        gone = bool(second_entity) and hass.states.get(second_entity) is None
+        if _sustained(coordinator, f"second_schedule_missing_{room.key}", gone, SCHEDULE_MISSING_GRACE_S, pending):
+            found[f"second_schedule_missing_{room.key}"] = {
+                "translation_key": "schedule_missing", "room": room.name, "entity_id": second_entity,
+            }
         # a cooling schedule that is gone: the room is cooled to its comfort all day (docs/PHASE12_COOLING.md §3.2)
         cooling_entity = getattr(room, "cooling_schedule_entity", None)
         gone = bool(cooling_entity) and getattr(coordinator, "cooling_allowed", False) and hass.states.get(cooling_entity) is None

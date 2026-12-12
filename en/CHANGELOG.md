@@ -4,6 +4,10 @@
 
 Since 0.7.0 the configuration is at version 4; from 0.5.0 to 0.6.8 it was at version 3.
 
+## 0.9.1 – 2026-12-12
+
+- New: a second schedule per room, for instance for days at home all day; the select *Schedule* switches all rooms at once, by hand or by an automation.
+
 ## 0.9.0 – 2026-12-11
 
 - New: balancing run by button or action. In one night Thriftherm finds the flow at which the critical room just keeps up, then sets that room's line on trial. With `at_once` it begins right away instead of at 22:00; cold rooms may warm up for up to 6 hours first.

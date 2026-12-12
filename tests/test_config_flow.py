@@ -967,7 +967,7 @@ ROOM_OPEN = [
 ]
 ROOM_SECTIONS = {
     "heat_pump": ["served_by_midea", "bathroom_drying_mode", "bathroom_drying_automatic", "cooling_schedule_entity"],
-    "times": ["schedule_weekday", "schedule_weekend", "preheat_max_min"],
+    "times": ["schedule_weekday", "schedule_weekend", "preheat_max_min", "second_schedule_entity"],
     "advanced": ["priority", "internal_gain_sensors", "thermostat_lead_k", "slow_heat_up", "valve_control"],
 }
 

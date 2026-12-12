@@ -98,6 +98,7 @@ def restore(coord: ThrifthermCoordinator, data: dict[str, Any]) -> None:
         ("control_mode", coord.control_modes),
         ("boiler_control_mode", coord.boiler_control_modes),
         ("room_control_mode", coord.room_control_modes),
+        ("schedule_choice", coord.schedule_choices),
     ):
         if data.get(key) in allowed:
             setattr(coord, key, data[key])
@@ -272,6 +273,7 @@ def to_store(coord: ThrifthermCoordinator) -> dict[str, Any]:
         "away_return_ts": coord.away_return_ts,
         "away_return_provisional": coord.away_return_provisional,
         "mode": coord.mode,
+        "schedule_choice": coord.schedule_choice,
         "control_mode": coord.control_mode,
         # a boiler addressed through entities still holds what the control sent (see the coordinator)
         "boiler_entities_held": coord._boiler_entities_released is False,

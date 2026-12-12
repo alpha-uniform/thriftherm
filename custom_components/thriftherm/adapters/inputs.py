@@ -1240,6 +1240,11 @@ class SnapshotBuilder:
             return reading, f"weather:{weather.entity_id}", rh
         return SensorReading.missing(None, last_reason), None, rh
 
+    @staticmethod
+    def _on_second(cfg: RoomConfig) -> RoomConfig:
+        """The room on its second schedule: that in place of the usual one, where it has one."""
+        return replace(cfg, schedule_entity=cfg.second_schedule_entity) if cfg.second_schedule_entity else cfg
+
     # ------------------------------------------------------------------ build
     def build(
         self,
@@ -1251,7 +1256,9 @@ class SnapshotBuilder:
         room_temps: Mapping[str, Mapping[str, float]],
         setting_changes: Mapping[str, SettingChange] | None = None,
         settings_watched_since_ts: float | None = None,
+        second_schedule: bool = False,
     ) -> HeatingSnapshot:
+        """`second_schedule`: rooms with a second schedule follow it instead of their usual one."""
         now = dt_util.utcnow()
         local_now = dt_util.as_local(now)
         changes = setting_changes or {}
@@ -1267,7 +1274,7 @@ class SnapshotBuilder:
                 ),
                 thermostat_change=changes.get(cfg.climate_entity) if cfg.climate_entity else None,
             )
-            for cfg in self.rooms
+            for cfg in (tuple(map(self._on_second, self.rooms)) if second_schedule else self.rooms)
         }
         outdoor, outdoor_source, outdoor_rh = self._outdoor(now)
         return HeatingSnapshot(
@@ -1299,6 +1306,8 @@ class SnapshotBuilder:
                 watched.add(cfg.schedule_entity)
             if cfg.cooling_schedule_entity:
                 watched.add(cfg.cooling_schedule_entity)
+            if cfg.second_schedule_entity:
+                watched.add(cfg.second_schedule_entity)
         # The gas meter and the pump say when the burner runs. A short burn lasts about
         # as long as one update cycle, so waiting for the next cycle loses it - and a lost
         # burn is a lost cycling signal. Both are quiet while the burner is off.

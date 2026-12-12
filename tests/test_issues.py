@@ -319,3 +319,18 @@ def test_every_issue_raised_has_its_wording_in_both_languages():
     for name in ("strings.json", "translations/en.json", "translations/de.json"):
         worded = json.loads((component / name).read_text(encoding="utf-8"))["issues"]
         assert keys <= set(worded), (name, keys - set(worded))
+
+
+def test_a_missing_on_second_schedule_is_a_repair(monkeypatch):
+    """Deleted or renamed, the room would keep its usual schedule on the second without a word."""
+    clock = [1_000_000.0]
+    monkeypatch.setattr(issues.time, "time", lambda: clock[0])
+    hass = SimpleNamespace(states=_States())
+    coord = _heat_pump_rooms("wohnzimmer", 0.9)
+    coord.builder.rooms[0].second_schedule_entity = "schedule.zweiter"
+    issues.detect(hass, coord)
+    clock[0] += issues.SCHEDULE_MISSING_GRACE_S + 1
+    found = issues.detect(hass, coord)
+    assert found["second_schedule_missing_wohnzimmer"] == {
+        "translation_key": "schedule_missing", "room": "Wohnzimmer", "entity_id": "schedule.zweiter",
+    }

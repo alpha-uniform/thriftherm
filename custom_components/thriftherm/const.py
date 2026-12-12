@@ -286,6 +286,11 @@ CONF_COOL_FLOOR_TEMP: Final = "cool_floor_temp"
 CONF_HEAT_PUMP_COOL_SHORTFALL: Final = "heat_pump_cool_shortfall"  # a room that stays too warm: turned up, or quiet
 CONF_HEAT_PUMP_COOL_FAN_STAGE: Final = "heat_pump_cool_fan_stage"
 CONF_ROOM_COOLING_SCHEDULE_ENTITY: Final = "cooling_schedule_entity"
+# a second schedule per room (simon42 #29, 2026-12-12), chosen for all rooms at once: all day at home, holidays, …
+CONF_ROOM_SECOND_SCHEDULE_ENTITY: Final = "second_schedule_entity"
+SCHEDULE_NORMAL: Final = "normal"
+SCHEDULE_SECOND: Final = "second"
+SCHEDULE_CHOICES: Final = [SCHEDULE_NORMAL, SCHEDULE_SECOND]
 # stage 2 (docs/PHASE12_COOLING.md §20): cheap power, and the season chosen by how the rooms behave without heating or cooling
 CONF_COOLING_CHEAP_POWER_ENTITY: Final = "cooling_cheap_power_entity"
 CONF_COOLING_CHEAP_POWER_K: Final = "cooling_cheap_power_k"

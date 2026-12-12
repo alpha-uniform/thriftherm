@@ -674,6 +674,7 @@ def test_restore_keeps_only_allowed_modes_and_valid_values():
             mode="auto", control_mode="shadow", boiler_control_mode="shadow", room_control_mode="shadow",
             control_modes=["off", "shadow"], boiler_control_modes=["off", "shadow", "active"], room_control_modes=["off", "shadow"],
             modes=["auto", "boiler_only", "off", "away"],  # no heat pump
+            schedule_choice="normal", schedule_choices=["normal"],  # no room with a second schedule
         )
 
     future = time.time() + 3600

@@ -106,6 +106,7 @@ class RoomConfig:
     drying_automatic: bool = True  # False: a drying starts with the button only, not by the humidity after a shower
     schedule_entity: str | None = None  # weekly schedule helper, replaces the text windows
     preheat_max_s: float | None = None  # longest preheat; set, the room also calls up to the end of its block
+    second_schedule_entity: str | None = None  # a second weekly schedule helper, chosen with select.schedule
     cooling_schedule_entity: str | None = None  # weekly schedule helper of its cooling comfort (docs/PHASE12_COOLING.md)
     lead_k: float = 0.5  # asked of its thermostat above the target while the boiler runs for it (heat_call.lead_k)
     slow_heat_up: bool = False  # it may heat up slowly: it never drives the flow above the other rooms' (plan Abgleich §6a)

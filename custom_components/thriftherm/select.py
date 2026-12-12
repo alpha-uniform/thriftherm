@@ -20,6 +20,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ThrifthermConfigEntry, a
         entities.append(ControlSelect(coordinator, "midea_control", "mdi:heat-pump-outline", ""))
     if coordinator.cooling_allowed:
         entities.append(SeasonSelect(coordinator))
+    if len(coordinator.schedule_choices) > 1:
+        entities.append(ScheduleSelect(coordinator))
     async_add_entities(entities)
 
 
@@ -61,6 +63,29 @@ class SeasonSelect(SettingEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         await self.coordinator.async_set_season(option)
         self.async_write_ha_state()
+
+
+class ScheduleSelect(SettingEntity, SelectEntity):
+    """Normal or second: rooms with a second schedule follow it, the others their usual one."""
+
+    _attr_translation_key = "schedule"
+    _attr_icon = "mdi:calendar-star"
+
+    def __init__(self, coordinator: ThrifthermCoordinator) -> None:
+        super().__init__(coordinator, "schedule")
+        self.suggest_english_entity_id()
+
+    @property
+    def options(self) -> list[str]:
+        return self.coordinator.schedule_choices
+
+    @property
+    def current_option(self) -> str:
+        return self.coordinator.schedule_choice
+
+    async def async_select_option(self, option: str) -> None:
+        self.coordinator.set_schedule_choice(option)
+        await self.coordinator.async_refresh()  # the rooms follow the other schedule at once
 
 
 class ModeSelect(SettingEntity, SelectEntity):

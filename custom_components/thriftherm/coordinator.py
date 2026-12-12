@@ -47,6 +47,9 @@ from .const import (
     HEAT_PUMP_PLAN_COOL,
     SEASON_AUTO,
     SEASON_COOLING,
+    SCHEDULE_CHOICES,
+    SCHEDULE_SECOND,
+    SCHEDULE_NORMAL,
     SEASON_HEATING,
     BOILER_REPORTS_FAULT,
     CONF_BOILER_FLOW_TEMP,
@@ -410,6 +413,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.config: dict[str, Any] = {**entry.data, **entry.options}
         self.builder = SnapshotBuilder(hass, self.config)
         self.mode: str = MODE_AUTO
+        self.schedule_choice: str = SCHEDULE_NORMAL  # normal or the rooms' second schedule (select.schedule)
         self.plan_log = PlanLog()
         self.heat_pump_tracker = HeatPumpTracker()
         self._last_cheaper: str | None = None
@@ -1271,6 +1275,19 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except Exception:  # showing must not break the action or the cycle
                 _LOGGER.exception("thriftherm: could not show the away state")
 
+    @property
+    def schedule_choices(self) -> list[str]:
+        """Normal and second, where a room has a second schedule; normal alone otherwise."""
+        return SCHEDULE_CHOICES if any(r.second_schedule_entity for r in self.builder.rooms) else [SCHEDULE_NORMAL]
+
+    def set_schedule_choice(self, choice: str) -> None:
+        if choice not in self.schedule_choices:
+            raise ValueError(f"schedule {choice} not offered")
+        if choice != self.schedule_choice:
+            _LOGGER.info("thriftherm: schedule changed %s -> %s", self.schedule_choice, choice)
+            self.schedule_choice = choice
+            self._store_dirty = True
+
     def set_mode(self, mode: str) -> None:
         if mode not in self.modes:
             raise ValueError(f"mode {mode} not offered")
@@ -1768,6 +1785,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 room_temps=self.room_temps,
                 setting_changes=self._setting_changes,
                 settings_watched_since_ts=self._settings_watched_since_ts,
+                second_schedule=self.schedule_choice == SCHEDULE_SECOND,
             )
             self._track_setpoints()  # the build looked the valves up anew
             self._control_memory_before = self.control_memory  # the heat pump decision moves it on as if its command went through

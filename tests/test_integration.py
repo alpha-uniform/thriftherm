@@ -603,6 +603,58 @@ async def test_room_temperature_numbers_and_schedule_helper(hass: HomeAssistant,
     assert float(target.state) == 22.0 and target.attributes["reason"] == "schedule_comfort"
 
 
+async def test_on_second_at_home_follows_the_second_schedule_and_stays_chosen_over_a_restart(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Second schedule: rooms with one follow it, the others their usual one (simon42 #29)."""
+    _set_states(hass)
+    far_ahead = (dt_util.now() + timedelta(days=2)).isoformat()
+    hass.states.async_set("schedule.bath", "off", {"next_event": far_ahead})
+    hass.states.async_set("schedule.bath_on_second", "on", {"temperature": 22.0, "next_event": far_ahead})
+    data = _entry_data()
+    data[CONF_ROOMS][0]["schedule_entity"] = "schedule.bath"
+    data[CONF_ROOMS][0]["second_schedule_entity"] = "schedule.bath_on_second"
+    entry = MockConfigEntry(domain=DOMAIN, data=data, unique_id=DOMAIN, title="Thriftherm")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    choice = hass.states.get("select.thriftherm_schedule")
+    assert choice is not None and choice.state == "normal"
+    assert choice.attributes["options"] == ["normal", "second"]
+    target = hass.states.get("sensor.thriftherm_badezimmer_target_temperature")
+    assert float(target.state) == 17.0
+
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": "select.thriftherm_schedule", "option": "second"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    target = hass.states.get("sensor.thriftherm_badezimmer_target_temperature")
+    assert float(target.state) == 22.0 and target.attributes["reason"] == "schedule_comfort"
+    assert target.attributes["schedule_entity"] == "schedule.bath_on_second"
+    assert "schedule.bath_on_second" in entry.runtime_data.builder.watched_entities()
+
+    await entry.runtime_data.async_save_store(force=True)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("select.thriftherm_schedule").state == "second"
+
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": "select.thriftherm_schedule", "option": "normal"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert float(hass.states.get("sensor.thriftherm_badezimmer_target_temperature").state) == 17.0
+
+
+async def test_without_a_second_schedule_in_any_room_there_is_no_schedule_choice(hass: HomeAssistant) -> None:
+    _set_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data=_entry_data(), unique_id=DOMAIN, title="Thriftherm")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("select.thriftherm_schedule") is None
+
+
 async def test_district_heating_creates_no_boiler_control(hass: HomeAssistant) -> None:
     """District heating has no boiler of ours to address, so none of it may appear."""
     _set_states(hass)
@@ -1155,6 +1207,7 @@ async def test_the_boiler_control_is_told_how_long_each_rooms_target_has_stood(h
 _HA_ATTRIBUTES = {"friendly_name", "icon", "device_class", "unit_of_measurement", "state_class", "options", "supported_features", "restored", "min", "max", "step", "mode"}
 # a climate's own, named by Home Assistant (every room has a room climate since 2026-11-17)
 _HA_ATTRIBUTES |= {"hvac_modes", "min_temp", "max_temp", "target_temp_step", "current_temperature", "temperature", "hvac_action"}
+_HA_ATTRIBUTES |= {"temperature_unit"}  # since Home Assistant 2026.12
 
 
 async def test_every_attribute_has_a_translated_name(hass: HomeAssistant) -> None:
@@ -2163,7 +2216,11 @@ async def test_a_room_device_from_before_becomes_a_child_device_and_keeps_its_id
         model="Room",
         via_device_id=hub.id,
     )
-    dev_reg.async_update_device(old.id, name_by_user="Thriftherm", area_id="wohnzimmer")
+    from homeassistant.helpers import area_registry as ar
+
+    area = ar.async_get(hass).async_get_or_create("Wohnzimmer")  # Home Assistant 2026.12 takes only an area that exists
+    assert area.id == "wohnzimmer"
+    dev_reg.async_update_device(old.id, name_by_user="Thriftherm", area_id=area.id)
     # as after the restart that installs the update: the devices of the old run are no longer live
     dev_reg.async_config_entry_unloaded(entry.entry_id)
     _set_states(hass)

@@ -75,6 +75,8 @@ Two protections apply on top, always:
 
 Each room can use a Home Assistant **schedule helper** (*Settings → Devices & services → Helpers → Schedule*). Its blocks are the comfort periods. A block with a `temperature` attribute uses that instead of the comfort temperature. Rooms without a helper use the time ranges from the room options.
 
+**Second schedule.** A room can get a second schedule helper (room options, under *Comfort windows without a schedule helper, longest preheat, second schedule*), for instance for days you are at home all day. With the select *Schedule* on *Second schedule*, every room with such a helper follows it, the others keep their usual one. When it applies is up to you: by hand or by an automation, for instance from a calendar. The select appears once a room has a second schedule, and it stays over a restart. For days away the mode *Away* is there.
+
 ### Without a fixed schedule
 
 If you would rather adjust by hand than by the clock:

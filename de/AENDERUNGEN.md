@@ -4,6 +4,10 @@
 
 Seit 0.7.0 ist die Konfiguration bei Version 4, von 0.5.0 bis 0.6.8 war sie bei Version 3.
 
+## 0.9.1 – 2026-12-12
+
+- Neu: zweiter Zeitplan je Raum, etwa für Tage ganztags zu Hause; die Auswahl *Zeitplan* schaltet alle Räume auf einmal um, von Hand oder per Automation.
+
 ## 0.9.0 – 2026-12-11
 
 - Neu: Abgleich-Lauf per Knopf oder Dienst. In einer Nacht sucht Thriftherm den Vorlauf, mit dem der kritische Raum gerade noch hinkommt, und setzt die Linie dieses Raums auf Probe. Mit `at_once` beginnt er sofort statt um 22 Uhr; kalte Räume dürfen sich vorher bis zu 6 Stunden aufwärmen.
