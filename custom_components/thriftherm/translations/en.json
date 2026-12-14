@@ -3954,6 +3954,10 @@
     "evaluation_failing": {
       "title": "Thriftherm cannot evaluate: nothing is controlled",
       "description": "Several cycles in a row failed with: {error}\n\nThriftherm sends no commands meanwhile; the boiler falls back to its own controller or knob, thermostats and valves keep what they last got. This message goes away by itself once a cycle runs again. If it stays, download the diagnostics (Settings → Devices & services → Thriftherm → ⋮) and open an issue with the log lines of custom_components.thriftherm."
+    },
+    "price_sensor_unusable": {
+      "title": "Price sensor gives no usable value",
+      "description": "{sensor} has given no usable price for half an hour (unavailable, not a number, another unit or out of range). Thriftherm uses the typed price of {price} €/kWh meanwhile. Check the sensor, or clear it in the price options."
     }
   },
   "exceptions": {

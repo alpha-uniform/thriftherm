@@ -3954,6 +3954,10 @@
     "evaluation_failing": {
       "title": "Thriftherm kann nicht auswerten: nichts wird gesteuert",
       "description": "Mehrere Zyklen in Folge sind gescheitert mit: {error}\n\nThriftherm sendet so lange keine Befehle; die Therme fällt auf ihren eigenen Regler oder Drehknopf zurück, Thermostate und Ventile behalten, was sie zuletzt bekommen haben. Die Meldung verschwindet von selbst, sobald ein Zyklus wieder läuft. Bleibt sie, lade die Diagnose herunter (Einstellungen → Geräte & Dienste → Thriftherm → ⋮) und öffne ein Issue mit den Logzeilen von custom_components.thriftherm."
+    },
+    "price_sensor_unusable": {
+      "title": "Preissensor liefert keinen brauchbaren Wert",
+      "description": "{sensor} liefert seit einer halben Stunde keinen brauchbaren Preis (nicht verfügbar, keine Zahl, andere Einheit oder außerhalb des Bereichs). Thriftherm rechnet so lange mit dem eingetragenen Preis von {price} €/kWh. Prüfe den Sensor oder leere das Feld in den Preis-Optionen."
     }
   },
   "exceptions": {
