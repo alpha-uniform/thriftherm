@@ -351,7 +351,8 @@ def test_the_valve_memory_is_read_back_for_the_valves_still_configured():
     coord = SimpleNamespace(builder=SimpleNamespace(rooms=rooms), valve_ctrl_memory={})
     data = {"valve_ctrl_memory": {BAD_VALVE: {"external_c": 20.4}, "climate.gone": {"external_c": 19.0}}}
     persistence._restore_valves(coord, data)
-    assert coord.valve_ctrl_memory == {BAD_VALVE: ValveMemory(external_c=20.4)}
+    # stored without `given_back`: by a version before 0.9.4, read as handed back (tests/test_valve_idle_open.py)
+    assert coord.valve_ctrl_memory == {BAD_VALVE: ValveMemory(external_c=20.4, given_back=("*",))}
 
 
 # ------------------------------------------------------------------ review 2026-11-15
@@ -1117,6 +1118,75 @@ async def test_leaving_active_room_control_hands_back_with_what_was_sent_to_ever
     coordinator.set_room_control_mode("shadow")
     await hass.async_block_till_done()
     assert seen == {"badezimmer": 21.5, "wohnzimmer": 19.0}
+
+
+async def test_a_hand_back_is_kept_with_the_valves_until_thriftherm_is_back(hass, freezer) -> None:
+    """14.12.2026: what a valve shows after a hand-back is told from a person's by this mark, kept in the store."""
+    from .test_hand import _cycle
+
+    coordinator, _, _ = await _direct(hass, freezer)
+    await _cycle(hass, coordinator, freezer, 70)
+    assert coordinator.valve_ctrl_memory and not any(m.given_back for m in coordinator.valve_ctrl_memory.values())
+    coordinator.set_room_control_mode("shadow")
+    await hass.async_block_till_done()
+    assert all(m.given_back for m in coordinator.valve_ctrl_memory.values())
+    stored = persistence_of(coordinator)["valve_ctrl_memory"]
+    assert all(m["given_back"] for m in stored.values())
+    coordinator.set_room_control_mode("active")
+    await _cycle(hass, coordinator, freezer, 70)
+    # back, the plan takes the mark off; it goes into the memory with the plan's writes (this valve answers none)
+    planned = [coordinator._valve_memory_next[v] for v in coordinator.direct_valves]
+    assert planned and not any(m.given_back for m in planned)
+
+
+async def test_a_hand_back_for_a_reload_whose_setup_fails_is_in_the_store(hass, freezer, monkeypatch, hass_storage) -> None:
+    """The run before saved its store as it was unloaded, before the valves went back: the next start found no mark."""
+    from homeassistant.exceptions import ConfigEntryNotReady
+
+    from custom_components.thriftherm.const import STORAGE_KEY
+    from custom_components.thriftherm.coordinator import ThrifthermCoordinator
+
+    from .test_hand import _cycle
+
+    coordinator, _, _ = await _direct(hass, freezer)
+    await _cycle(hass, coordinator, freezer, 70)
+    entry = coordinator.config_entry
+
+    async def _fails(self) -> None:
+        raise ConfigEntryNotReady("gone")
+
+    monkeypatch.setattr(ThrifthermCoordinator, "async_config_entry_first_refresh", _fails)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    monkeypatch.undo()
+    stored = hass_storage[f"{STORAGE_KEY}.{entry.entry_id}"]["data"]["valve_ctrl_memory"]
+    assert stored and all(m["given_back"] for m in stored.values())
+
+
+async def test_a_cycle_still_sending_leaves_a_valve_handed_back_meanwhile_alone(hass, freezer) -> None:
+    """Third review: the memory it had planned before went over the mark, and its writes over what was given back."""
+    from custom_components.thriftherm.engines import valve_plan
+    from custom_components.thriftherm.engines.valve_plan import ValveMemory, ValvePlan
+
+    from .test_hand import _cycle
+
+    coordinator, _, _ = await _direct(hass, freezer)
+    await _cycle(hass, coordinator, freezer, 70)
+    valve = next(iter(coordinator.valve_ctrl_memory))
+    planned = {valve: ValvePlan(valve, "external", "ok")}
+    coordinator._valve_memory_next = {valve: ValveMemory(external_c=1.0)}
+    await coordinator.async_hand_back_valves()  # as a stop does it, while the cycle hangs
+    marked = coordinator.valve_ctrl_memory[valve]
+    assert marked.given_back
+    await coordinator._async_send_valves(planned, 0.0)
+    assert coordinator.valve_ctrl_memory[valve] == marked
+    assert valve_plan.handed_back(marked, ()) == marked
+
+
+def persistence_of(coordinator) -> dict:
+    from custom_components.thriftherm import persistence
+
+    return persistence.to_store(coordinator)
 
 
 def test_the_room_climate_speaks_the_native_names_and_the_old_ones_only_where_home_assistant_has_no_others():

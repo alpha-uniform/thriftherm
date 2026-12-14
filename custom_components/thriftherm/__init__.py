@@ -265,6 +265,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ThrifthermConfigEntry) -
         if before is not None:
             with suppress(Exception):
                 await before.async_hand_back_valves()  # this run never starts: nobody drives the valves
+                # with the store: the next start tells this hand-back from a person's values by it (14.12.2026)
+                await before.async_save_store(force=True)
         if parked is not None:
             await parked[1]()  # this run never starts: the unit is left to nobody, as on a disable
         elif coordinator.control_mode == CTRL_ACTIVE:

@@ -4,6 +4,11 @@
 
 Seit 0.7.0 ist die Konfiguration bei Version 4, von 0.5.0 bis 0.6.8 war sie bei Version 3.
 
+## 0.9.4 – 2026-12-14
+
+- Behoben: Direkt gesteuerte Ventile bekamen nach einem Neustart von Home Assistant die Ruhestellung der vorherigen Integration zurück, blieben offen und meldeten „Ventil schließt nicht ganz“.
+- Behoben: Nach einem Neustart, während ein Ventil gedrosselt war, öffnete es nie wieder weiter als bis zu der Öffnung, die die vorherige Integration hinterlassen hatte.
+
 ## 0.9.3 – 2026-12-14
 
 - Neu: Kommt ein Preis aus einem Sensor, wechselt die günstigere Wärmequelle erst, wenn der Wechsel eine halbe Stunde besteht; ein Börsenpreis lässt die Wärmepumpe nicht mehr im Viertelstundentakt umschalten.

@@ -172,11 +172,15 @@ def test_an_opening_below_full_that_is_no_pair_stays_the_persons(opening, closin
     assert OPENING not in sent and mem.opening_left is None
 
 
-def test_heating_along_in_the_cycle_of_the_reset_the_limit_counts_from_fully_open():
-    """Not from the 30 % still shown: they became the most the valve ever got."""
+def test_heating_along_as_the_valve_is_taken_over_the_limit_counts_from_fully_open():
+    """Not from the 30 % still shown: they became the most the valve ever got. The limit follows once the valve shows
+    it is fully open (14.12.2026: both in one cycle and both lost, the 30 % were the top after all)."""
     v = view(opening_shown=30.0, closing_shown=70.0)
     plan, mem = vp.plan(v, ValveMemory(), room_c=20.9, room_fresh=True, now_ts=NOW, join_deficit_k=0.2)
-    assert [w.value for w in plan.writes if w.entity_id == OPENING] == [100.0, 50.0]
+    assert [w.value for w in plan.writes if w.entity_id == OPENING] == [100.0]
+    v = view(opening_shown=100.0, closing_shown=100.0)
+    plan, mem = vp.plan(v, mem, room_c=20.9, room_fresh=True, now_ts=NOW + MIN, join_deficit_k=0.2)
+    assert [w.value for w in plan.writes if w.entity_id == OPENING] == [50.0]
     assert mem.opening_before == 100.0
 
 
@@ -215,3 +219,427 @@ def test_a_pair_taken_for_a_persons_top_before_is_found_while_thriftherm_limits_
     assert sent == {OPENING: 100.0}
     back = {w.entity_id: w.value for w in vp.hand_back(view(opening_shown=100.0, closing_shown=100.0), mem)}
     assert back == {OPENING: 50.0, CLOSING: 50.0}
+
+
+
+# --- Thriftherm back at a valve it handed back (reported 14.12.2026) --------------------------------------------------
+# Home Assistant stopping, Thriftherm gives a valve back what it had (`hand_back`) and keeps its memory. Started again,
+# the valve shows those values: taken for a person's, the valve did not shut at rest any more ("Ventil schließt nicht
+# ganz"), and one restarted while limited never opened further than the opening it was left with.
+
+
+def _run(shown: dict, mem: ValveMemory, at: float, **kw):
+    """One cycle; `shown` is moved on by what was written, as a valve answering at once."""
+    plan, mem = vp.plan(view(**shown), mem, room_c=kw.pop("room_c", 21.0), room_fresh=True, now_ts=at, **kw)
+    sent = {w.entity_id: w.value for w in plan.writes}
+    for entity, key in ((OPENING, "opening_shown"), (CLOSING, "closing_shown")):
+        if entity in sent:
+            shown[key] = sent[entity]
+    return sent, mem
+
+
+def _stop(shown: dict, mem: ValveMemory, arrived: tuple[str, ...] = (OPENING, CLOSING)) -> ValveMemory:
+    """Thriftherm goes as the coordinator does it: the hand-back goes out, of which `arrived` reaches the valve, and
+    the memory is kept as handed back, through the store."""
+    writes = vp.hand_back(view(**shown), mem)
+    for w in writes:
+        if w.entity_id in arrived:
+            shown["opening_shown" if w.entity_id == OPENING else "closing_shown"] = w.value
+    return ValveMemory.from_storage(vp.handed_back(mem, writes).to_storage())
+
+
+def _taken_over(opening: float = 100.0, closing: float = 70.0) -> tuple[dict, ValveMemory]:
+    shown = {"opening_shown": opening, "closing_shown": closing}
+    _, mem = _run(shown, ValveMemory(), NOW)
+    _, mem = _run(shown, mem, NOW + MIN)
+    assert shown == {"opening_shown": 100.0, "closing_shown": 100.0}
+    return shown, mem
+
+
+def _limited(shown: dict, mem: ValveMemory) -> ValveMemory:
+    sent, mem = _run(shown, mem, NOW + 2 * MIN, room_c=20.9, join_deficit_k=0.05)
+    assert sent == {OPENING: 20.0}
+    return mem
+
+
+def _given_back(shown: dict, mem: ValveMemory) -> dict:
+    return {w.entity_id: w.value for w in vp.hand_back(view(**shown), mem)}
+
+
+def test_what_was_given_back_at_a_restart_is_shut_again_and_no_persons():
+    shown, mem = _taken_over()
+    mem = _stop(shown, mem)
+    assert shown["closing_shown"] == 70.0
+    sent, mem = _run(shown, mem, NOW + 10 * MIN)
+    assert sent == {CLOSING: 100.0} and not mem.closing_by_hand and not mem.given_back
+    for minute in (11, 12, 60):
+        sent, mem = _run(shown, mem, NOW + minute * MIN)
+        assert sent == {} and not mem.closing_by_hand
+    assert _given_back(shown, mem) == {CLOSING: 70.0}  # and at the next stop it goes back again
+
+
+def test_shutting_again_after_a_restart_goes_out_once_more_where_it_did_not_arrive_but_not_every_minute():
+    shown, mem = _taken_over()
+    mem = _stop(shown, mem)
+    deaf = dict(shown)
+    sent, mem = _run(dict(deaf), mem, NOW + 10 * MIN)
+    assert sent == {CLOSING: 100.0}
+    sent, mem = _run(dict(deaf), mem, NOW + 11 * MIN)
+    assert sent == {} and not mem.closing_by_hand
+    sent, mem = _run(dict(deaf), mem, NOW + 16 * MIN)
+    assert sent == {CLOSING: 100.0}
+
+
+def test_the_position_at_rest_of_the_newer_names_is_shut_again_after_a_restart():
+    """A TRVZBT: its position at rest shuts at 0, its opening has another name."""
+    caps = replace(_caps("idle_valve_position"), opening="number.ventil_heating_valve_position")
+    mem = ValveMemory()
+    _, mem = vp.plan(view(caps=caps, opening_shown=100.0, closing_shown=37.0), mem, room_c=21.0, room_fresh=True, now_ts=NOW)
+    at_rest = view(caps=caps, opening_shown=100.0, closing_shown=0.0)
+    _, mem = vp.plan(at_rest, mem, room_c=21.0, room_fresh=True, now_ts=NOW + MIN)
+    writes = vp.hand_back(at_rest, mem)
+    assert {w.entity_id: w.value for w in writes} == {caps.closing: 37.0}
+    mem = ValveMemory.from_storage(vp.handed_back(mem, writes).to_storage())
+    plan, mem = vp.plan(replace(at_rest, closing_shown=37.0), mem, room_c=21.0, room_fresh=True, now_ts=NOW + 10 * MIN)
+    assert {w.entity_id: w.value for w in plan.writes} == {caps.closing: 0.0} and not mem.closing_by_hand
+
+
+def test_a_pair_given_back_at_a_restart_is_taken_over_again():
+    shown, mem = _taken_over(30.0, 70.0)
+    mem = _stop(shown, mem)
+    assert shown == {"opening_shown": 30.0, "closing_shown": 70.0}
+    sent, mem = _run(shown, mem, NOW + 10 * MIN)
+    assert sent == {CLOSING: 100.0, OPENING: 100.0} and not mem.closing_by_hand
+    sent, mem = _run(shown, mem, NOW + 11 * MIN)
+    assert sent == {} and mem.opening_reset_ts is None
+    assert _given_back(shown, mem) == {OPENING: 30.0, CLOSING: 70.0}
+
+
+@pytest.mark.parametrize("arrived", [(OPENING, CLOSING), (OPENING,)])
+@pytest.mark.parametrize("away_min", [1, 30])
+def test_a_restart_while_the_valve_is_limited_does_not_leave_it_at_the_opening_given_back(arrived, away_min):
+    """Stopped while heating along, the valve got back the 30 % it was left with; started again, that was taken for a
+    person's top and the valve never opened further than 30 % again."""
+    shown, mem = _taken_over(30.0, 70.0)
+    mem = _limited(shown, mem)
+    mem = _stop(shown, mem, arrived)
+    assert shown["opening_shown"] == 30.0
+    at = NOW + (2 + away_min) * MIN
+    for minute in range(7):  # still heating along: shut at rest again and back at its limit, 5 minutes on at the latest
+        _, mem = _run(shown, mem, at + minute * MIN, room_c=20.9, join_deficit_k=0.05)
+    assert shown == {"opening_shown": 20.0, "closing_shown": 100.0}
+    assert mem.opening_before == 100.0 and not mem.closing_by_hand
+    for minute in range(3):  # heating along is over: fully open, not the 30 % given back
+        _, mem = _run(shown, mem, at + (30 + minute) * MIN)
+    assert shown == {"opening_shown": 100.0, "closing_shown": 100.0}
+    assert _given_back(shown, mem) == {OPENING: 30.0, CLOSING: 70.0}
+
+
+def test_a_restart_right_after_heating_along_ended_opens_the_valve_fully():
+    shown, mem = _taken_over(30.0, 70.0)
+    mem = _limited(shown, mem)
+    mem = _stop(shown, mem)
+    sent, mem = _run(shown, mem, NOW + 3 * MIN)  # no heating along any more
+    assert shown == {"opening_shown": 100.0, "closing_shown": 100.0}
+
+
+def test_an_opening_given_back_alone_at_a_stop_is_opened_fully_again():
+    """The stop cut off before the position at rest went back: the valve shuts, and shows the opening it was left with."""
+    shown, mem = _taken_over(30.0, 70.0)
+    mem = _stop(shown, mem, (OPENING,))
+    assert shown == {"opening_shown": 30.0, "closing_shown": 100.0}
+    sent, mem = _run(shown, mem, NOW + 30 * MIN)
+    assert sent == {OPENING: 100.0}
+    sent, mem = _run(shown, mem, NOW + 31 * MIN)
+    assert sent == {} and mem.opening_reset_ts is None
+    assert _given_back(shown, mem) == {OPENING: 30.0, CLOSING: 70.0}
+
+
+def test_the_controllers_own_opening_goes_out_anew_after_a_restart():
+    """Way d: the controller's opening was on the valve, the stop put it to what it had. Not compared with what the
+    valve shows, the controller's 100 % never went out again (found reviewing the report)."""
+    shown = {"opening_shown": 30.0, "closing_shown": 70.0}
+    _, mem = _run(shown, ValveMemory(), NOW, opening=100.0)
+    _, mem = _run(shown, mem, NOW + MIN, opening=100.0)
+    assert shown == {"opening_shown": 100.0, "closing_shown": 100.0}
+    mem = _stop(shown, mem)
+    assert shown == {"opening_shown": 30.0, "closing_shown": 70.0}
+    _, mem = _run(shown, mem, NOW + 10 * MIN, opening=100.0)
+    assert shown == {"opening_shown": 100.0, "closing_shown": 100.0}
+    assert _given_back(shown, mem) == {OPENING: 30.0, CLOSING: 70.0}
+
+
+def test_the_value_it_had_set_by_a_person_while_thriftherm_runs_stays():
+    """The very value from before Thriftherm is what a person is likeliest to set: theirs, without a hand-back between."""
+    shown, mem = _taken_over(30.0, 70.0)
+    shown.update(closing_shown=70.0)
+    for minute in (10, 11, 12):
+        sent, mem = _run(shown, mem, NOW + minute * MIN)
+        assert sent == {} and mem.closing_by_hand
+    shown.update(opening_shown=30.0)
+    for minute in (20, 21, 30):
+        sent, mem = _run(shown, mem, NOW + minute * MIN)
+        assert sent == {} and shown == {"opening_shown": 30.0, "closing_shown": 70.0}
+
+
+def test_a_persons_position_at_rest_outlasts_a_restart():
+    shown, mem = _taken_over()
+    shown.update(closing_shown=70.0)  # by hand, the value it had
+    _, mem = _run(shown, mem, NOW + 10 * MIN)
+    assert mem.closing_by_hand
+    mem = _stop(shown, mem)  # nothing goes back: it is the person's
+    sent, mem = _run(shown, mem, NOW + 20 * MIN)
+    assert sent == {} and mem.closing_by_hand and shown["closing_shown"] == 70.0
+
+
+def test_a_persons_top_equal_to_the_opening_left_outlasts_a_restart():
+    """Nothing went back for the opening (it was not fully open): what it shows after the start is the person's still."""
+    shown, mem = _taken_over(30.0, 70.0)
+    shown.update(opening_shown=30.0)  # by hand, the very opening it was left with
+    _, mem = _run(shown, mem, NOW + 10 * MIN)
+    mem = _stop(shown, mem)
+    assert shown == {"opening_shown": 30.0, "closing_shown": 70.0}
+    sent, mem = _run(shown, mem, NOW + 20 * MIN)
+    assert sent == {CLOSING: 100.0} and shown["opening_shown"] == 30.0
+    sent, mem = _run(shown, mem, NOW + 21 * MIN)
+    assert sent == {} and shown["opening_shown"] == 30.0
+
+
+def test_a_position_at_rest_set_by_hand_in_the_last_minute_before_a_stop_is_the_persons():
+    """Set to the value it had, and Home Assistant stopped before a cycle saw it: nothing went back for it."""
+    shown, mem = _taken_over()
+    shown.update(closing_shown=70.0)
+    mem = _stop(shown, mem)
+    sent, mem = _run(shown, mem, NOW + 10 * MIN)
+    assert sent == {} and mem.closing_by_hand
+
+
+def test_a_second_hand_back_that_writes_nothing_keeps_what_the_first_wrote():
+    shown, mem = _taken_over()
+    writes = vp.hand_back(view(**shown), mem)
+    mem = vp.handed_back(mem, writes)
+    mem = vp.handed_back(mem, ())
+    assert mem.given_back == (CLOSING,)
+
+
+def test_a_value_set_while_thriftherm_was_away_is_the_persons():
+    shown, mem = _taken_over(30.0, 70.0)
+    mem = _stop(shown, mem)
+    shown.update(opening_shown=60.0, closing_shown=80.0)  # set by hand before the start
+    for minute in (30, 31, 40):
+        sent, mem = _run(shown, mem, NOW + minute * MIN)
+        assert sent == {} and shown == {"opening_shown": 60.0, "closing_shown": 80.0}
+    assert mem.closing_by_hand
+
+
+def test_a_persons_top_set_after_the_take_over_is_no_pair_after_a_restart():
+    """Taken over at 100/60, no pair. The person's top of 40 %, set later, happens to equal the 40 % the valve stood
+    open at rest: after a restart it is not taken for a pair and opened fully."""
+    shown, mem = _taken_over(100.0, 60.0)
+    shown.update(opening_shown=40.0)
+    _, mem = _run(shown, mem, NOW + 10 * MIN)
+    mem = _stop(shown, mem)
+    assert shown == {"opening_shown": 40.0, "closing_shown": 60.0}
+    sent, mem = _run(shown, mem, NOW + 20 * MIN)
+    assert sent == {CLOSING: 100.0} and shown["opening_shown"] == 40.0
+
+
+def test_a_persons_top_goes_back_when_thriftherm_goes_while_it_limits_the_valve():
+    """Not the opening the valve was left with: the person set another since."""
+    shown, mem = _taken_over(30.0, 70.0)
+    shown.update(opening_shown=60.0)
+    _, mem = _run(shown, mem, NOW + 10 * MIN)
+    sent, mem = _run(shown, mem, NOW + 11 * MIN, room_c=20.9, join_deficit_k=0.05)
+    assert sent == {OPENING: 20.0}
+    assert _given_back(shown, mem) == {OPENING: 60.0, CLOSING: 70.0}
+
+
+def test_a_revert_without_a_hand_back_is_not_taken_over_again_and_again():
+    """Something putting the position at rest back to what it had (an automation, the valve itself): a person's, once."""
+    shown, mem = _taken_over()
+    mem = _stop(shown, mem)
+    _, mem = _run(shown, mem, NOW + 10 * MIN)
+    _, mem = _run(shown, mem, NOW + 11 * MIN)  # seen shut
+    writes = 0
+    for minute in range(12, 200):
+        shown.update(closing_shown=70.0 if minute % 2 else 100.0)
+        sent, mem = _run(shown, mem, NOW + minute * MIN)
+        writes += len(sent)
+    assert writes == 0
+
+
+def test_a_memory_of_an_older_version_counts_as_handed_back():
+    """Up to 0.9.3 the hand-back at the stop for the update left no trace, and the value was taken for a person's
+    afterwards: that memory is put right once. A value that is not the one given back stays the person's."""
+    older = {"closing_ts": NOW - 60 * MIN, "closing_before": 70.0, "closing_seen": True, "closing_by_hand": True}
+    shown = {"opening_shown": 100.0, "closing_shown": 70.0}
+    sent, mem = _run(shown, ValveMemory.from_storage(dict(older)), NOW)
+    assert sent == {CLOSING: 100.0} and not mem.closing_by_hand
+    assert "given_back" in mem.to_storage() and ValveMemory.from_storage(mem.to_storage()) == mem
+    shown = {"opening_shown": 100.0, "closing_shown": 85.0}
+    sent, mem = _run(shown, ValveMemory.from_storage(dict(older)), NOW)
+    assert sent == {} and mem.closing_by_hand
+
+
+# --- second review of the same day: what a lost write or a late answer made of it ------------------------------------
+
+
+def _deaf(shown: dict, mem: ValveMemory, at: float, **kw):
+    """One cycle the valve hears nothing of."""
+    return _run(dict(shown), mem, at, **kw)
+
+
+def test_opening_fully_again_after_a_restart_goes_out_once_more_where_it_did_not_arrive():
+    """Its own resend was called off in the same cycle: one lost write and the valve stayed at the opening left."""
+    shown, mem = _taken_over(30.0, 70.0)
+    mem = _stop(shown, mem)
+    sent, mem = _deaf(shown, mem, NOW + 10 * MIN)
+    assert sent == {CLOSING: 100.0, OPENING: 100.0} and mem.opening_reset_ts is not None
+    sent, mem = _deaf(shown, mem, NOW + 11 * MIN)
+    assert sent == {}
+    sent, mem = _run(shown, mem, NOW + 16 * MIN)
+    assert sent == {CLOSING: 100.0, OPENING: 100.0}
+    sent, mem = _run(shown, mem, NOW + 17 * MIN)
+    assert sent == {} and shown == {"opening_shown": 100.0, "closing_shown": 100.0} and not mem.closing_by_hand
+
+
+@pytest.mark.parametrize("still_heating_along", [True, False])
+def test_a_write_lost_after_a_restart_while_limited_does_not_make_the_opening_given_back_the_top(still_heating_along):
+    kw = {"room_c": 20.9, "join_deficit_k": 0.05} if still_heating_along else {}
+    shown, mem = _taken_over(30.0, 70.0)
+    mem = _limited(shown, mem)
+    mem = _stop(shown, mem)
+    at = NOW + 10 * MIN
+    for minute in range(7):  # the valve hears nothing for seven minutes
+        _, mem = _deaf(shown, mem, at + minute * MIN, **kw)
+    assert shown == {"opening_shown": 30.0, "closing_shown": 70.0}
+    for minute in range(7, 20):
+        _, mem = _run(shown, mem, at + minute * MIN, **kw)
+    assert shown == {"opening_shown": 20.0 if still_heating_along else 100.0, "closing_shown": 100.0}
+    for minute in range(40, 43):
+        _, mem = _run(shown, mem, at + minute * MIN)
+    assert shown == {"opening_shown": 100.0, "closing_shown": 100.0}
+
+
+def test_a_limit_waits_for_the_opening_reset_to_arrive():
+    """Both in one cycle and both lost, the opening left was taken for a person's top five minutes later."""
+    shown = {"opening_shown": 30.0, "closing_shown": 70.0}
+    kw = {"room_c": 20.9, "join_deficit_k": 0.05}
+    mem = ValveMemory()
+    for minute in range(7):
+        _, mem = _deaf(shown, mem, NOW + minute * MIN, **kw)
+    assert mem.opening_ts is None and mem.opening_reset_ts is not None
+    for minute in range(7, 14):
+        _, mem = _run(shown, mem, NOW + minute * MIN, **kw)
+    assert shown == {"opening_shown": 20.0, "closing_shown": 100.0} and mem.opening_before == 100.0
+
+
+def test_a_hand_back_answered_only_after_thriftherm_is_back_is_still_no_persons():
+    """The room control left and taken back at once: the first cycle sees the valve as it was, the answer comes after."""
+    shown, mem = _taken_over(30.0, 70.0)
+    late = dict(shown)
+    mem = _stop(late, mem)  # went out, not shown yet
+    sent, mem = _run(shown, mem, NOW + 3 * MIN)
+    assert sent == {} and mem.given_back
+    shown.update(late)
+    assert shown == {"opening_shown": 30.0, "closing_shown": 70.0}
+    sent, mem = _run(shown, mem, NOW + 4 * MIN)
+    assert sent == {CLOSING: 100.0, OPENING: 100.0} and not mem.closing_by_hand and not mem.given_back
+    sent, mem = _run(shown, mem, NOW + 5 * MIN)
+    assert sent == {}
+
+
+def test_a_hand_back_is_waited_for_five_minutes_and_no_longer():
+    """After that the value it had, set by a person, is theirs again: the mark does not stay for good."""
+    shown, mem = _taken_over()
+    lost = dict(shown)
+    mem = _stop(lost, mem)  # never reached the valve
+    for minute in (3, 4, 5, 6, 7, 8):
+        sent, mem = _run(shown, mem, NOW + minute * MIN)
+        assert sent == {}
+    assert not mem.given_back
+    shown.update(closing_shown=70.0)
+    sent, mem = _run(shown, mem, NOW + 9 * MIN)
+    assert sent == {} and mem.closing_by_hand
+
+
+def test_the_wait_for_a_hand_back_starts_only_once_the_valve_runs_again():
+    shown, mem = _taken_over()
+    mem = _stop(shown, mem)
+    off = view(mode="off", **shown)
+    for minute in (10, 20, 30):
+        _, mem = vp.plan(off, mem, room_c=21.0, room_fresh=True, now_ts=NOW + minute * MIN)
+    assert mem.given_back and mem.given_back_ts is None
+    sent, mem = _run(shown, mem, NOW + 31 * MIN)
+    assert sent == {CLOSING: 100.0}
+
+
+def test_a_position_at_rest_not_known_yet_keeps_the_hand_back_in_mind():
+    shown, mem = _taken_over()
+    mem = _stop(shown, mem)
+    sent, mem = _run({"opening_shown": 100.0, "closing_shown": None}, mem, NOW + 10 * MIN)
+    assert sent == {} and mem.given_back
+    sent, mem = _run(shown, mem, NOW + 11 * MIN)
+    assert sent == {CLOSING: 100.0} and not mem.closing_by_hand
+
+
+def test_a_window_open_at_the_start_does_not_take_the_opening_given_back_for_a_persons():
+    shown, mem = _taken_over(30.0, 70.0)
+    mem = _limited(shown, mem)
+    mem = _stop(shown, mem)
+    for minute in (10, 11):
+        plan, mem = vp.plan(view(**shown), mem, room_c=21.0, room_fresh=True, now_ts=NOW + minute * MIN, window_off=True)
+        assert OPENING not in {w.entity_id for w in plan.writes} and mem.given_back
+    for minute in range(20, 24):
+        _, mem = _run(shown, mem, NOW + minute * MIN)
+    assert shown == {"opening_shown": 100.0, "closing_shown": 100.0}
+
+
+def test_a_memory_of_an_older_version_that_took_the_opening_left_for_the_top_opens_fully_again():
+    """Updated while the valve was limited: 0.9.3 had made the 30 % it was left with the most it gets."""
+    shown, mem = _taken_over(30.0, 70.0)
+    mem = _limited(shown, mem)
+    older = {k: v for k, v in replace(mem, opening_before=30.0).to_storage().items() if k not in ("given_back", "given_back_ts")}
+    shown.update(opening_shown=30.0, closing_shown=70.0)  # as 0.9.3 handed it back for the update
+    mem = ValveMemory.from_storage(older)
+    for minute in range(10, 14):
+        _, mem = _run(shown, mem, NOW + minute * MIN)
+    assert shown == {"opening_shown": 100.0, "closing_shown": 100.0}
+
+
+def test_a_hand_back_still_waited_for_outlasts_a_second_one_that_writes_nothing():
+    """Third review: back for one cycle that only waited, then gone again. The second hand-back found the valve as the
+    first had left it, wrote nothing, and the mark was gone: by hand for good."""
+    shown, mem = _taken_over(30.0, 70.0)
+    late = dict(shown)
+    mem = _stop(late, mem)
+    sent, mem = _run(shown, mem, NOW + 3 * MIN)  # the answer not shown yet
+    assert sent == {} and mem.given_back_ts is not None
+    shown.update(late)
+    mem = _stop(shown, mem)  # nothing to write
+    assert set(mem.given_back) == {OPENING, CLOSING} and mem.given_back_ts is None
+    sent, mem = _run(shown, mem, NOW + 30 * MIN)
+    assert sent == {CLOSING: 100.0, OPENING: 100.0} and not mem.closing_by_hand
+
+
+def test_a_limit_of_thriftherms_equal_to_the_opening_left_is_not_taken_for_the_hand_back():
+    """Set while the hand-back was still waited for: it is Thriftherm's own, not opened fully and limited once more."""
+    shown, mem = _taken_over(30.0, 70.0)
+    lost = dict(shown)
+    mem = _stop(lost, mem)  # the hand-back never reached the valve
+    kw = {"room_c": 20.9, "join_deficit_k": 0.1}
+    sent, mem = _run(shown, mem, NOW + 3 * MIN, **kw)
+    assert sent == {OPENING: 30.0} and mem.given_back
+    for minute in (4, 5, 6):
+        sent, mem = _run(shown, mem, NOW + minute * MIN, **kw)
+        assert sent == {}
+
+
+def test_the_controllers_opening_after_a_restart_goes_out_once():
+    """Way d with a pair: not fully open first and then the controller's, the same value twice in one plan."""
+    shown = {"opening_shown": 30.0, "closing_shown": 70.0}
+    _, mem = _run(shown, ValveMemory(), NOW, opening=100.0)
+    _, mem = _run(shown, mem, NOW + MIN, opening=100.0)
+    mem = _stop(shown, mem)
+    plan, mem = vp.plan(view(**shown), mem, room_c=21.0, room_fresh=True, now_ts=NOW + 10 * MIN, opening=100.0)
+    assert [(w.entity_id, w.value) for w in plan.writes] == [(CLOSING, 100.0), (OPENING, 100.0)]

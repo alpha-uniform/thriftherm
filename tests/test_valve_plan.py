@@ -148,7 +148,8 @@ def test_the_memory_is_stored_and_a_damaged_one_is_empty():
     mem = ValveMemory(external_c=20.4, external_ts=NOW, correction=Correction(ema_k=1.0, ema_ts=NOW),
                       selection_before="local_temperature", offset_before=-0.6, setpoint_ts=NOW)
     assert ValveMemory.from_storage(mem.to_storage()) == mem
-    assert ValveMemory.from_storage({"external_c": "x", "selection_before": 5}) == ValveMemory()
+    # without `given_back` it is a memory of a version before 0.9.4, which handed the valve back unrecorded
+    assert ValveMemory.from_storage({"external_c": "x", "selection_before": 5}) == ValveMemory(given_back=("*",))
     assert ValveMemory.from_storage(None) == ValveMemory()
     assert replace(mem, external_c=None).external_c is None
 

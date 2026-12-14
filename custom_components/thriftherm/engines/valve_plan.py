@@ -14,6 +14,7 @@ of Better Thermostat (AGPL-3.0) is in here.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
 from . import valve_control, valve_tpi
@@ -100,6 +101,10 @@ class ValveMemory:
     # the opening it was left with as a pair with its position at rest, opened fully with it (`_shut_at_rest`, §7)
     opening_left: float | None = None
     opening_reset_ts: float | None = None  # when that was last sent, until the valve shows it
+    # the entities `hand_back` wrote as Thriftherm went, until it is back: what they show of that is no person's
+    # (`_back_again`); GIVEN_BACK_ALL for a memory of a version that did not record them
+    given_back: tuple[str, ...] = ()
+    given_back_ts: float | None = None  # when Thriftherm was back at the valve; they are waited for from then
 
     def mode_back(self) -> str:
         """The mode it goes back to after the window."""
@@ -118,7 +123,8 @@ class ValveMemory:
                 "back_on_tries": self.back_on_tries,
                 "closing_ts": self.closing_ts, "closing_before": self.closing_before,
                 "closing_seen": self.closing_seen, "closing_by_hand": self.closing_by_hand,
-                "opening_left": self.opening_left, "opening_reset_ts": self.opening_reset_ts}
+                "opening_left": self.opening_left, "opening_reset_ts": self.opening_reset_ts,
+                "given_back": list(self.given_back), "given_back_ts": self.given_back_ts}
 
     @classmethod
     def from_storage(cls, data: object) -> ValveMemory:
@@ -131,6 +137,17 @@ class ValveMemory:
             return float(value) if ok else None
 
         selection = data.get("selection_before")
+        # A memory of a version before 0.9.4 has no `given_back`: that version handed the valve back as Home Assistant
+        # stopped for the update, and took what the valve showed afterwards for a person's. As handed back in all, and
+        # a position at rest "by hand" is told anew (`_shut_at_rest` finds a person's again in the same cycle).
+        older = "given_back" not in data
+        given = data.get("given_back")
+        given = tuple(e for e in given if isinstance(e, str)) if isinstance(given, list) else ()
+        # ... and, restarted while it limited a valve, took the opening the valve was left with for a person's top:
+        # fully open is the top again, as `_shut_at_rest` had set it
+        top, was_left = number("opening_before"), number("opening_left")
+        if older and top is not None and was_left is not None and abs(top - was_left) < 0.5:
+            top = 100.0
         return cls(
             external_c=number("external_c"),
             external_ts=number("external_ts"),
@@ -142,7 +159,7 @@ class ValveMemory:
             selection_by_hand=data.get("selection_by_hand") is True,
             opening_pct=number("opening_pct"),
             opening_ts=number("opening_ts"),
-            opening_before=number("opening_before"),
+            opening_before=top,
             opening_prev=number("opening_prev"),
             opened_ts=number("opened_ts"),
             exercise_step=step if isinstance(step := data.get("exercise_step"), int) and 0 <= step <= 4 else 0,
@@ -155,9 +172,11 @@ class ValveMemory:
             closing_ts=number("closing_ts"),
             closing_before=number("closing_before"),
             closing_seen=data.get("closing_seen") is True,
-            closing_by_hand=data.get("closing_by_hand") is True,
+            closing_by_hand=data.get("closing_by_hand") is True and not older,
             opening_left=number("opening_left"),
             opening_reset_ts=number("opening_reset_ts"),
+            given_back=(GIVEN_BACK_ALL,) if older else given,
+            given_back_ts=number("given_back_ts"),
         )
 
 
@@ -247,20 +266,42 @@ def hand_back(
     ):
         writes.append(Write(caps.offset, "number", "set_value", mem.offset_before))
     opened = view.opening_shown
-    if caps.opening and mem.opening_left is not None and opened is not None:
-        # opened fully with its position at rest: what it was left with, unless a person set another since
-        if (mem.opening_ts is not None or abs(opened - 100.0) < 0.5) and abs(opened - mem.opening_left) >= 0.5:
-            writes.append(Write(caps.opening, "number", "set_value", mem.opening_left))
-    elif caps.opening and mem.opening_ts is not None and opened is not None and (
-        abs(opened - _opening_back(mem)) >= 0.5
-    ):
-        writes.append(Write(caps.opening, "number", "set_value", _opening_back(mem)))
+    given = _opening_given_back(mem, opened) if caps.opening and opened is not None else None
+    if given is not None and abs(opened - given) >= 0.5:
+        writes.append(Write(caps.opening, "number", "set_value", given))
     left = idle_open_pct(caps, view.closing_shown)
     if mem.closing_before is not None and not mem.closing_by_hand and left is not None and left < 0.5 and (
         abs(mem.closing_before - view.closing_shown) >= 0.5
     ):
         writes.append(Write(caps.closing, "number", "set_value", mem.closing_before))
     return tuple(writes)
+
+
+GIVEN_BACK_ALL = "*"
+
+
+def handed_back(mem: ValveMemory, writes: Iterable[Write]) -> ValveMemory:
+    """The memory of a valve the `writes` of `hand_back` went out for, kept for Thriftherm's return (`_back_again`);
+    whether they arrived shows at the valve then. Added to what an earlier hand-back wrote and Thriftherm still waits
+    for: a second one finds the valve as the first left it and writes nothing (third review 14.12.2026: back for one
+    cycle between the two, the mark was gone)."""
+    return replace(mem, given_back=tuple(sorted({*mem.given_back, *(w.entity_id for w in writes)})), given_back_ts=None)
+
+
+def _was_given_back(given: tuple[str, ...], entity_id: str | None) -> bool:
+    return entity_id is not None and (entity_id in given or GIVEN_BACK_ALL in given)
+
+
+def _opening_given_back(mem: ValveMemory, opened: float | None = None) -> float | None:
+    """The opening `hand_back` gives a valve, None for none. While an opening of Thriftherm's is on it: the person's top,
+    or what it was left with where the top is fully open only because `_shut_at_rest` opened it. Else what it was left
+    with, where it is still fully open (`opened`; not given: as if it were): another value is a person's and stays."""
+    if mem.opening_ts is not None:
+        top = _opening_back(mem)
+        return mem.opening_left if mem.opening_left is not None and top >= 99.5 else top
+    if mem.opening_left is not None and (opened is None or abs(opened - 100.0) < 0.5):
+        return mem.opening_left
+    return None
 
 
 def _opening_back(mem: ValveMemory) -> float:
@@ -358,6 +399,10 @@ def _opening_limit(
         return [], mem  # a position, not a limit (review 2026-11-18): the valve's own control keeps it
     shown = view.opening_shown
     ours = mem.opening_ts is not None
+    if not ours and mem.opening_reset_ts is not None:
+        # The valve does not show yet that it was opened fully (`_opening_reset`): no limit before it does. Both in
+        # one cycle and both lost, the opening it was left with was taken for a person's top (review 14.12.2026).
+        return [], mem
     again = False  # our last write did not arrive: it goes out once more
     if ours and shown is not None and mem.opening_pct is not None and abs(shown - mem.opening_pct) >= 0.5 and (
         now_ts - mem.opening_ts >= OPENING_ANSWER_S
@@ -438,6 +483,60 @@ def _shut_at_rest(view: ValveView, mem: ValveMemory, now_ts: float) -> tuple[lis
     if now_ts - mem.closing_ts < CLOSING_RESEND_S:
         return [], mem
     return [write], replace(mem, closing_ts=now_ts)  # still what it had: our write did not arrive
+
+
+def _back_again(
+    view: ValveView, mem: ValveMemory, now_ts: float, own_controller: bool
+) -> tuple[list[Write], ValveMemory]:
+    """Thriftherm back at a valve it handed back (`mem.given_back`): Home Assistant was restarted, the entry switched on
+    again, the room control back on active. Where the valve shows what `hand_back` wrote, that is Thriftherm's own, no
+    person's, and is taken over again, once (reported 14.12.2026: after every restart the position at rest of the
+    integration before was back, taken for a person's, and the valve did not shut; restarted while limited, the opening
+    it was left with became the most it ever got). Any other value is a person's, as is that same value where
+    `hand_back` did not write it.
+
+    A value not known yet, or still the one Thriftherm had set, is waited for OPENING_ANSWER_S from the first cycle
+    the valve runs again: the hand-back may be on its way (the room control left and taken back at once). No longer:
+    one that never arrived must not make the value the valve had, set by a person months later, Thriftherm's own."""
+    if not mem.given_back:
+        return [], mem
+    since = mem.given_back_ts if mem.given_back_ts is not None else now_ts
+    if now_ts - since >= OPENING_ANSWER_S:
+        return [], replace(mem, given_back=(), given_back_ts=since)
+    caps, given_back = view.caps, mem.given_back
+    writes: list[Write] = []
+    waiting: list[str] = []
+    if _was_given_back(given_back, caps.closing):
+        left = idle_open_pct(caps, view.closing_shown)
+        if left is None or left < 0.5:
+            waiting.append(caps.closing)
+        elif mem.closing_seen and not mem.closing_by_hand and mem.closing_before is not None and (
+            abs(view.closing_shown - mem.closing_before) < 0.5
+        ):
+            # shut again, without looking for a pair anew: `_shut_at_rest` sends it once more if it does not arrive
+            writes.append(Write(caps.closing, "number", "set_value", caps.closing_shut_pct, CLOSING_MEMO))
+            mem = replace(mem, closing_ts=now_ts, closing_seen=False)
+    shown, given = view.opening_shown, _opening_given_back(mem)
+    if _was_given_back(given_back, caps.opening) and given is not None:
+        ours = mem.opening_ts is not None
+        set_by_us = mem.opening_pct if ours else 100.0
+        if shown is not None and set_by_us is not None and abs(shown - given) < 0.5 and abs(shown - set_by_us) < 0.5:
+            pass  # what Thriftherm set is what it was given back: nothing to take over again
+        elif shown is not None and abs(shown - given) < 0.5:
+            # It shows what it was given back, so Thriftherm's opening is off it: forgotten, and limited or driven
+            # afresh from there. Not kept as a write that was lost: the next one lost made the value a person's top.
+            left_open = mem.opening_left is not None and abs(given - mem.opening_left) < 0.5 and (
+                not ours or _opening_back(mem) >= 99.5
+            )
+            mem = replace(mem, opening_pct=None, opening_ts=None, opening_before=None, opening_prev=None)
+            if left_open and not own_controller:  # the controller's own opening goes out in this cycle anyway (way d)
+                # opened fully with its position at rest (`_shut_at_rest`), and so again: `_opening_reset` takes the
+                # opening still shown for fully open and sends this once more if it does not arrive
+                writes.append(Write(caps.opening, "number", "set_value", 100.0, CLOSING_MEMO))
+                mem = replace(mem, opening_reset_ts=now_ts)
+        elif shown is None or (set_by_us is not None and abs(shown - set_by_us) < 0.5):
+            waiting.append(caps.opening)
+    return writes, replace(mem, given_back=tuple(waiting), given_back_ts=since)
 
 
 def _left_as_a_pair(caps: ValveCaps, opening: float | None, left_open_pct: float) -> bool:
@@ -628,7 +727,8 @@ def plan(
         mem = replace(mem, selection_by_hand=False)
     if window_off:
         # an opening in part goes back as well: open as it was once the window is shut
-        back, mem = _opening_limit(view, mem, None, now_ts) if opening is None else ([], mem)
+        # not while a hand-back is still to be told from a person's value (`_back_again`): it gave the opening back
+        back, mem = _opening_limit(view, mem, None, now_ts) if opening is None and not mem.given_back else ([], mem)
         if view.mode == "off":
             return ValvePlan(caps.climate, WAY_WINDOW_OFF, "window_open_off", tuple(back)), replace(mem, back_on_tries=0)
         off = Write(caps.climate, "climate", "set_hvac_mode", "off")
@@ -658,9 +758,10 @@ def plan(
         mem = replace(mem, offset_before=view.offset_shown)
 
     out: list[Write] = back_on
+    again, mem = _back_again(view, mem, now_ts, opening is not None)
     shut, mem = _shut_at_rest(view, mem, now_ts)
     full, view, mem = _opening_reset(view, mem, now_ts)
-    out.extend((*shut, *full))
+    out.extend((*again, *shut, *full))
     ways = _ways(view)
     if WAY_EXTERNAL in caps.ways() and WAY_EXTERNAL not in ways:
         # forced off the room's temperature for a test: on its own sensor, or it held the last value it got

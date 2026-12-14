@@ -316,7 +316,8 @@ def _memory_after_part(
     setpoint whatever became of the writes, review 2026-11-15) and what the writes sent stand for (`Write.memo`):
     the opening sent and the setpoint held back, the opening was taken for the person's next cycle (review 2026-11-18).
     Its position at rest as well: shut or a person's is read at the valve, no write stands for it (30.11.2026)."""
-    kept = replace(before, exercise_step=nxt.exercise_step, exercise_ts=nxt.exercise_ts, opened_ts=nxt.opened_ts)
+    kept = replace(before, exercise_step=nxt.exercise_step, exercise_ts=nxt.exercise_ts, opened_ts=nxt.opened_ts,
+                   given_back_ts=nxt.given_back_ts)  # the wait for a hand-back runs out whatever became of the writes
     kept = replace(kept, **{name: getattr(nxt, name) for name in valve_plan.CLOSING_MEMO})
     if nxt.opening_left != before.opening_left:
         kept = replace(kept, opening_before=nxt.opening_before)  # the top of the pair found goes with it
@@ -1389,7 +1390,13 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             first = cfg is not None and cfg.valve_entities[0] == valve
             ours_c = (sent.get(cfg.key) if cfg is not None else None) if first else mem.setpoint_c
             target = self._own_targets.get(cfg.key) if cfg is not None else None
-            jobs.append(one(valve, list(valve_plan.hand_back(valve_view(self.hass, valve), mem, target, ours_c))))
+            writes = list(valve_plan.hand_back(valve_view(self.hass, valve), mem, target, ours_c))
+            jobs.append(one(valve, writes))
+            # what went out is kept with the valve, whether it arrives or not: by it Thriftherm, back at the valve,
+            # tells its own hand-back from a person's value (engines/valve_plan.py `_back_again`)
+            self.valve_ctrl_memory[valve] = valve_plan.handed_back(mem, writes)
+            self._valve_memory_next.pop(valve, None)  # a cycle still sending leaves the valve alone from here on
+            self._store_dirty = True
         # the valves side by side: one that does not answer must not use up the time of the others (a stop has 12 s)
         await asyncio.gather(*jobs)
 
@@ -3320,6 +3327,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             sent = not waiting
             went: list[valve_plan.Write] = []
             for write in () if waiting else plan.writes:
+                if valve not in self._valve_memory_next:
+                    break  # handed back while this cycle sent (a stop): nothing more is written to it
                 # a temperature goes out in °C only (see _writes_held), the selection in any unit
                 temperature = write.value if write.domain in ("number", "climate") else None
                 asked = self._asked_meanwhile(write.entity_id, cycle_ts, setpoint_only=write.domain == "climate")
@@ -3343,6 +3352,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else:
                 if not waiting:
                     self._valve_retry.pop(valve, None)
+            if valve not in self._valve_memory_next:
+                continue  # handed back while its writes went out (a stop): the memory kept with that stands
             if not sent:
                 nxt = _memory_after_part(self.valve_ctrl_memory.get(valve, valve_plan.ValveMemory()), nxt, went)
             if nxt != self.valve_ctrl_memory.get(valve):

@@ -4,6 +4,11 @@
 
 Since 0.7.0 the configuration is at version 4; from 0.5.0 to 0.6.8 it was at version 3.
 
+## 0.9.4 – 2026-12-14
+
+- Fixed: valves driven directly got the position at rest of the previous integration back after a restart of Home Assistant, stayed open and reported “valve does not shut fully”.
+- Fixed: after a restart while a valve was throttled, it never opened further again than the opening the previous integration had left.
+
 ## 0.9.3 – 2026-12-14
 
 - New: with a price from a sensor, the cheaper heat source switches only once the switch has held for half an hour; a spot price no longer flips the heat pump every quarter hour.
