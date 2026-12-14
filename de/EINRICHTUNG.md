@@ -224,7 +224,7 @@ Die Werte stehen auf deinen Abrechnungen. Die vorausgefüllten Zahlen sind nur B
 | Feld | Wo du es findest |
 |---|---|
 | Strompreis | Stromrechnung, €/kWh |
-| Strompreis aus einem Sensor (optional) | ein Sensor mit dem aktuellen Preis, etwa ein dynamischer Tarif oder ein Monatsindex, in €/kWh, ct/kWh oder €/MWh. Er ersetzt den eingetragenen Preis, solange er lesbar ist; sonst gilt der eingetragene Preis |
+| Strompreis aus einem Sensor (optional) | ein Sensor mit dem aktuellen Preis, etwa ein dynamischer Tarif oder ein Monatsindex, in €/kWh, ct/kWh oder €/MWh. Er ersetzt den eingetragenen Preis, solange er lesbar ist; sonst gilt der eingetragene Preis. Einen Wechsel zwischen Wärmepumpe und Therme, den er auslöst, übernimmt Thriftherm erst, wenn er eine halbe Stunde besteht |
 | Gaspreis | Gasrechnung, €/kWh |
 | Gaspreis aus einem Sensor (optional) | dasselbe für Gas |
 | Effektiver Wirkungsgrad der Therme (Hs) | im Zweifel den Standardwert lassen |

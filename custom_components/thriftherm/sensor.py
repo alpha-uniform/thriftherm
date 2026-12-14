@@ -378,7 +378,11 @@ SYSTEM_SENSORS: tuple[ThrifthermSensorDescription, ...] = (
         options=[SOURCE_HEAT_PUMP, SOURCE_BOILER, SOURCE_UNKNOWN],
         icon="mdi:swap-horizontal",
         value_fn=lambda d: d["econ"].cheaper_source,
-        attr_fn=lambda d: {"saving_pct": d["econ"].saving_pct},
+        attr_fn=lambda d: {
+            "saving_pct": d["econ"].saving_pct,
+            "pending_source": d["econ"].pending_source,
+            "pending_since": _iso(d["econ"].pending_since_ts),
+        },
     ),
     _power(
         "gas_power",

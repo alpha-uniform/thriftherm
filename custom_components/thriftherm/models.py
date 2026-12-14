@@ -502,6 +502,8 @@ class EconomicsResult:
     break_even_cop: float | None
     cheaper_source: str
     saving_pct: float | None
+    pending_source: str | None = None  # where a price from a sensor points, not yet held long enough
+    pending_since_ts: float | None = None
 
 
 @dataclass(frozen=True)

@@ -224,7 +224,7 @@ Take the values from your bills. The pre-filled numbers are only examples.
 | Field | Where to find it |
 |---|---|
 | Electricity price | electricity bill, €/kWh |
-| Electricity price from a sensor (optional) | a sensor with the live price, such as a dynamic or monthly index tariff, in €/kWh, ct/kWh or €/MWh. It replaces the typed price while it can be read; otherwise the typed price applies |
+| Electricity price from a sensor (optional) | a sensor with the live price, such as a dynamic or monthly index tariff, in €/kWh, ct/kWh or €/MWh. It replaces the typed price while it can be read; otherwise the typed price applies. A switch between heat pump and boiler it causes takes effect only once it has held for half an hour |
 | Gas price | gas bill, €/kWh |
 | Gas price from a sensor (optional) | the same for gas |
 | Effective boiler efficiency (Hs) | leave the default if unsure |

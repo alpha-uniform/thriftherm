@@ -701,6 +701,16 @@
         "state_attributes": {
           "saving_pct": {
             "name": "Saving %"
+          },
+          "pending_source": {
+            "name": "Pending switch to",
+            "state": {
+              "midea": "Heat pump",
+              "boiler": "Central heating"
+            }
+          },
+          "pending_since": {
+            "name": "Pending since"
           }
         }
       },

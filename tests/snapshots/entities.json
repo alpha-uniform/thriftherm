@@ -870,6 +870,8 @@
      "boiler",
      "unknown"
     ],
+    "pending_since": null,
+    "pending_source": null,
     "saving_pct": -6.651721484257392
    },
    "capabilities": {
@@ -2898,6 +2900,8 @@
      "boiler",
      "unknown"
     ],
+    "pending_since": null,
+    "pending_source": null,
     "saving_pct": 13.536525637644583
    },
    "capabilities": {
@@ -4986,6 +4990,8 @@
      "boiler",
      "unknown"
     ],
+    "pending_since": null,
+    "pending_source": null,
     "saving_pct": 13.536525637644583
    },
    "capabilities": {

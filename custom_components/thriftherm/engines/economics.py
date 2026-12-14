@@ -19,6 +19,8 @@ pump must reach — ignoring this would make the heat pump look better than it i
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from ..const import SYSTEM_DISTRICT, SYSTEM_NONE
 from ..models import EconomicsResult, Prices
 
@@ -114,3 +116,28 @@ def evaluate(prices: Prices, cop: float | None, margin_on: float, margin_off: fl
         cheaper_source=cheaper,
         saving_pct=saving,
     )
+
+
+# A price from a sensor (a spot tariff) moves every quarter hour: a change of the cheaper source counts once it has held
+# this long, two price steps. A real change (the evening peak) takes effect after it; fixed prices never wait.
+PRICE_HOLD_S = 1800.0
+
+
+@dataclass(frozen=True)
+class SourceHold:
+    pending: str | None = None  # the other source the prices point to, not yet held long enough
+    since_ts: float | None = None
+
+
+def hold_source(new: str, current: str | None, hold: SourceHold, now_ts: float, live: bool) -> tuple[str, SourceHold]:
+    """The cheaper source to go by, and the hold: a switch while a price comes from a sensor waits PRICE_HOLD_S.
+
+    The first answer, "unknown" and any answer without a price sensor are taken at once.
+    """
+    if not live or current is None or new == "unknown" or new == current:
+        return new, SourceHold()
+    if hold.pending != new or hold.since_ts is None:
+        return current, SourceHold(new, now_ts)
+    if now_ts - hold.since_ts >= PRICE_HOLD_S:
+        return new, SourceHold()
+    return current, hold

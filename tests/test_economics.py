@@ -73,3 +73,32 @@ def test_the_boiler_pump_electricity_is_part_of_the_price_of_boiler_heat():
     district = replace(PRICES, system_type="district", boiler_pump_kwh_per_kwh=0.03)
     no_pump = replace(district, boiler_pump_kwh_per_kwh=0.0)
     assert eco.heat_cost_per_kwh_thermal(district) == eco.heat_cost_per_kwh_thermal(no_pump)
+
+
+# ------------------------------------------------------------------ a hold against a spot price (review 14.12.2026)
+def test_a_price_from_a_sensor_switches_the_source_only_once_it_held_half_an_hour():
+    """A spot price that moves every quarter hour around the break-even made the source flip each time."""
+    from custom_components.thriftherm.engines.economics import PRICE_HOLD_S, SourceHold, hold_source
+
+    t0 = 1_000_000.0
+    # a quarter hour of boiler, then back: nothing switches
+    held, hold = hold_source("boiler", "midea", SourceHold(), t0, live=True)
+    assert held == "midea" and hold == SourceHold("boiler", t0)
+    held, hold = hold_source("boiler", "midea", hold, t0 + 900, live=True)
+    assert held == "midea"
+    held, hold = hold_source("midea", "midea", hold, t0 + 1000, live=True)
+    assert held == "midea" and hold == SourceHold()
+    # a lasting change switches after the hold, once
+    held, hold = hold_source("boiler", "midea", hold, t0 + 2000, live=True)
+    held, hold = hold_source("boiler", "midea", hold, t0 + 2000 + PRICE_HOLD_S - 1, live=True)
+    assert held == "midea"
+    held, hold = hold_source("boiler", "midea", hold, t0 + 2000 + PRICE_HOLD_S, live=True)
+    assert held == "boiler" and hold == SourceHold()
+
+
+def test_without_a_price_sensor_or_a_first_answer_the_source_is_taken_at_once():
+    from custom_components.thriftherm.engines.economics import SourceHold, hold_source
+
+    assert hold_source("boiler", "midea", SourceHold(), 0.0, live=False) == ("boiler", SourceHold())
+    assert hold_source("boiler", None, SourceHold(), 0.0, live=True) == ("boiler", SourceHold())  # first cycle
+    assert hold_source("unknown", "midea", SourceHold("boiler", 0.0), 9.0, live=True) == ("unknown", SourceHold())

@@ -1388,3 +1388,23 @@ async def test_a_quick_heat_up_with_the_boiler_teaches_no_room_a_heat_up_rate(ha
         hass.states.async_set("sensor.living_temp", living)
         await coordinator.async_refresh()
     assert coordinator.heat_rates.episodes == {} and coordinator.heat_rates.rates == {}
+
+
+async def test_a_spot_price_changes_the_cheaper_source_only_after_the_hold(hass: HomeAssistant, freezer) -> None:
+    """Review 14.12.2026: a price from a sensor moves every quarter hour; one dear quarter hour must not switch."""
+    from datetime import timedelta
+
+    from custom_components.thriftherm.engines.economics import PRICE_HOLD_S
+
+    hass.states.async_set("sensor.power_price", "0.05", {"unit_of_measurement": "€/kWh"})
+    coordinator = (await _setup(hass, options={"electricity_price_entity": "sensor.power_price"})).runtime_data
+    await coordinator.async_refresh()
+    assert coordinator.data["econ"].cheaper_source == "midea"
+    hass.states.async_set("sensor.power_price", "1.5", {"unit_of_measurement": "€/kWh"})
+    await coordinator.async_refresh()
+    assert coordinator.data["econ"].cheaper_source == "midea"  # held
+    assert coordinator.data["econ"].pending_source == "boiler"
+    freezer.tick(timedelta(seconds=PRICE_HOLD_S + 60))
+    await coordinator.async_refresh()
+    assert coordinator.data["econ"].cheaper_source == "boiler"
+    assert coordinator.data["econ"].pending_source is None

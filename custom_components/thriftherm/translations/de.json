@@ -701,6 +701,16 @@
         "state_attributes": {
           "saving_pct": {
             "name": "Ersparnis %"
+          },
+          "pending_source": {
+            "name": "Wechsel wartet auf",
+            "state": {
+              "midea": "Wärmepumpe",
+              "boiler": "Heizung"
+            }
+          },
+          "pending_since": {
+            "name": "Wartet seit"
           }
         }
       },

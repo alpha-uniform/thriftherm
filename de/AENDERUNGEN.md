@@ -4,6 +4,10 @@
 
 Seit 0.7.0 ist die Konfiguration bei Version 4, von 0.5.0 bis 0.6.8 war sie bei Version 3.
 
+## 0.9.3 – 2026-12-14
+
+- Neu: Kommt ein Preis aus einem Sensor, wechselt die günstigere Wärmequelle erst, wenn der Wechsel eine halbe Stunde besteht; ein Börsenpreis lässt die Wärmepumpe nicht mehr im Viertelstundentakt umschalten.
+
 ## 0.9.2 – 2026-12-14
 
 - Neu: Strom- und Gaspreis wahlweise aus einem Sensor, etwa für dynamische oder monatliche Tarife; kann er nicht gelesen werden, gilt der eingetragene Preis (#13).

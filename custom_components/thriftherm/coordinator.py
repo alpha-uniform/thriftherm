@@ -417,6 +417,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.plan_log = PlanLog()
         self.heat_pump_tracker = HeatPumpTracker()
         self._last_cheaper: str | None = None
+        self._source_hold = economics.SourceHold()  # a switch by a price from a sensor, waiting (in memory only)
         self._prices_unusable = False  # warned once until the prices work again
         self._last_drying: dict[str, bool] = {}
         # room engine state
@@ -2437,6 +2438,12 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 cheaper_source="unknown",
                 saving_pct=None,
             )
+        # a spot price moves every quarter hour: a switch it causes waits until it has held (review 14.12.2026)
+        live = snapshot.prices.electricity_from is not None or snapshot.prices.gas_from is not None
+        held, self._source_hold = economics.hold_source(econ.cheaper_source, self._last_cheaper, self._source_hold, now_ts, live)
+        econ = replace(
+            econ, cheaper_source=held, pending_source=self._source_hold.pending, pending_since_ts=self._source_hold.since_ts
+        )
         if econ.cheaper_source != "unknown":
             self._last_cheaper = econ.cheaper_source
 

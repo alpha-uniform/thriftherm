@@ -4,6 +4,10 @@
 
 Since 0.7.0 the configuration is at version 4; from 0.5.0 to 0.6.8 it was at version 3.
 
+## 0.9.3 – 2026-12-14
+
+- New: with a price from a sensor, the cheaper heat source switches only once the switch has held for half an hour; a spot price no longer flips the heat pump every quarter hour.
+
 ## 0.9.2 – 2026-12-14
 
 - New: electricity and gas price optionally from a sensor, for instance for dynamic or monthly tariffs; while it cannot be read, the typed price applies (#13).
