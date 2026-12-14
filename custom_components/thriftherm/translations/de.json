@@ -19,7 +19,13 @@
           "gas_z_factor": "Zustandszahl (Z)",
           "heat_price": "Wärmepreis laut Abrechnung",
           "heat_consumption_share_pct": "Davon nach Verbrauch abgerechnet",
-          "heat_ownership_share_pct": "Dein Miteigentumsanteil (MEA) am Haus"
+          "heat_ownership_share_pct": "Dein Miteigentumsanteil (MEA) am Haus",
+          "electricity_price_entity": "Strompreis aus einem Sensor (optional)",
+          "gas_price_entity": "Gaspreis aus einem Sensor (optional)"
+        },
+        "data_description": {
+          "electricity_price_entity": "Ein Sensor in €/kWh, ct/kWh oder €/MWh, etwa ein dynamischer Tarif oder ein Monatsindex. Er ersetzt den eingetragenen Preis, solange er lesbar ist; sonst gilt der eingetragene Preis.",
+          "gas_price_entity": "Ein Sensor in €/kWh, ct/kWh oder €/MWh. Er ersetzt den eingetragenen Gaspreis, solange er lesbar ist; sonst gilt der eingetragene Preis."
         }
       },
       "boiler": {
@@ -47,6 +53,7 @@
           "boiler_flow_min": "Minimale Vorlauftemperatur",
           "boiler_flow_max": "Maximale Vorlauftemperatur",
           "boiler_heat_up_rate_k_h": "Aufheiztempo (Grad pro Stunde, 0 = aus)",
+          "boiler_makes_hot_water": "Therme macht Warmwasser",
           "boiler_hot_water_standby": "Warmwasser bereithalten (Warmhalten der Kombitherme, Speicherladung)",
           "boiler_condensing": "Brennwerttherme",
           "boiler_spread_min_room_share": "Anteil der Räume, die anfordern müssen, bevor die Spreizung die Kurve bewertet",
@@ -55,6 +62,7 @@
         "data_description": {
           "boiler_nominal_input_kw": "Nur für die beiden Sensoren „Gas für Heizung“ und „Gas für Warmwasser“, und nur gelesen, wenn oben kein Gaszähler eingetragen ist. Eine Vaillant-Therme summiert ihre Brennerleistung selbst auf (ebusd PrEnergySumHc1-3 und PrEnergySumHwc1-3); mit der Nennwärmebelastung vom Typenschild (Q oder Qn, bei einem Bereich der größere Wert, z. B. 22,2) werden daraus kWh wie auf der Gasrechnung. Leer lassen, wenn du einen Gaszähler oder eine andere Therme hast.",
           "boiler_pump_power_w": "Ihr Strom kommt zum Preis der Thermenwärme dazu: Thriftherm zählt, wie lange die Pumpe läuft und wie viel Wärme die Therme liefert, und rechnet den Pumpenstrom je kWh Wärme hinzu. Übernimmt die Wärmepumpe, spart sie auch diesen Strom. Leer lassen, um nur das Gas zu vergleichen. Eine Pumpe im Dauerbetrieb braucht oft 20 bis 50 W.",
+          "boiler_makes_hot_water": "Ausschalten bei einer Therme, die nur heizt (Warmwasser kommt anderswoher). Ohne Statusnummer und Gaszähler schätzt Thriftherm Warmwasser sonst aus den Temperaturen, und ein Heizlauf kann so aussehen.",
           "boiler_hot_water_standby": "Aus: Bei aktiver Thermensteuerung heizt die Therme nicht mehr für Warmwasser, solange kein Hahn offen ist. Sie springt dann nicht mehr etwa einmal pro Stunde an, um ihren Wärmetauscher warm zu halten. Am Hahn kommt weiter warmes Wasser, nur etwas später. Eingeschaltet lassen, wenn ein Warmwasserspeicher angeschlossen ist: Er würde nicht mehr geladen.",
           "boiler_condensing": "An ihrer eigenen Grenze (taktet auf kleinster Leistung, im Mittel weit unter dem gesendeten Vorlauf) schickt Thriftherm mehr als die Heizkurve, solange ein Raum nicht hinkommt: bei einer Brennwerttherme bis 55 °C, weil ihr Wirkungsgrad mit heißem Rücklauf sinkt, sonst bis zur maximalen Vorlauftemperatur. Bei einer älteren Therme ohne Brennwert abwählen.",
           "boiler_spread_min_room_share": "Die Spreizung zwischen Vorlauf und Rücklauf sagt nur etwas über die Heizkurve, wenn genug Heizkörper Wärme abnehmen: Ein einzelner offener Heizkörper schickt das Wasser fast so warm zurück, wie es kam, und eine kleine Spreizung hat die Kurve dann fälschlich gesenkt. Fordern weniger Räume an als dieser Anteil der Räume, die gerade Wärme abnehmen können (aufgerundet, mindestens einer), zählt nur, ob die anfordernden Räume vorankommen. Räume, die nur mitheizen, werden nicht gezählt. 0,5 = die Hälfte der Räume. Für die Heizkurve je Lastfall sind mehr Räume als dieser Anteil die Mehrheit (0,5: drei von vier Räumen).",
@@ -206,7 +214,13 @@
           "gas_z_factor": "Zustandszahl (Z)",
           "heat_price": "Wärmepreis laut Abrechnung",
           "heat_consumption_share_pct": "Davon nach Verbrauch abgerechnet",
-          "heat_ownership_share_pct": "Dein Miteigentumsanteil (MEA) am Haus"
+          "heat_ownership_share_pct": "Dein Miteigentumsanteil (MEA) am Haus",
+          "electricity_price_entity": "Strompreis aus einem Sensor (optional)",
+          "gas_price_entity": "Gaspreis aus einem Sensor (optional)"
+        },
+        "data_description": {
+          "electricity_price_entity": "Ein Sensor in €/kWh, ct/kWh oder €/MWh, etwa ein dynamischer Tarif oder ein Monatsindex. Er ersetzt den eingetragenen Preis, solange er lesbar ist; sonst gilt der eingetragene Preis.",
+          "gas_price_entity": "Ein Sensor in €/kWh, ct/kWh oder €/MWh. Er ersetzt den eingetragenen Gaspreis, solange er lesbar ist; sonst gilt der eingetragene Preis."
         }
       },
       "boiler": {
@@ -234,6 +248,7 @@
           "boiler_flow_min": "Minimale Vorlauftemperatur",
           "boiler_flow_max": "Maximale Vorlauftemperatur",
           "boiler_heat_up_rate_k_h": "Aufheiztempo (Grad pro Stunde, 0 = aus)",
+          "boiler_makes_hot_water": "Therme macht Warmwasser",
           "boiler_hot_water_standby": "Warmwasser bereithalten (Warmhalten der Kombitherme, Speicherladung)",
           "boiler_condensing": "Brennwerttherme",
           "boiler_spread_min_room_share": "Anteil der Räume, die anfordern müssen, bevor die Spreizung die Kurve bewertet",
@@ -242,6 +257,7 @@
         "data_description": {
           "boiler_nominal_input_kw": "Nur für die beiden Sensoren „Gas für Heizung“ und „Gas für Warmwasser“, und nur gelesen, wenn oben kein Gaszähler eingetragen ist. Eine Vaillant-Therme summiert ihre Brennerleistung selbst auf (ebusd PrEnergySumHc1-3 und PrEnergySumHwc1-3); mit der Nennwärmebelastung vom Typenschild (Q oder Qn, bei einem Bereich der größere Wert, z. B. 22,2) werden daraus kWh wie auf der Gasrechnung. Leer lassen, wenn du einen Gaszähler oder eine andere Therme hast.",
           "boiler_pump_power_w": "Ihr Strom kommt zum Preis der Thermenwärme dazu: Thriftherm zählt, wie lange die Pumpe läuft und wie viel Wärme die Therme liefert, und rechnet den Pumpenstrom je kWh Wärme hinzu. Übernimmt die Wärmepumpe, spart sie auch diesen Strom. Leer lassen, um nur das Gas zu vergleichen. Eine Pumpe im Dauerbetrieb braucht oft 20 bis 50 W.",
+          "boiler_makes_hot_water": "Ausschalten bei einer Therme, die nur heizt (Warmwasser kommt anderswoher). Ohne Statusnummer und Gaszähler schätzt Thriftherm Warmwasser sonst aus den Temperaturen, und ein Heizlauf kann so aussehen.",
           "boiler_hot_water_standby": "Aus: Bei aktiver Thermensteuerung heizt die Therme nicht mehr für Warmwasser, solange kein Hahn offen ist. Sie springt dann nicht mehr etwa einmal pro Stunde an, um ihren Wärmetauscher warm zu halten. Am Hahn kommt weiter warmes Wasser, nur etwas später. Eingeschaltet lassen, wenn ein Warmwasserspeicher angeschlossen ist: Er würde nicht mehr geladen.",
           "boiler_condensing": "An ihrer eigenen Grenze (taktet auf kleinster Leistung, im Mittel weit unter dem gesendeten Vorlauf) schickt Thriftherm mehr als die Heizkurve, solange ein Raum nicht hinkommt: bei einer Brennwerttherme bis 55 °C, weil ihr Wirkungsgrad mit heißem Rücklauf sinkt, sonst bis zur maximalen Vorlauftemperatur. Bei einer älteren Therme ohne Brennwert abwählen.",
           "boiler_spread_min_room_share": "Die Spreizung zwischen Vorlauf und Rücklauf sagt nur etwas über die Heizkurve, wenn genug Heizkörper Wärme abnehmen: Ein einzelner offener Heizkörper schickt das Wasser fast so warm zurück, wie es kam, und eine kleine Spreizung hat die Kurve dann fälschlich gesenkt. Fordern weniger Räume an als dieser Anteil der Räume, die gerade Wärme abnehmen können (aufgerundet, mindestens einer), zählt nur, ob die anfordernden Räume vorankommen. Räume, die nur mitheizen, werden nicht gezählt. 0,5 = die Hälfte der Räume. Für die Heizkurve je Lastfall sind mehr Räume als dieser Anteil die Mehrheit (0,5: drei von vier Räumen).",
@@ -659,7 +675,21 @@
         "name": "Wärmekosten Heizung je kWh"
       },
       "break_even_cop": {
-        "name": "Break-even-COP"
+        "name": "Break-even-COP",
+        "state_attributes": {
+          "electricity_price": {
+            "name": "Verwendeter Strompreis"
+          },
+          "electricity_price_from": {
+            "name": "Strompreis aus"
+          },
+          "gas_price": {
+            "name": "Verwendeter Gaspreis"
+          },
+          "gas_price_from": {
+            "name": "Gaspreis aus"
+          }
+        }
       },
       "cheaper_source": {
         "name": "Günstigere Wärmequelle",
@@ -3928,6 +3958,10 @@
     "evaluation_failing": {
       "title": "Thriftherm kann nicht auswerten: nichts wird gesteuert",
       "description": "Mehrere Zyklen in Folge sind gescheitert mit: {error}\n\nThriftherm sendet so lange keine Befehle; die Therme fällt auf ihren eigenen Regler oder Drehknopf zurück, Thermostate und Ventile behalten, was sie zuletzt bekommen haben. Die Meldung verschwindet von selbst, sobald ein Zyklus wieder läuft. Bleibt sie, lade die Diagnose herunter (Einstellungen → Geräte & Dienste → Thriftherm → ⋮) und öffne ein Issue mit den Logzeilen von custom_components.thriftherm."
+    },
+    "price_sensor_unusable": {
+      "title": "Preissensor liefert keinen brauchbaren Wert",
+      "description": "{sensor} liefert seit einer halben Stunde keinen brauchbaren Preis (nicht verfügbar, keine Zahl, andere Einheit oder außerhalb des Bereichs). Thriftherm rechnet so lange mit dem eingetragenen Preis von {price} €/kWh. Prüfe den Sensor oder leere das Feld in den Preis-Optionen."
     }
   },
   "exceptions": {

@@ -827,7 +827,11 @@
   },
   "sensor.thriftherm_break_even_cop": {
    "attributes": {
+    "electricity_price": 0.306,
+    "electricity_price_from": null,
     "friendly_name": "Thriftherm Break-even COP",
+    "gas_price": 0.0889,
+    "gas_price_from": null,
     "icon": "mdi:scale-balance",
     "state_class": "measurement"
    },
@@ -2851,7 +2855,11 @@
   },
   "sensor.thriftherm_break_even_cop": {
    "attributes": {
+    "electricity_price": 0.306,
+    "electricity_price_from": null,
     "friendly_name": "Thriftherm Break-even COP",
+    "gas_price": 0.0889,
+    "gas_price_from": null,
     "icon": "mdi:scale-balance",
     "state_class": "measurement"
    },
@@ -4935,7 +4943,11 @@
   },
   "sensor.thriftherm_break_even_cop": {
    "attributes": {
+    "electricity_price": 0.306,
+    "electricity_price_from": null,
     "friendly_name": "Thriftherm Break-even COP",
+    "gas_price": 0.0889,
+    "gas_price_from": null,
     "icon": "mdi:scale-balance",
     "state_class": "measurement"
    },

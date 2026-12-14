@@ -244,6 +244,20 @@ def _rounded(value: float | None, digits: int) -> float | None:
     return None if value is None else round(value, digits)
 
 
+def _price_attrs(d: Data) -> dict[str, Any]:
+    """The prices the comparison used, and the sensor each came from (None: the typed price)."""
+    snapshot = d.get("snapshot")
+    prices = getattr(snapshot, "prices", None)
+    if prices is None:
+        return {}
+    return {
+        "electricity_price": prices.electricity_eur_kwh,
+        "electricity_price_from": prices.electricity_from,
+        "gas_price": prices.gas_eur_kwh,
+        "gas_price_from": prices.gas_from,
+    }
+
+
 def _desc(key: str, **kwargs: Any) -> ThrifthermSensorDescription:
     return ThrifthermSensorDescription(key=key, translation_key=key, **kwargs)
 
@@ -354,6 +368,7 @@ SYSTEM_SENSORS: tuple[ThrifthermSensorDescription, ...] = (
         suggested_display_precision=2,
         icon="mdi:scale-balance",
         value_fn=lambda d: d["econ"].break_even_cop,
+        attr_fn=lambda d: _price_attrs(d),
     ),
     _desc(
         "cheaper_source",

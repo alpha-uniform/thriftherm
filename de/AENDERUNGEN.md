@@ -4,6 +4,11 @@
 
 Seit 0.7.0 ist die Konfiguration bei Version 4, von 0.5.0 bis 0.6.8 war sie bei Version 3.
 
+## 0.9.2 – 2026-12-14
+
+- Neu: Strom- und Gaspreis wahlweise aus einem Sensor, etwa für dynamische oder monatliche Tarife; kann er nicht gelesen werden, gilt der eingetragene Preis (#13).
+- Neu: Schalter *Therme macht Warmwasser*; bei einer Therme, die nur heizt, gilt kein Heizlauf mehr als Warmwasser (#11).
+
 ## 0.9.1 – 2026-12-12
 
 - Neu: zweiter Zeitplan je Raum, etwa für Tage ganztags zu Hause; die Auswahl *Zeitplan* schaltet alle Räume auf einmal um, von Hand oder per Automation.

@@ -274,6 +274,9 @@ class Prices:
     heat_ownership_share_pct: float = 0.0
     # the boiler pump's electricity per kWh of boiler heat, learned while its power is set (`pump_share`)
     boiler_pump_kwh_per_kwh: float = 0.0
+    # where each price came from: the entity that gave it, or None for the typed value
+    electricity_from: str | None = None
+    gas_from: str | None = None
 
 
 @dataclass(frozen=True)
@@ -331,6 +334,7 @@ class Parameters:
     # a condensing boiler: the flow sent above the curve at its own limit stops lower (engines/boiler_limit.py)
     boiler_condensing: bool = True
     boiler_hot_water_standby: bool = True  # False: SetMode disables the keep-warm / cylinder load
+    boiler_makes_hot_water: bool = True  # False: a boiler for heating only, no run is ever taken for hot water
     boiler_heat_up_rate_k_h: float = 0.0  # how fast a room is to heat up (engines/heat_up.py); 0: off
     boiler_spread_min_room_share: float = 0.5  # the spread judges the curve only while this share of the rooms calls
 

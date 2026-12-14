@@ -224,7 +224,9 @@ Take the values from your bills. The pre-filled numbers are only examples.
 | Field | Where to find it |
 |---|---|
 | Electricity price | electricity bill, €/kWh |
+| Electricity price from a sensor (optional) | a sensor with the live price, such as a dynamic or monthly index tariff, in €/kWh, ct/kWh or €/MWh. It replaces the typed price while it can be read; otherwise the typed price applies |
 | Gas price | gas bill, €/kWh |
+| Gas price from a sensor (optional) | the same for gas |
 | Effective boiler efficiency (Hs) | leave the default if unsure |
 | Calorific value Hs | gas bill, kWh/m³ |
 | State number (Z) | gas bill |
@@ -248,6 +250,7 @@ The step *Gas boiler (ebusd) and gas meter* looks for your ebusd boiler and fill
 | Gas meter volume (m³, total), Gas meter instantaneous flow (m³/h) | your gas meter entities, if you have them; otherwise leave empty. The control needs no gas meter: it tells burner runs and hot water from the pump and the status code. Without a meter, the *Gas power* and *Gas energy* sensors are not created |
 | Without a gas meter: nominal heat input of the boiler (type plate, kW) | only without a gas meter and only for a Vaillant boiler: the value **Q** or **Qn** from the type plate, the larger one of a range (atmoTEC plus VCW 194/4-5: 22.2). With it Thriftherm estimates *Gas for heating* and *Gas for hot water* from the boiler's counters ([how exact](GUIDE.md#dashboard-sensors-worth-knowing)). For that the six ebusd messages PrEnergySumHc1 to 3 and PrEnergySumHwc1 to 3 must reach Home Assistant, so do not exclude them ([Poll fewer ebusd values](EBUSD.md#what-thriftherm-needs)); Thriftherm finds them by itself. Leave empty with a gas meter |
 | Power of the heating pump (W, optional) | only with a heat pump: the electricity of the boiler's heating pump then joins the price of boiler heat ([how](GUIDE.md#heat-pump-optional)). A pump in permanent mode often draws 20 to 50 W (type plate or a smart plug). Leave empty to compare gas alone |
+| Boiler makes hot water | leave it on. Switch it off only on a boiler that only heats; otherwise, without a status number and gas meter, a heating run can count as hot water |
 | Keep hot water ready (keep-warm of a combi boiler, cylinder loading) | leave it on. Switch it off only on a combi boiler without a cylinder whose keep-warm bothers you at night (about one burner start an hour with no heating demand); it only acts with active boiler control |
 | ebusd circuit of the boiler (usually bai) | keep `bai` unless your ebusd device uses another circuit name |
 | Heating curve: flow temperature at -10 °C outdoor | start with the default 55 °C |

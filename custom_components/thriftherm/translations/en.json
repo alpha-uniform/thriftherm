@@ -19,7 +19,13 @@
           "gas_z_factor": "State number (Z)",
           "heat_price": "Heat price from your bill",
           "heat_consumption_share_pct": "Share billed by consumption",
-          "heat_ownership_share_pct": "Your ownership share of the building"
+          "heat_ownership_share_pct": "Your ownership share of the building",
+          "electricity_price_entity": "Electricity price from a sensor (optional)",
+          "gas_price_entity": "Gas price from a sensor (optional)"
+        },
+        "data_description": {
+          "electricity_price_entity": "A sensor in €/kWh, ct/kWh or €/MWh, such as a dynamic or monthly index tariff. It replaces the typed price while it can be read; otherwise the typed price applies.",
+          "gas_price_entity": "A sensor in €/kWh, ct/kWh or €/MWh. It replaces the typed gas price while it can be read; otherwise the typed price applies."
         }
       },
       "boiler": {
@@ -47,6 +53,7 @@
           "boiler_flow_min": "Minimum flow temperature",
           "boiler_flow_max": "Maximum flow temperature",
           "boiler_heat_up_rate_k_h": "Heat-up speed (°C per hour, 0 = off)",
+          "boiler_makes_hot_water": "Boiler makes hot water",
           "boiler_hot_water_standby": "Keep hot water ready (keep-warm of a combi boiler, cylinder loading)",
           "boiler_condensing": "Condensing boiler",
           "boiler_spread_min_room_share": "Share of rooms that must call before the spread judges the curve",
@@ -55,6 +62,7 @@
         "data_description": {
           "boiler_nominal_input_kw": "Only for the two sensors “Gas for heating” and “Gas for hot water”, and only read when no gas meter is set above. A Vaillant boiler adds up its burner output itself (ebusd PrEnergySumHc1-3 and PrEnergySumHwc1-3); with the nominal heat input from the type plate (Q or Qn, the larger value of a range, e.g. 22.2) that becomes kWh as on the gas bill. Leave empty if you have a gas meter or another boiler.",
           "boiler_pump_power_w": "Its electricity joins the price of boiler heat: Thriftherm counts how long the pump runs and how much heat the boiler gives, and adds the pump's electricity per kWh of heat. A heat pump that takes over then also saves the pump's electricity. Leave empty to compare gas alone. A pump in permanent mode often draws 20 to 50 W.",
+          "boiler_makes_hot_water": "Switch off for a boiler that only heats (hot water comes from elsewhere). Without a status number and gas meter Thriftherm otherwise guesses hot water from the temperatures, and a heating run can look like one.",
           "boiler_hot_water_standby": "Off: with active boiler control, the boiler no longer heats for hot water without a tap open, so it stops firing about once an hour to keep its exchanger warm. A tap still gets hot water, a little later. Leave it on if a hot water cylinder is connected: it would no longer be loaded.",
           "boiler_condensing": "At its own limit (cycling on its least power, on average far below the flow sent) Thriftherm sends more than the heating curve while a room does not get there: up to 55 °C for a condensing boiler, whose efficiency falls with a hot return, otherwise up to the maximum flow temperature. Untick it for an older boiler without condensing.",
           "boiler_spread_min_room_share": "The flow/return spread only says something about the heating curve while enough radiators take heat: one open radiator returns the water almost as warm as it went out, and a small spread then used to lower the curve wrongly. With fewer calling rooms than this share of the rooms that can take heat right now (rounded up, at least one), only the progress of the calling rooms counts. Rooms that merely heat along are not counted. 0.5 = half of the rooms. The heating curve per load class counts more rooms than this share as the majority (0.5: three of four rooms).",
@@ -206,7 +214,13 @@
           "gas_z_factor": "State number (Z)",
           "heat_price": "Heat price from your bill",
           "heat_consumption_share_pct": "Share billed by consumption",
-          "heat_ownership_share_pct": "Your ownership share of the building"
+          "heat_ownership_share_pct": "Your ownership share of the building",
+          "electricity_price_entity": "Electricity price from a sensor (optional)",
+          "gas_price_entity": "Gas price from a sensor (optional)"
+        },
+        "data_description": {
+          "electricity_price_entity": "A sensor in €/kWh, ct/kWh or €/MWh, such as a dynamic or monthly index tariff. It replaces the typed price while it can be read; otherwise the typed price applies.",
+          "gas_price_entity": "A sensor in €/kWh, ct/kWh or €/MWh. It replaces the typed gas price while it can be read; otherwise the typed price applies."
         }
       },
       "boiler": {
@@ -234,6 +248,7 @@
           "boiler_flow_min": "Minimum flow temperature",
           "boiler_flow_max": "Maximum flow temperature",
           "boiler_heat_up_rate_k_h": "Heat-up speed (°C per hour, 0 = off)",
+          "boiler_makes_hot_water": "Boiler makes hot water",
           "boiler_hot_water_standby": "Keep hot water ready (keep-warm of a combi boiler, cylinder loading)",
           "boiler_condensing": "Condensing boiler",
           "boiler_spread_min_room_share": "Share of rooms that must call before the spread judges the curve",
@@ -242,6 +257,7 @@
         "data_description": {
           "boiler_nominal_input_kw": "Only for the two sensors “Gas for heating” and “Gas for hot water”, and only read when no gas meter is set above. A Vaillant boiler adds up its burner output itself (ebusd PrEnergySumHc1-3 and PrEnergySumHwc1-3); with the nominal heat input from the type plate (Q or Qn, the larger value of a range, e.g. 22.2) that becomes kWh as on the gas bill. Leave empty if you have a gas meter or another boiler.",
           "boiler_pump_power_w": "Its electricity joins the price of boiler heat: Thriftherm counts how long the pump runs and how much heat the boiler gives, and adds the pump's electricity per kWh of heat. A heat pump that takes over then also saves the pump's electricity. Leave empty to compare gas alone. A pump in permanent mode often draws 20 to 50 W.",
+          "boiler_makes_hot_water": "Switch off for a boiler that only heats (hot water comes from elsewhere). Without a status number and gas meter Thriftherm otherwise guesses hot water from the temperatures, and a heating run can look like one.",
           "boiler_hot_water_standby": "Off: with active boiler control, the boiler no longer heats for hot water without a tap open, so it stops firing about once an hour to keep its exchanger warm. A tap still gets hot water, a little later. Leave it on if a hot water cylinder is connected: it would no longer be loaded.",
           "boiler_condensing": "At its own limit (cycling on its least power, on average far below the flow sent) Thriftherm sends more than the heating curve while a room does not get there: up to 55 °C for a condensing boiler, whose efficiency falls with a hot return, otherwise up to the maximum flow temperature. Untick it for an older boiler without condensing.",
           "boiler_spread_min_room_share": "The flow/return spread only says something about the heating curve while enough radiators take heat: one open radiator returns the water almost as warm as it went out, and a small spread then used to lower the curve wrongly. With fewer calling rooms than this share of the rooms that can take heat right now (rounded up, at least one), only the progress of the calling rooms counts. Rooms that merely heat along are not counted. 0.5 = half of the rooms. The heating curve per load class counts more rooms than this share as the majority (0.5: three of four rooms).",
@@ -659,7 +675,21 @@
         "name": "Heat cost per kWh, boiler"
       },
       "break_even_cop": {
-        "name": "Break-even COP"
+        "name": "Break-even COP",
+        "state_attributes": {
+          "electricity_price": {
+            "name": "Electricity price used"
+          },
+          "electricity_price_from": {
+            "name": "Electricity price from"
+          },
+          "gas_price": {
+            "name": "Gas price used"
+          },
+          "gas_price_from": {
+            "name": "Gas price from"
+          }
+        }
       },
       "cheaper_source": {
         "name": "Cheaper heat source",
@@ -3928,6 +3958,10 @@
     "evaluation_failing": {
       "title": "Thriftherm cannot evaluate: nothing is controlled",
       "description": "Several cycles in a row failed with: {error}\n\nThriftherm sends no commands meanwhile; the boiler falls back to its own controller or knob, thermostats and valves keep what they last got. This message goes away by itself once a cycle runs again. If it stays, download the diagnostics (Settings → Devices & services → Thriftherm → ⋮) and open an issue with the log lines of custom_components.thriftherm."
+    },
+    "price_sensor_unusable": {
+      "title": "Price sensor gives no usable value",
+      "description": "{sensor} has given no usable price for half an hour (unavailable, not a number, another unit or out of range). Thriftherm uses the typed price of {price} €/kWh meanwhile. Check the sensor, or clear it in the price options."
     }
   },
   "exceptions": {

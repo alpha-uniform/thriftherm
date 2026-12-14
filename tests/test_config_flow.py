@@ -39,7 +39,8 @@ BOILER_FIELDS = [
     "boiler_nominal_input_kw", "boiler_pump_power_w", "boiler_ebus_circuit",
     "boiler_flow_setpoint_entity", "boiler_heating_enable_entity",
     "boiler_curve_flow_at_minus10", "boiler_curve_flow_at_plus15", "boiler_flow_min", "boiler_flow_max",
-    "boiler_heat_up_rate_k_h", "boiler_hot_water_standby", "boiler_condensing", "boiler_spread_min_room_share",
+    "boiler_heat_up_rate_k_h", "boiler_makes_hot_water", "boiler_hot_water_standby", "boiler_condensing",
+    "boiler_spread_min_room_share",
     "boiler_allow_active_control",
 ]
 OUTDOOR_FIELDS = ["outdoor_temp_sensors", "outdoor_rh_sensor", "weather_entity"]
@@ -113,8 +114,8 @@ def test_step_keys_are_exactly_the_fields_they_clear():
     """merge_step clears every key of the group that the form left empty; the groups must not drift."""
     assert config_schema.SYSTEM_KEYS == ("system_type",)
     assert config_schema.PRICE_KEYS == (
-        "electricity_price", "gas_price", "boiler_efficiency", "gas_calorific_value_kwh_m3", "gas_z_factor",
-        "heat_price", "heat_consumption_share_pct", "heat_ownership_share_pct",
+        "electricity_price", "electricity_price_entity", "gas_price", "gas_price_entity", "boiler_efficiency",
+        "gas_calorific_value_kwh_m3", "gas_z_factor", "heat_price", "heat_consumption_share_pct", "heat_ownership_share_pct",
     )
     assert config_schema.BOILER_KEYS == tuple(BOILER_FIELDS)
     assert config_schema.HEAT_PUMP_KEYS == (
@@ -167,7 +168,9 @@ async def test_options_system_step_asks_for_prices_and_boiler_before_saving(hass
     assert result["errors"] is None
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"system_type": "district"})
     assert result["step_id"] == "prices"
-    assert _fields(result) == ["electricity_price", "heat_price", "heat_consumption_share_pct", "heat_ownership_share_pct"]
+    assert _fields(result) == [
+        "electricity_price", "electricity_price_entity", "heat_price", "heat_consumption_share_pct", "heat_ownership_share_pct"
+    ]
     assert entry.options["system_type"] == "gas"  # nothing saved yet
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"electricity_price": 0.3, "heat_price": 0.15})
     assert result["type"] == "create_entry"
@@ -175,6 +178,7 @@ async def test_options_system_step_asks_for_prices_and_boiler_before_saving(hass
     assert entry.options == {
         **_entry_data(), "system_type": "district", "electricity_price": 0.3, "heat_price": 0.15,
         "heat_consumption_share_pct": 70.0, "heat_ownership_share_pct": 0.0,
+        "electricity_price_entity": None,  # the form showed the field and it stayed empty
     }
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -196,7 +200,9 @@ async def test_options_system_step_asks_for_prices_and_boiler_before_saving(hass
 async def test_options_prices_step_keeps_fields_it_did_not_show(hass: HomeAssistant) -> None:
     entry = await _setup(hass, options={"system_type": "district", "gas_price": 0.2})
     result = await _open(hass, entry, "prices")
-    assert _fields(result) == ["electricity_price", "heat_price", "heat_consumption_share_pct", "heat_ownership_share_pct"]
+    assert _fields(result) == [
+        "electricity_price", "electricity_price_entity", "heat_price", "heat_consumption_share_pct", "heat_ownership_share_pct"
+    ]
     assert result["errors"] is None
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"electricity_price": 0.3})
     assert result["type"] == "create_entry"
@@ -241,7 +247,8 @@ async def test_options_boiler_step_clears_what_was_left_empty(hass: HomeAssistan
         "boiler_ebus_circuit": "bai",
         "boiler_flow_setpoint_entity": None, "boiler_heating_enable_entity": None,
         "boiler_curve_flow_at_minus10": 55.0, "boiler_curve_flow_at_plus15": 30.0, "boiler_flow_min": 30.0,
-        "boiler_flow_max": 60.0, "boiler_heat_up_rate_k_h": 0.0, "boiler_hot_water_standby": True,
+        "boiler_flow_max": 60.0, "boiler_heat_up_rate_k_h": 0.0,
+        "boiler_makes_hot_water": True, "boiler_hot_water_standby": True,
         "boiler_condensing": True, "boiler_spread_min_room_share": 0.5,
         "boiler_allow_active_control": False,
     }
@@ -317,7 +324,8 @@ async def test_config_flow_without_ebusd_asks_for_the_entities(hass: HomeAssista
     assert _prefilled(result) == {
         "boiler_circulation_l_h": 860.0, "boiler_ebus_circuit": "bai", "boiler_curve_flow_at_minus10": 55.0,
         "boiler_curve_flow_at_plus15": 30.0, "boiler_flow_min": 30.0, "boiler_flow_max": 60.0,
-        "boiler_heat_up_rate_k_h": 0.0, "boiler_hot_water_standby": True, "boiler_condensing": True,
+        "boiler_heat_up_rate_k_h": 0.0,
+        "boiler_makes_hot_water": True, "boiler_hot_water_standby": True, "boiler_condensing": True,
         "boiler_spread_min_room_share": 0.5,
         "boiler_allow_active_control": False,
     }

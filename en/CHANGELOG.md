@@ -4,6 +4,11 @@
 
 Since 0.7.0 the configuration is at version 4; from 0.5.0 to 0.6.8 it was at version 3.
 
+## 0.9.2 – 2026-12-14
+
+- New: electricity and gas price optionally from a sensor, for instance for dynamic or monthly tariffs; while it cannot be read, the typed price applies (#13).
+- New: switch *Boiler makes hot water*; on a boiler that only heats, no heating run counts as hot water any more (#11).
+
 ## 0.9.1 – 2026-12-12
 
 - New: a second schedule per room, for instance for days at home all day; the select *Schedule* switches all rooms at once, by hand or by an automation.

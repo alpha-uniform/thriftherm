@@ -81,6 +81,10 @@ CONFIG_VERSION: Final = 4  # 3: everything in the options, data empty; 4: no set
 
 CONF_ELECTRICITY_PRICE: Final = "electricity_price"
 CONF_GAS_PRICE: Final = "gas_price"
+# optional sensors that give the price live (a dynamic or monthly index tariff);
+# the typed price stands in while they cannot be read
+CONF_ELECTRICITY_PRICE_ENTITY: Final = "electricity_price_entity"
+CONF_GAS_PRICE_ENTITY: Final = "gas_price_entity"
 CONF_BOILER_EFFICIENCY: Final = "boiler_efficiency"
 CONF_GAS_CALORIFIC_VALUE: Final = "gas_calorific_value_kwh_m3"
 CONF_GAS_Z_FACTOR: Final = "gas_z_factor"
@@ -146,6 +150,7 @@ CONF_BOILER_CURVE_WARM: Final = "boiler_curve_flow_at_plus15"
 CONF_BOILER_FLOW_MIN: Final = "boiler_flow_min"
 CONF_BOILER_FLOW_MAX: Final = "boiler_flow_max"
 CONF_BOILER_HOT_WATER_STANDBY: Final = "boiler_hot_water_standby"
+CONF_BOILER_MAKES_HOT_WATER: Final = "boiler_makes_hot_water"  # off: a boiler for heating only (issue #11)
 CONF_BOILER_CONDENSING: Final = "boiler_condensing"  # a condensing boiler: sent less above the curve at its limit
 CONF_BOILER_HEAT_UP_RATE: Final = "boiler_heat_up_rate_k_h"
 CONF_BOILER_SPREAD_MIN_ROOM_SHARE: Final = "boiler_spread_min_room_share"
@@ -157,6 +162,7 @@ DEFAULT_BOILER_CURVE_WARM: Final = 30.0
 DEFAULT_BOILER_FLOW_MIN: Final = 30.0  # minimum of the atmoTEC (d.05)
 DEFAULT_BOILER_FLOW_MAX: Final = 60.0  # below d.71 (75 °C)
 DEFAULT_BOILER_HOT_WATER_STANDBY: Final = True  # what the boiler does without us
+DEFAULT_BOILER_MAKES_HOT_WATER: Final = True
 DEFAULT_BOILER_CONDENSING: Final = True  # most boilers sold are; an old one is unticked
 DEFAULT_BOILER_HEAT_UP_RATE: Final = 0.0  # off: the flow as before, curve and demand boost
 DEFAULT_BOILER_SPREAD_MIN_ROOM_SHARE: Final = 0.5

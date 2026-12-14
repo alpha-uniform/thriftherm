@@ -33,6 +33,7 @@ from .const import (
     CONF_BOILER_HEAT_UP_RATE,
     CONF_BOILER_HEATING_ENABLE_ENTITY,
     CONF_BOILER_HOT_WATER_STANDBY,
+    CONF_BOILER_MAKES_HOT_WATER,
     CONF_BOILER_CONDENSING,
     CONF_BOILER_HWC_MODE,
     CONF_BOILER_NOMINAL_INPUT_KW,
@@ -69,12 +70,14 @@ from .const import (
     CONF_DRYING_MAX_MIN,
     CONF_DRYING_TARGET_TEMP,
     CONF_ELECTRICITY_PRICE,
+    CONF_ELECTRICITY_PRICE_ENTITY,
     CONF_FROST_TEMP,
     CONF_GAIN_FACTOR,
     CONF_GAIN_THRESHOLD_W,
     CONF_GAS_CALORIFIC_VALUE,
     CONF_GAS_FLOW,
     CONF_GAS_PRICE,
+    CONF_GAS_PRICE_ENTITY,
     CONF_GAS_VOLUME,
     CONF_GAS_Z_FACTOR,
     CONF_HEAT_CONSUMPTION_SHARE,
@@ -157,6 +160,7 @@ from .const import (
     DEFAULT_BOILER_FLOW_MIN,
     DEFAULT_BOILER_HEAT_UP_RATE,
     DEFAULT_BOILER_HOT_WATER_STANDBY,
+    DEFAULT_BOILER_MAKES_HOT_WATER,
     DEFAULT_BOILER_CONDENSING,
     DEFAULT_BOILER_SPREAD_MIN_ROOM_SHARE,
     DEFAULT_BOOST_DURATION_MIN,
@@ -331,11 +335,13 @@ def schema_prices(cur: Mapping[str, Any]) -> vol.Schema:
     """
     fields: dict[Any, Any] = {
         _req(CONF_ELECTRICITY_PRICE, cur, DEFAULT_ELECTRICITY_PRICE): _number(0, 2, "any", "€/kWh"),
+        _opt(CONF_ELECTRICITY_PRICE_ENTITY, cur): _entity(["sensor", "input_number", "number"]),
     }
     system = system_type_from_config(cur)
     if system == SYSTEM_GAS:
         # a price of 0 leaves nothing to compare against
         fields[_req(CONF_GAS_PRICE, cur, DEFAULT_GAS_PRICE)] = _number(0.001, 1, "any", "€/kWh")
+        fields[_opt(CONF_GAS_PRICE_ENTITY, cur)] = _entity(["sensor", "input_number", "number"])
         fields[_req(CONF_BOILER_EFFICIENCY, cur, DEFAULT_BOILER_EFFICIENCY)] = _number(0.5, 1.1, 0.01)
         fields[_req(CONF_GAS_CALORIFIC_VALUE, cur, DEFAULT_GAS_CALORIFIC_VALUE)] = _number(8, 14, 0.001, "kWh/m³")
         fields[_req(CONF_GAS_Z_FACTOR, cur, DEFAULT_GAS_Z_FACTOR)] = _number(0.8, 1.1, "any")
@@ -350,7 +356,9 @@ def schema_prices(cur: Mapping[str, Any]) -> vol.Schema:
 # every price field of every system type: the form shows only some of them
 PRICE_KEYS = (
     CONF_ELECTRICITY_PRICE,
+    CONF_ELECTRICITY_PRICE_ENTITY,
     CONF_GAS_PRICE,
+    CONF_GAS_PRICE_ENTITY,
     CONF_BOILER_EFFICIENCY,
     CONF_GAS_CALORIFIC_VALUE,
     CONF_GAS_Z_FACTOR,
@@ -396,6 +404,7 @@ def schema_boiler(cur: Mapping[str, Any]) -> vol.Schema:
                     min=0, max=3, step=0.25, unit_of_measurement="°C/h", mode=selector.NumberSelectorMode.SLIDER
                 )
             ),
+            _req(CONF_BOILER_MAKES_HOT_WATER, cur, DEFAULT_BOILER_MAKES_HOT_WATER): selector.BooleanSelector(),
             _req(CONF_BOILER_HOT_WATER_STANDBY, cur, DEFAULT_BOILER_HOT_WATER_STANDBY): selector.BooleanSelector(),
             _req(CONF_BOILER_CONDENSING, cur, DEFAULT_BOILER_CONDENSING): selector.BooleanSelector(),
             _req(CONF_BOILER_SPREAD_MIN_ROOM_SHARE, cur, DEFAULT_BOILER_SPREAD_MIN_ROOM_SHARE): _number(0, 1, 0.05),
@@ -940,6 +949,19 @@ def merge_present(target: dict[str, Any], keys: tuple[str, ...], user_input: Map
     for key in keys:
         if key in user_input:
             target[key] = user_input[key]
+
+
+def merge_prices(target: dict[str, Any], keys: tuple[str, ...], user_input: Mapping[str, Any]) -> None:
+    """merge_present, and a price sensor the form showed but the user cleared is removed.
+
+    An emptied optional field is missing from the answer, so merge_present alone would keep the old sensor.
+    The electricity field is always shown; the gas one only where the gas price is (the gas system).
+    """
+    merge_present(target, keys, user_input)
+    if CONF_ELECTRICITY_PRICE in user_input and CONF_ELECTRICITY_PRICE_ENTITY not in user_input:
+        target[CONF_ELECTRICITY_PRICE_ENTITY] = None
+    if CONF_GAS_PRICE in user_input and CONF_GAS_PRICE_ENTITY not in user_input:
+        target[CONF_GAS_PRICE_ENTITY] = None
 
 
 def room_from_input(user_input: Mapping[str, Any], key: str | None = None) -> dict[str, Any]:

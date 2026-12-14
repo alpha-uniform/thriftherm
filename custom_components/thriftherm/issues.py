@@ -17,7 +17,16 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
 from .config_schema import ROOM_KEY_RESERVED_ENDING
-from .const import CONF_BOILER_STATE_NUMBER, CONF_HEAT_PUMP_ROOM, DOMAIN, MODE_HEAT_PUMP_ONLY, MODE_OFF
+from .const import (
+    CONF_BOILER_STATE_NUMBER,
+    CONF_ELECTRICITY_PRICE_ENTITY,
+    CONF_GAS_PRICE_ENTITY,
+    CONF_HEAT_PUMP_ROOM,
+    DOMAIN,
+    MODE_HEAT_PUMP_ONLY,
+    MODE_OFF,
+    SYSTEM_GAS,
+)
 from .engines import boiler as boiler_engine
 
 _ISSUE_PREFIX = "thriftherm_"
@@ -130,6 +139,23 @@ def detect(
     no_outdoor = any(i.startswith("outdoor_temperature_missing") and not i.endswith(":not_configured") for i in listed)
     if _sustained(coordinator, "outdoor_temperature_missing", no_outdoor, SENSOR_MISSING_GRACE_S, pending):
         found["outdoor_temperature_missing"] = {"translation_key": "outdoor_temperature_missing"}
+    # a price sensor that gives no usable value: the typed price stands in, quietly (adapters/inputs.live_prices)
+    prices = getattr(data.get("snapshot"), "prices", None)
+    config = getattr(coordinator, "config", None) or {}
+    for kind, key, used_from, typed in (
+        ("electricity", CONF_ELECTRICITY_PRICE_ENTITY, "electricity_from", "electricity_eur_kwh"),
+        ("gas", CONF_GAS_PRICE_ENTITY, "gas_from", "gas_eur_kwh"),
+    ):
+        sensor = config.get(key)
+        if kind == "gas" and getattr(prices, "system_type", SYSTEM_GAS) != SYSTEM_GAS:
+            sensor = None  # kept from a gas setup, not read for another system (review 14.12.2026)
+        unusable = bool(sensor) and prices is not None and getattr(prices, used_from, None) is None
+        if _sustained(coordinator, f"price_sensor_unusable_{kind}", unusable, SENSOR_MISSING_GRACE_S, pending):
+            found[f"price_sensor_unusable_{kind}"] = {
+                "translation_key": "price_sensor_unusable",
+                "sensor": str(sensor),
+                "price": f"{round(getattr(prices, typed), 4):g}",
+            }
     # the heat pump away where nothing else heats: the mode that leaves the boiler blocked, or no other source at all
     alone = getattr(coordinator, "mode", None) == MODE_HEAT_PUMP_ONLY or not getattr(coordinator, "has_heat_source", True)
     # not in the mode Off, nor in the cooling season: nothing is to heat then, and a unit put away for the summer is no outage

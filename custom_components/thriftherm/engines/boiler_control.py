@@ -226,13 +226,19 @@ def decide(inp: BoilerInputs, mem: BoilerMemory) -> tuple[BoilerCommand, BoilerM
     # The heating pump tells it apart from a boiler that heats on its own knob because the block
     # did not reach it: a warm start burns with the pump off (it runs only afterwards), heating with
     # it on. Without a pump sign nothing counts as a warm start.
-    warm_start = block_in_force and inp.reported_mode == BOILER_REPORTS_HEATING and inp.heating_pump_on is False
+    # A boiler for heating only has no hot water exchanger to keep warm (review 14.12.2026).
+    makes_hot_water = inp.params.boiler_makes_hot_water
+    warm_start = (
+        makes_hot_water and block_in_force and inp.reported_mode == BOILER_REPORTS_HEATING and inp.heating_pump_on is False
+    )
     if warm_start:
         mem = replace(mem, warm_start_ts=now)
     since_warm = None if mem.warm_start_ts is None else now - mem.warm_start_ts
     # its gas, also the meter's late step; only while the block stands, a heating run after it is heating
     warm = block_in_force and since_warm is not None and since_warm < WARM_START_GAS_S
-    if hot_water_suspected(
+    # Where the boiler makes no hot water the guesses are off; what its own status code says still counts
+    # (review 14.12.2026: a cylinder taken for "hot water from elsewhere").
+    if (makes_hot_water or inp.reported_mode == BOILER_REPORTS_HOT_WATER) and hot_water_suspected(
         inp.flow_c,
         inp.return_c,
         inp.params.boiler_flow_max,
@@ -249,7 +255,8 @@ def decide(inp: BoilerInputs, mem: BoilerMemory) -> tuple[BoilerCommand, BoilerM
         mem = learning.forget_run(mem)
         mem = replace(mem, hot_water_seen_ts=now, hot_water_guessed=guessed, hot_water_before_guess_ts=before)
         hot_water_now = True
-    elif _heating_after_all(inp, mem, now):
+    elif _heating_after_all(inp, mem, now) or (not makes_hot_water and mem.hot_water_guessed):
+        # a guess from before the switch to heating only is taken back as well (review 14.12.2026)
         # the boiler says it heated: the guess was wrong, the hot water hold-off is taken back
         mem = replace(
             mem, hot_water_seen_ts=mem.hot_water_before_guess_ts, hot_water_guessed=False, hot_water_before_guess_ts=None

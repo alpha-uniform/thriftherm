@@ -29,6 +29,7 @@ from .config_schema import (
     known_keys,
     lift_section_errors,
     merge_present,
+    merge_prices,
     merge_step,
     room_from_input,
     room_options,
@@ -134,7 +135,7 @@ class ThrifthermConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_prices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            merge_present(self._data, PRICE_KEYS, user_input)
+            merge_prices(self._data, PRICE_KEYS, user_input)
             return await self.async_step_boiler()
         return self.async_show_form(step_id="prices", data_schema=schema_prices(self._data))
 
@@ -262,9 +263,9 @@ class ThrifthermOptionsFlow(OptionsFlow):
 
     async def async_step_prices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None and self._system and system_type_from_config(self._config) == SYSTEM_GAS:
-            merge_present(self._system, PRICE_KEYS, user_input)  # held back as well, saved after the boiler step
+            merge_prices(self._system, PRICE_KEYS, user_input)  # held back as well, saved after the boiler step
             return await self.async_step_boiler()
-        return self._simple_step("prices", user_input, schema_prices, PRICE_KEYS, merge=merge_present)
+        return self._simple_step("prices", user_input, schema_prices, PRICE_KEYS, merge=merge_prices)
 
     async def async_step_boiler(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Like a simple step, but fields still empty are pre-filled with the ebusd entities found."""

@@ -224,7 +224,9 @@ Die Werte stehen auf deinen Abrechnungen. Die vorausgefüllten Zahlen sind nur B
 | Feld | Wo du es findest |
 |---|---|
 | Strompreis | Stromrechnung, €/kWh |
+| Strompreis aus einem Sensor (optional) | ein Sensor mit dem aktuellen Preis, etwa ein dynamischer Tarif oder ein Monatsindex, in €/kWh, ct/kWh oder €/MWh. Er ersetzt den eingetragenen Preis, solange er lesbar ist; sonst gilt der eingetragene Preis |
 | Gaspreis | Gasrechnung, €/kWh |
+| Gaspreis aus einem Sensor (optional) | dasselbe für Gas |
 | Effektiver Wirkungsgrad der Therme (Hs) | im Zweifel den Standardwert lassen |
 | Brennwert Hs | Gasrechnung, kWh/m³ |
 | Zustandszahl (Z) | Gasrechnung |
@@ -248,6 +250,7 @@ Der Schritt *Gastherme (ebusd) und Gaszähler* sucht nach deiner ebusd-Therme un
 | Gaszähler Volumen (m³, Gesamt), Gaszähler Momentanfluss (m³/h) | deine Gaszähler-Entitäten, falls vorhanden; sonst leer lassen. Die Steuerung braucht keinen Gaszähler: Brennerlauf und Warmwasser erkennt sie an Pumpe und Statuscode. Ohne Zähler gibt es die Sensoren *Gasleistung* und *Gasenergie* nicht |
 | Ohne Gaszähler: Nennwärmebelastung der Therme (Typenschild, kW) | nur ohne Gaszähler und nur bei einer Vaillant-Therme: der Wert **Q** oder **Qn** vom Typenschild, bei einem Bereich der größere (atmoTEC plus VCW 194/4-5: 22,2). Damit schätzt Thriftherm *Gas für Heizung* und *Gas für Warmwasser* aus den Zählern der Therme ([wie genau](ANLEITUNG.md#wichtige-anzeigen)). Dafür müssen die sechs ebusd-Nachrichten PrEnergySumHc1 bis 3 und PrEnergySumHwc1 bis 3 in Home Assistant ankommen, schließ sie also nicht aus ([Weniger ebusd-Werte abfragen](EBUSD.md#was-thriftherm-braucht)); Thriftherm findet sie selbst. Mit Gaszähler leer lassen |
 | Leistung der Heizungspumpe (W, optional) | nur mit Wärmepumpe: Dann kommt der Strom der Heizungspumpe zum Preis der Thermenwärme dazu ([wie](ANLEITUNG.md#wärmepumpe-optional)). Eine Pumpe im Dauerbetrieb braucht oft 20 bis 50 W (Typenschild oder Zwischenstecker). Leer lassen, um nur das Gas zu vergleichen |
+| Therme macht Warmwasser | eingeschaltet lassen. Ausschalten nur bei einer Therme, die nur heizt; sonst kann ohne Statusnummer und Gaszähler ein Heizlauf als Warmwasser gelten |
 | Warmwasser bereithalten (Warmhalten der Kombitherme, Speicherladung) | eingeschaltet lassen. Ausschalten nur bei einer Kombitherme ohne Speicher, die dich nachts mit ihrem Warmhalten stört (etwa ein Brennerstart pro Stunde ohne Heizbedarf); wirkt nur bei aktiver Thermensteuerung |
 | ebusd-Kreis der Therme (meist bai) | `bai` lassen, außer dein ebusd-Gerät nutzt einen anderen Kreisnamen |
 | Heizkurve: Vorlauf bei -10 °C außen | mit dem Standardwert 55 °C beginnen |

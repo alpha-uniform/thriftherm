@@ -695,3 +695,67 @@ async def test_a_valve_left_not_shutting_at_rest_is_set_to_shut_given_back_and_a
     coordinator.set_room_control_mode("shadow")  # observe only: what it had before Thriftherm
     await hass.async_block_till_done()
     assert written() == [100.0, 70.0] and written(opening) == [100.0, 30.0]
+
+
+# ------------------------------------------------------------------ a boiler for heating only (issue #11, 14.12.2026)
+def test_a_boiler_that_makes_no_hot_water_never_reads_a_heating_run_as_hot_water():
+    """#11: a Vaillant VC (heating only) without status number and gas meter. After a heating run the return stood
+    above the flow while the pump ran on, and the run read as hot water. Where the boiler makes none, nothing does."""
+    from custom_components.thriftherm.engines.boiler_control import decide
+    from custom_components.thriftherm.engines.boiler_memory import BoilerInputs, BoilerMemory
+
+    from .conftest import PARAMS, room_result
+
+    def run(params):
+        rooms = (room_result("wohnzimmer", 20.0, 19.0, demand=0.5),)
+        inputs = BoilerInputs(2_000_000.0, "shadow", "auto", "ok", True, rooms, (), "boiler", 5.0, params,
+                              flow_c=40.0, return_c=43.0, burner_heating=False)
+        return decide(inputs, BoilerMemory())
+
+    assert run(PARAMS)[0].hot_water  # the guess from the reverse spread stands for a boiler with hot water
+    heating_only = replace(PARAMS, boiler_makes_hot_water=False)
+    cmd, mem = run(heating_only)
+    assert not cmd.hot_water and mem.hot_water_seen_ts is None
+
+
+def _heating_only_decide(mem=None, **inputs):
+    from custom_components.thriftherm.engines.boiler_control import decide
+    from custom_components.thriftherm.engines.boiler_memory import BoilerInputs, BoilerMemory
+
+    from .conftest import PARAMS, room_result
+
+    rooms = (room_result("wohnzimmer", 20.0, 19.0, demand=0.5),)
+    fields = {"flow_c": 40.0, "return_c": 35.0, "burner_heating": False, **inputs}
+    control = fields.pop("control", "shadow")
+    params = fields.pop("params", replace(PARAMS, boiler_makes_hot_water=False))
+    inp = BoilerInputs(2_000_000.0, control, "auto", "ok", True, rooms, (), "boiler", 5.0, params, **fields)
+    return decide(inp, mem or BoilerMemory())
+
+
+def test_a_boiler_set_to_heating_only_still_believes_its_own_hot_water_status():
+    """Review 14.12.2026: the switch turns off the guesses, not what the boiler says. With a cylinder taken for
+    "hot water from elsewhere", a load reported as hot water must still stay out of the learning."""
+    cmd, mem = _heating_only_decide(reported_mode="hot_water", status_known=True)
+    assert cmd.hot_water and mem.hot_water_seen_ts == 2_000_000.0
+
+
+def test_a_boiler_set_to_heating_only_has_no_warm_start():
+    """Review 14.12.2026: a burn while blocked, with the status on heating and the pump off, was taken for the warm
+    start of the hot water exchanger and its gas for hot water. A boiler without hot water has no such exchanger."""
+    from custom_components.thriftherm.engines.boiler_memory import BoilerMemory
+
+    now = 2_000_000.0
+    blocked = replace(BoilerMemory(), state="block", state_since_ts=now - 3600, block_since_ts=now - 3600,
+                      last_send_ts=now - 60, last_payload="auto;30.0;-;-;1;0;0;0;0;0")
+    cmd, _ = _heating_only_decide(blocked, control="active", reported_mode="heating", status_known=True,
+                                  heating_pump_on=False, burner_heating=True)
+    assert not cmd.warm_start
+
+
+def test_switching_a_boiler_to_heating_only_ends_an_old_hot_water_hold_off():
+    """Review 14.12.2026: a hot water guess from before the switch kept the burns out of the count for an hour."""
+    from custom_components.thriftherm.engines.boiler_memory import BoilerMemory
+
+    guessed = replace(BoilerMemory(), hot_water_seen_ts=2_000_000.0 - 120, hot_water_guessed=True)
+    cmd, _ = _heating_only_decide(guessed, burner_heating=True)
+    assert cmd.burner_heating and not cmd.hot_water
