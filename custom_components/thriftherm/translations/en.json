@@ -19,7 +19,13 @@
           "gas_z_factor": "State number (Z)",
           "heat_price": "Heat price from your bill",
           "heat_consumption_share_pct": "Share billed by consumption",
-          "heat_ownership_share_pct": "Your ownership share of the building"
+          "heat_ownership_share_pct": "Your ownership share of the building",
+          "electricity_price_entity": "Electricity price from a sensor (optional)",
+          "gas_price_entity": "Gas price from a sensor (optional)"
+        },
+        "data_description": {
+          "electricity_price_entity": "A sensor in €/kWh, ct/kWh or €/MWh, such as a dynamic or monthly index tariff. It replaces the typed price while it can be read; otherwise the typed price applies.",
+          "gas_price_entity": "A sensor in €/kWh, ct/kWh or €/MWh. It replaces the typed gas price while it can be read; otherwise the typed price applies."
         }
       },
       "boiler": {
@@ -206,7 +212,13 @@
           "gas_z_factor": "State number (Z)",
           "heat_price": "Heat price from your bill",
           "heat_consumption_share_pct": "Share billed by consumption",
-          "heat_ownership_share_pct": "Your ownership share of the building"
+          "heat_ownership_share_pct": "Your ownership share of the building",
+          "electricity_price_entity": "Electricity price from a sensor (optional)",
+          "gas_price_entity": "Gas price from a sensor (optional)"
+        },
+        "data_description": {
+          "electricity_price_entity": "A sensor in €/kWh, ct/kWh or €/MWh, such as a dynamic or monthly index tariff. It replaces the typed price while it can be read; otherwise the typed price applies.",
+          "gas_price_entity": "A sensor in €/kWh, ct/kWh or €/MWh. It replaces the typed gas price while it can be read; otherwise the typed price applies."
         }
       },
       "boiler": {
@@ -659,7 +671,21 @@
         "name": "Heat cost per kWh, boiler"
       },
       "break_even_cop": {
-        "name": "Break-even COP"
+        "name": "Break-even COP",
+        "state_attributes": {
+          "electricity_price": {
+            "name": "Electricity price used"
+          },
+          "electricity_price_from": {
+            "name": "Electricity price from"
+          },
+          "gas_price": {
+            "name": "Gas price used"
+          },
+          "gas_price_from": {
+            "name": "Gas price from"
+          }
+        }
       },
       "cheaper_source": {
         "name": "Cheaper heat source",

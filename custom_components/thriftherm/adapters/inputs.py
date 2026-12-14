@@ -35,7 +35,9 @@ from ..const import (
     CONF_BOILER_RETURN_TEMP,
     CONF_BOILER_SIGNAL,
     CONF_BOILER_STATE_NUMBER,
+    CONF_ELECTRICITY_PRICE_ENTITY,
     CONF_GAS_FLOW,
+    CONF_GAS_PRICE_ENTITY,
     CONF_GAS_VOLUME,
     CONF_HEAT_PUMP_CLIMATE,
     CONF_HEAT_PUMP_INTAKE_RH,
@@ -339,6 +341,17 @@ def valve_driver(hass: HomeAssistant, valve: str) -> str | None:
     return None
 
 
+# A price sensor in any of these units is read as €/kWh; one without a unit is taken as €/kWh.
+PRICE_UNITS: dict[str, float] = {
+    "€/kwh": 1.0, "eur/kwh": 1.0, "euro/kwh": 1.0,
+    "c€/kwh": 0.01, "ct/kwh": 0.01, "cent/kwh": 0.01, "c/kwh": 0.01, "eurocent/kwh": 0.01, "€ct/kwh": 0.01,
+    "€/mwh": 0.001, "eur/mwh": 0.001,
+}
+# €/kWh. Electricity may go below zero on a dynamic tariff (the heat pump then always pays); gas never does.
+RANGE_ELECTRICITY_PRICE: tuple[float, float] = (-1.0, 2.0)
+RANGE_GAS_PRICE: tuple[float, float] = (0.001, 1.0)
+
+
 def _float(value: Any) -> float | None:
     try:
         number = float(value)
@@ -552,6 +565,26 @@ class SnapshotBuilder:
             return reading if reading.value is None else replace(reading, valid=False, reason="wrong_unit", unit=str(unit))
         reading = self.read_number(entity_id, (RANGE_POWER_W[0] / factor, RANGE_POWER_W[1] / factor), now, max_age_s)
         return reading if reading.value is None else replace(reading, value=reading.value * factor)
+
+    def live_prices(self, now: datetime) -> Prices:
+        """The typed prices, with each one a configured sensor gives in its place.
+
+        A sensor that cannot be read (unavailable, no number, another unit, outside a sane range) leaves the
+        typed price in force, so the cost comparison never stops for it. Prices change by the hour at most:
+        no age limit, a value held for a month is the month's index.
+        """
+        prices = self.prices
+        sensor = self.config.get(CONF_ELECTRICITY_PRICE_ENTITY)
+        if sensor:
+            reading = self.read_in_unit(sensor, RANGE_ELECTRICITY_PRICE, now, PRICE_UNITS, 0)
+            if reading.valid and reading.value is not None:
+                prices = replace(prices, electricity_eur_kwh=reading.value, electricity_from=sensor)
+        sensor = self.config.get(CONF_GAS_PRICE_ENTITY)
+        if sensor:
+            reading = self.read_in_unit(sensor, RANGE_GAS_PRICE, now, PRICE_UNITS, 0)
+            if reading.valid and reading.value is not None:
+                prices = replace(prices, gas_eur_kwh=reading.value, gas_from=sensor)
+        return prices
 
     def read_in_unit(
         self, entity_id: str | None, rng: tuple[float, float], now: datetime, units: Mapping[str, float], max_age_s: float | None
@@ -1290,7 +1323,7 @@ class SnapshotBuilder:
             outdoor_temp=outdoor,
             outdoor_temp_source=outdoor_source,
             outdoor_rh=outdoor_rh,
-            prices=self.prices,
+            prices=self.live_prices(now),
             params=self.params,
             away_return_ts=away_return_ts,
         )

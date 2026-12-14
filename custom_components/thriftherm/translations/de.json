@@ -19,7 +19,13 @@
           "gas_z_factor": "Zustandszahl (Z)",
           "heat_price": "Wärmepreis laut Abrechnung",
           "heat_consumption_share_pct": "Davon nach Verbrauch abgerechnet",
-          "heat_ownership_share_pct": "Dein Miteigentumsanteil (MEA) am Haus"
+          "heat_ownership_share_pct": "Dein Miteigentumsanteil (MEA) am Haus",
+          "electricity_price_entity": "Strompreis aus einem Sensor (optional)",
+          "gas_price_entity": "Gaspreis aus einem Sensor (optional)"
+        },
+        "data_description": {
+          "electricity_price_entity": "Ein Sensor in €/kWh, ct/kWh oder €/MWh, etwa ein dynamischer Tarif oder ein Monatsindex. Er ersetzt den eingetragenen Preis, solange er lesbar ist; sonst gilt der eingetragene Preis.",
+          "gas_price_entity": "Ein Sensor in €/kWh, ct/kWh oder €/MWh. Er ersetzt den eingetragenen Gaspreis, solange er lesbar ist; sonst gilt der eingetragene Preis."
         }
       },
       "boiler": {
@@ -206,7 +212,13 @@
           "gas_z_factor": "Zustandszahl (Z)",
           "heat_price": "Wärmepreis laut Abrechnung",
           "heat_consumption_share_pct": "Davon nach Verbrauch abgerechnet",
-          "heat_ownership_share_pct": "Dein Miteigentumsanteil (MEA) am Haus"
+          "heat_ownership_share_pct": "Dein Miteigentumsanteil (MEA) am Haus",
+          "electricity_price_entity": "Strompreis aus einem Sensor (optional)",
+          "gas_price_entity": "Gaspreis aus einem Sensor (optional)"
+        },
+        "data_description": {
+          "electricity_price_entity": "Ein Sensor in €/kWh, ct/kWh oder €/MWh, etwa ein dynamischer Tarif oder ein Monatsindex. Er ersetzt den eingetragenen Preis, solange er lesbar ist; sonst gilt der eingetragene Preis.",
+          "gas_price_entity": "Ein Sensor in €/kWh, ct/kWh oder €/MWh. Er ersetzt den eingetragenen Gaspreis, solange er lesbar ist; sonst gilt der eingetragene Preis."
         }
       },
       "boiler": {
@@ -659,7 +671,21 @@
         "name": "Wärmekosten Heizung je kWh"
       },
       "break_even_cop": {
-        "name": "Break-even-COP"
+        "name": "Break-even-COP",
+        "state_attributes": {
+          "electricity_price": {
+            "name": "Verwendeter Strompreis"
+          },
+          "electricity_price_from": {
+            "name": "Strompreis aus"
+          },
+          "gas_price": {
+            "name": "Verwendeter Gaspreis"
+          },
+          "gas_price_from": {
+            "name": "Gaspreis aus"
+          }
+        }
       },
       "cheaper_source": {
         "name": "Günstigere Wärmequelle",

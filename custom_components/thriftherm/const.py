@@ -81,6 +81,9 @@ CONFIG_VERSION: Final = 4  # 3: everything in the options, data empty; 4: no set
 
 CONF_ELECTRICITY_PRICE: Final = "electricity_price"
 CONF_GAS_PRICE: Final = "gas_price"
+# optional sensors that give the price live (a dynamic or monthly index tariff); the typed price stands in while they cannot be read
+CONF_ELECTRICITY_PRICE_ENTITY: Final = "electricity_price_entity"
+CONF_GAS_PRICE_ENTITY: Final = "gas_price_entity"
 CONF_BOILER_EFFICIENCY: Final = "boiler_efficiency"
 CONF_GAS_CALORIFIC_VALUE: Final = "gas_calorific_value_kwh_m3"
 CONF_GAS_Z_FACTOR: Final = "gas_z_factor"

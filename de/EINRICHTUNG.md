@@ -224,7 +224,9 @@ Die Werte stehen auf deinen Abrechnungen. Die vorausgefüllten Zahlen sind nur B
 | Feld | Wo du es findest |
 |---|---|
 | Strompreis | Stromrechnung, €/kWh |
+| Strompreis aus einem Sensor (optional) | ein Sensor mit dem aktuellen Preis, etwa ein dynamischer Tarif oder ein Monatsindex, in €/kWh, ct/kWh oder €/MWh. Er ersetzt den eingetragenen Preis, solange er lesbar ist; sonst gilt der eingetragene Preis |
 | Gaspreis | Gasrechnung, €/kWh |
+| Gaspreis aus einem Sensor (optional) | dasselbe für Gas |
 | Effektiver Wirkungsgrad der Therme (Hs) | im Zweifel den Standardwert lassen |
 | Brennwert Hs | Gasrechnung, kWh/m³ |
 | Zustandszahl (Z) | Gasrechnung |

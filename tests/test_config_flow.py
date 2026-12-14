@@ -113,8 +113,8 @@ def test_step_keys_are_exactly_the_fields_they_clear():
     """merge_step clears every key of the group that the form left empty; the groups must not drift."""
     assert config_schema.SYSTEM_KEYS == ("system_type",)
     assert config_schema.PRICE_KEYS == (
-        "electricity_price", "gas_price", "boiler_efficiency", "gas_calorific_value_kwh_m3", "gas_z_factor",
-        "heat_price", "heat_consumption_share_pct", "heat_ownership_share_pct",
+        "electricity_price", "electricity_price_entity", "gas_price", "gas_price_entity", "boiler_efficiency",
+        "gas_calorific_value_kwh_m3", "gas_z_factor", "heat_price", "heat_consumption_share_pct", "heat_ownership_share_pct",
     )
     assert config_schema.BOILER_KEYS == tuple(BOILER_FIELDS)
     assert config_schema.HEAT_PUMP_KEYS == (
@@ -167,7 +167,9 @@ async def test_options_system_step_asks_for_prices_and_boiler_before_saving(hass
     assert result["errors"] is None
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"system_type": "district"})
     assert result["step_id"] == "prices"
-    assert _fields(result) == ["electricity_price", "heat_price", "heat_consumption_share_pct", "heat_ownership_share_pct"]
+    assert _fields(result) == [
+        "electricity_price", "electricity_price_entity", "heat_price", "heat_consumption_share_pct", "heat_ownership_share_pct"
+    ]
     assert entry.options["system_type"] == "gas"  # nothing saved yet
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"electricity_price": 0.3, "heat_price": 0.15})
     assert result["type"] == "create_entry"
@@ -175,6 +177,7 @@ async def test_options_system_step_asks_for_prices_and_boiler_before_saving(hass
     assert entry.options == {
         **_entry_data(), "system_type": "district", "electricity_price": 0.3, "heat_price": 0.15,
         "heat_consumption_share_pct": 70.0, "heat_ownership_share_pct": 0.0,
+        "electricity_price_entity": None,  # the form showed the field and it stayed empty
     }
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -196,7 +199,9 @@ async def test_options_system_step_asks_for_prices_and_boiler_before_saving(hass
 async def test_options_prices_step_keeps_fields_it_did_not_show(hass: HomeAssistant) -> None:
     entry = await _setup(hass, options={"system_type": "district", "gas_price": 0.2})
     result = await _open(hass, entry, "prices")
-    assert _fields(result) == ["electricity_price", "heat_price", "heat_consumption_share_pct", "heat_ownership_share_pct"]
+    assert _fields(result) == [
+        "electricity_price", "electricity_price_entity", "heat_price", "heat_consumption_share_pct", "heat_ownership_share_pct"
+    ]
     assert result["errors"] is None
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"electricity_price": 0.3})
     assert result["type"] == "create_entry"
