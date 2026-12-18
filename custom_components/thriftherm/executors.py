@@ -105,6 +105,7 @@ async def async_send_boiler_entities(
     flow_c: float | None,
     heating_on: bool | None,
     level: int = logging.WARNING,
+    repeat: bool = False,
 ) -> bool:
     """Command a boiler through a number (flow setpoint) and a switch (central heating on).
 
@@ -114,6 +115,10 @@ async def async_send_boiler_entities(
     it is, `flow_c` None the number, which may be away then. False when an entity is missing or
     a call failed: the command then counts as not carried out and is tried again; `level` is
     what that is logged at.
+
+    `repeat`: the flow goes out although the number shows it, for a boiler that drops a flow it is
+    not sent again (EMS-ESP, issue #16), and once more after the switch: a release sets the boiler's
+    own maximum there.
     """
     number, switch = hass.states.get(setpoint_entity), hass.states.get(enable_entity)
     needed = (switch,) if flow_c is None else (number, switch)
@@ -127,12 +132,14 @@ async def async_send_boiler_entities(
             has_value = abs(float(number.state) - value) < 0.01
         except (TypeError, ValueError):
             has_value = False
-        if not has_value:
+        if repeat or not has_value:
             calls.append((setpoint_entity.split(".", 1)[0], "set_value", {"entity_id": setpoint_entity, "value": value}))
     if heating_on is not None and switch.state != ("on" if heating_on else "off"):
         calls.append(("homeassistant", "turn_on" if heating_on else "turn_off", {"entity_id": enable_entity}))
     if heating_on is False:
         calls.reverse()
+    elif repeat and len(calls) > 1:
+        calls.append(calls[0])
     for domain, service, data in calls:
         if not await _call(hass, domain, service, data, f"boiler command {service} {data}", level):
             return False

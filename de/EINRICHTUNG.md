@@ -276,6 +276,7 @@ Hat deine Therme kein eBUS, lässt sie sich über zwei Entitäten steuern, die s
 |---|---|
 | Ohne ebusd: Vorlauf-Sollwert der Therme | eine **Zahl-Entität**, die den Vorlauf vorgibt |
 | Ohne ebusd: Heizung an/aus | einen **Schalter**, der die Heizung freigibt und sperrt (Warmwasser bleibt davon unberührt) |
+| Ohne ebusd: Vorlauf jede Minute wiederholen (EMS-ESP) | nur bei EMS-ESP einschalten, siehe unten |
 | Brenner an | optional: Binärsensor „Flamme“ oder ein Sensor „Brennerleistung“ in Prozent |
 | Warmwasser aktiv | optional: Binärsensor „Warmwasser aktiv“ |
 | Heizungspumpe läuft | optional: Binärsensor „Heizung aktiv“ |
@@ -284,6 +285,22 @@ Hat deine Therme kein eBUS, lässt sie sich über zwei Entitäten steuern, die s
 Sind Zahl und Schalter gewählt, geht nichts mehr an ebusd; der ebusd-Kreis und *Warmwasser bereithalten* haben dann keine Wirkung. Es braucht immer beide. Ist die Heizung gesperrt, schaltet Thriftherm nur den Schalter aus und schreibt keinen Vorlauf; gibt es sie wieder frei, kommt erst der Vorlauf, dann der Schalter.
 
 Ein Unterschied zu ebusd: Ein ebusd-Befehl läuft nach einigen Minuten ab, und die Therme heizt wieder nach ihrem Drehknopf. Eine Entität behält, was ihr gesendet wurde. Thriftherm gibt die Therme deshalb selbst zurück (Heizung an), sobald es nicht mehr steuert: beim Umschalten auf *Nur beobachten* und ohne Thermendaten mit dem Vorlauf der Heizkurve, der dann weiter der Außentemperatur folgt; beim Beenden von Home Assistant mit dem maximalen Vorlauf, so wie ein Drehknopf stünde. Sind Zahl oder Schalter in diesem Moment nicht erreichbar, sagt das eine Reparaturmeldung, und Thriftherm gibt die Therme zurück, sobald sie wieder da sind, solange Home Assistant läuft. Entitäten, die Thriftherm nie gesteuert hat, fasst es nicht an. Stürzt Home Assistant ab oder fällt der Strom aus, bleibt der letzte Zustand stehen – auch eine gesperrte Heizung. Prüfe, ob dein Adapter für diesen Fall eine eigene Zeitüberwachung hat.
+
+#### EMS-ESP (Bosch, Buderus, Junkers)
+
+Noch nicht bestätigt: Die Zuordnung stammt aus Quelltext und Doku von EMS-ESP 3.9.1, nicht von einer geprüften Anlage.
+
+| Feld | Wert in EMS-ESP |
+|---|---|
+| Ohne ebusd: Vorlauf-Sollwert der Therme | `selflowtemp` (Gewählte Vorlauftemperatur) |
+| Ohne ebusd: Heizung an/aus | `heatingoff` (Heizen abschalten), **umgedreht**: Dort heißt *an* „Heizung gesperrt“. Lege in Home Assistant einen Template-Schalter an, der *an* zeigt, wenn `heatingoff` aus ist, und beim Einschalten `heatingoff` ausschaltet |
+| Ohne ebusd: Vorlauf jede Minute wiederholen (EMS-ESP) | einschalten |
+| Brenner an | `burngas` (Gas) |
+| Warmwasser aktiv | `tapwateractive` (Warmwasser aktiv) |
+| Heizungspumpe läuft | `heatingpump` (Heizungspumpe) |
+| Vorlauftemperatur, Rücklauftemperatur | `curflowtemp`, `rettemp` |
+
+Laut EMS-ESP muss `selflowtemp` bei vielen Thermen jede Minute wiederholt werden, sonst gilt wieder die Einstellung am Gerät. Mit *Vorlauf jede Minute wiederholen* sendet Thriftherm ihn beim Heizen jede Minute und nach jeder Freigabe noch einmal nach dem Schalter, weil EMS-ESP dabei zuerst den Höchstwert der Therme setzt. Ist die Heizung gesperrt, geht kein Vorlauf hinaus. Bei anderen Adaptern lass das Häkchen aus: Manche speichern jeden Wert dauerhaft.
 
 ### 4.4 Wärmepumpe (optionales Zusatzmodul)
 

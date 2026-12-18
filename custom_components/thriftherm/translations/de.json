@@ -42,6 +42,7 @@
           "boiler_signal": "eBUS-Signal (Binärsensor)",
           "boiler_flow_setpoint_entity": "Ohne ebusd: Vorlauf-Sollwert der Therme (Zahl-Entität)",
           "boiler_heating_enable_entity": "Ohne ebusd: Heizung an/aus (Schalter)",
+          "boiler_repeat_flow": "Ohne ebusd: Vorlauf jede Minute wiederholen (EMS-ESP)",
           "boiler_circulation_l_h": "Nenn-Umlaufwassermenge der Pumpe",
           "gas_volume": "Gaszähler Volumen (m³, Gesamt)",
           "gas_flow": "Gaszähler Momentanfluss (m³/h)",
@@ -60,6 +61,7 @@
           "boiler_allow_active_control": "Aktive Thermensteuerung freigeben (sonst nur beobachten)"
         },
         "data_description": {
+          "boiler_repeat_flow": "Einschalten bei EMS-ESP: Viele Thermen vergessen den Vorlauf dort nach einigen Minuten, wenn er nicht wiederholt wird. Thriftherm sendet ihn dann beim Heizen jede Minute. Sonst aus lassen: Manche Adapter speichern jeden Wert dauerhaft.",
           "boiler_nominal_input_kw": "Nur für die beiden Sensoren „Gas für Heizung“ und „Gas für Warmwasser“, und nur gelesen, wenn oben kein Gaszähler eingetragen ist. Eine Vaillant-Therme summiert ihre Brennerleistung selbst auf (ebusd PrEnergySumHc1-3 und PrEnergySumHwc1-3); mit der Nennwärmebelastung vom Typenschild (Q oder Qn, bei einem Bereich der größere Wert, z. B. 22,2) werden daraus kWh wie auf der Gasrechnung. Leer lassen, wenn du einen Gaszähler oder eine andere Therme hast.",
           "boiler_pump_power_w": "Ihr Strom kommt zum Preis der Thermenwärme dazu: Thriftherm zählt, wie lange die Pumpe läuft und wie viel Wärme die Therme liefert, und rechnet den Pumpenstrom je kWh Wärme hinzu. Übernimmt die Wärmepumpe, spart sie auch diesen Strom. Leer lassen, um nur das Gas zu vergleichen. Eine Pumpe im Dauerbetrieb braucht oft 20 bis 50 W.",
           "boiler_makes_hot_water": "Ausschalten bei einer Therme, die nur heizt (Warmwasser kommt anderswoher). Ohne Statusnummer und Gaszähler schätzt Thriftherm Warmwasser sonst aus den Temperaturen, und ein Heizlauf kann so aussehen.",
@@ -237,6 +239,7 @@
           "boiler_signal": "eBUS-Signal (Binärsensor)",
           "boiler_flow_setpoint_entity": "Ohne ebusd: Vorlauf-Sollwert der Therme (Zahl-Entität)",
           "boiler_heating_enable_entity": "Ohne ebusd: Heizung an/aus (Schalter)",
+          "boiler_repeat_flow": "Ohne ebusd: Vorlauf jede Minute wiederholen (EMS-ESP)",
           "boiler_circulation_l_h": "Nenn-Umlaufwassermenge der Pumpe",
           "gas_volume": "Gaszähler Volumen (m³, Gesamt)",
           "gas_flow": "Gaszähler Momentanfluss (m³/h)",
@@ -255,6 +258,7 @@
           "boiler_allow_active_control": "Aktive Thermensteuerung freigeben (sonst nur beobachten)"
         },
         "data_description": {
+          "boiler_repeat_flow": "Einschalten bei EMS-ESP: Viele Thermen vergessen den Vorlauf dort nach einigen Minuten, wenn er nicht wiederholt wird. Thriftherm sendet ihn dann beim Heizen jede Minute. Sonst aus lassen: Manche Adapter speichern jeden Wert dauerhaft.",
           "boiler_nominal_input_kw": "Nur für die beiden Sensoren „Gas für Heizung“ und „Gas für Warmwasser“, und nur gelesen, wenn oben kein Gaszähler eingetragen ist. Eine Vaillant-Therme summiert ihre Brennerleistung selbst auf (ebusd PrEnergySumHc1-3 und PrEnergySumHwc1-3); mit der Nennwärmebelastung vom Typenschild (Q oder Qn, bei einem Bereich der größere Wert, z. B. 22,2) werden daraus kWh wie auf der Gasrechnung. Leer lassen, wenn du einen Gaszähler oder eine andere Therme hast.",
           "boiler_pump_power_w": "Ihr Strom kommt zum Preis der Thermenwärme dazu: Thriftherm zählt, wie lange die Pumpe läuft und wie viel Wärme die Therme liefert, und rechnet den Pumpenstrom je kWh Wärme hinzu. Übernimmt die Wärmepumpe, spart sie auch diesen Strom. Leer lassen, um nur das Gas zu vergleichen. Eine Pumpe im Dauerbetrieb braucht oft 20 bis 50 W.",
           "boiler_makes_hot_water": "Ausschalten bei einer Therme, die nur heizt (Warmwasser kommt anderswoher). Ohne Statusnummer und Gaszähler schätzt Thriftherm Warmwasser sonst aus den Temperaturen, und ein Heizlauf kann so aussehen.",

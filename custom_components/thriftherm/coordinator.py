@@ -60,6 +60,7 @@ from .const import (
     CONF_BOILER_EBUS_CIRCUIT,
     CONF_BOILER_FLOW_SETPOINT_ENTITY,
     CONF_BOILER_HEATING_ENABLE_ENTITY,
+    CONF_BOILER_REPEAT_FLOW,
     CONF_BOILER_NOMINAL_INPUT_KW,
     CONF_BOILER_PUMP_POWER_W,
     CONF_BOILER_PROFILE,
@@ -514,6 +515,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.issue_since: dict[str, float] = {}
         self._ebus_priority_ts: float | None = None
         self._boiler_send_failed = False  # the last write to a boiler through entities did not go through
+        self._boiler_flow_sent_ts = 0.0  # when a flow last went to the boiler's number (repeated every minute where asked)
         self._heat_pump_call_failures = 0  # starts or adjustments in a row whose call failed
         self._heat_pump_retry_ts = 0.0  # no further try before then
         self._ebus_signal_lost_since: float | None = None
@@ -1944,15 +1946,21 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if active and cmd.plan in (BOILER_PLAN_HEAT, BOILER_PLAN_BLOCK):
                 taking_over = self._boiler_entities_released  # what the entities hold is not ours: send whatever is due
                 self._holds_boiler(True)
-                if cmd.send or taking_over:
+                # a little less than a cycle: one that comes early still counts, refreshes in between do not flood the bus
+                now = time.time()
+                repeat = bool(self.config.get(CONF_BOILER_REPEAT_FLOW)) and not cmd.disable_hc
+                if cmd.send or taking_over or (repeat and now - self._boiler_flow_sent_ts >= UPDATE_INTERVAL_S - 10):
                     # Blocked, the switch alone: a gateway that sets the flow to 0 meanwhile (EMS-ESP) and a lowest flow
                     # sent again and again only overwrote each other (issue #16).
                     flow = None if cmd.disable_hc else cmd.flow_setpoint
                     if flow is None and not cmd.disable_hc:
                         flow = self.builder.params.boiler_flow_min
                     level = self._boiler_log_level
-                    sent = await executors.async_send_boiler_entities(self.hass, *entities, flow, not cmd.disable_hc, level)
+                    sent = await executors.async_send_boiler_entities(
+                        self.hass, *entities, flow, not cmd.disable_hc, level, repeat
+                    )
                     self._boiler_sent(sent)
+                    self._boiler_flow_sent_ts = now
                     if not sent:
                         # not carried out: due again next cycle, and no block counts as in force
                         self.boiler_memory = replace(

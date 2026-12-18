@@ -276,6 +276,7 @@ A boiler without eBUS can be controlled through two entities that have to exist 
 |---|---|
 | Without ebusd: flow setpoint of the boiler | a **number entity** that sets the flow temperature |
 | Without ebusd: central heating on/off | a **switch** that releases and blocks the heating (hot water is not touched by it) |
+| Without ebusd: repeat the flow setpoint every minute (EMS-ESP) | switch on for EMS-ESP only, see below |
 | Burner on | optional: binary sensor "flame" or a sensor "burner output" in percent |
 | Hot water active | optional: binary sensor "hot water active" |
 | Heating pump running | optional: binary sensor "central heating active" |
@@ -284,6 +285,22 @@ A boiler without eBUS can be controlled through two entities that have to exist 
 With the number and the switch chosen nothing goes to ebusd any more; the ebusd circuit and *Keep hot water ready* have no effect then. Both are always needed. While the heating is blocked, Thriftherm only switches the switch off and writes no flow; when it releases the heating, the flow goes first, then the switch.
 
 One difference to ebusd: an ebusd command runs out after a few minutes and the boiler heats by its knob again. An entity keeps what it was sent. So Thriftherm hands the boiler back itself (heating on) whenever it stops controlling: when switched to *Observe only* and without boiler data with the flow of the heating curve, which then keeps following the outdoor temperature; when Home Assistant stops with the maximum flow, as a knob would stand. If the number or the switch cannot be reached at that moment, a repair notice says so, and Thriftherm hands the boiler back as soon as they are back while Home Assistant runs. Entities Thriftherm never commanded are not touched. If Home Assistant crashes or loses power, the last state stays – a blocked heating included. Check whether your adapter has a timeout of its own for that case.
+
+#### EMS-ESP (Bosch, Buderus, Junkers)
+
+Not confirmed yet: the mapping comes from the source and the docs of EMS-ESP 3.9.1, not from a checked installation.
+
+| Field | Value in EMS-ESP |
+|---|---|
+| Without ebusd: flow setpoint of the boiler | `selflowtemp` (selected flow temperature) |
+| Without ebusd: central heating on/off | `heatingoff` (force heating off), **inverted**: there *on* means “heating blocked”. Create a template switch in Home Assistant that shows *on* while `heatingoff` is off, and switches `heatingoff` off when it is switched on |
+| Without ebusd: repeat the flow setpoint every minute (EMS-ESP) | switch on |
+| Burner on | `burngas` (gas) |
+| Hot water active | `tapwateractive` (tapwater active) |
+| Heating pump running | `heatingpump` (heating pump) |
+| Flow temperature, return temperature | `curflowtemp`, `rettemp` |
+
+According to EMS-ESP, `selflowtemp` has to be repeated every minute on many boilers, or the setting on the boiler applies again. With *repeat the flow setpoint every minute* Thriftherm sends it every minute while heating, and once more after the switch on every release, because EMS-ESP sets the boiler's maximum first. While the heating is blocked, no flow goes out. Leave the box off with other gateways: some store every value they are sent.
 
 ### 4.4 Heat pump (optional add-on)
 

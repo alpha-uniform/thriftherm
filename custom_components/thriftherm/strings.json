@@ -42,6 +42,7 @@
           "boiler_signal": "eBUS signal (binary sensor)",
           "boiler_flow_setpoint_entity": "Without ebusd: flow setpoint of the boiler (number entity)",
           "boiler_heating_enable_entity": "Without ebusd: central heating on/off (switch)",
+          "boiler_repeat_flow": "Without ebusd: repeat the flow setpoint every minute (EMS-ESP)",
           "boiler_circulation_l_h": "Nominal circulation flow of the pump",
           "gas_volume": "Gas meter volume (m³, total)",
           "gas_flow": "Gas meter instantaneous flow (m³/h)",
@@ -60,6 +61,7 @@
           "boiler_allow_active_control": "Release active boiler control (otherwise observe only)"
         },
         "data_description": {
+          "boiler_repeat_flow": "Switch on for EMS-ESP: many boilers forget the flow setpoint there after a few minutes unless it is repeated. Thriftherm then sends it every minute while heating. Otherwise leave it off: some gateways store every value they are sent.",
           "boiler_nominal_input_kw": "Only for the two sensors “Gas for heating” and “Gas for hot water”, and only read when no gas meter is set above. A Vaillant boiler adds up its burner output itself (ebusd PrEnergySumHc1-3 and PrEnergySumHwc1-3); with the nominal heat input from the type plate (Q or Qn, the larger value of a range, e.g. 22.2) that becomes kWh as on the gas bill. Leave empty if you have a gas meter or another boiler.",
           "boiler_pump_power_w": "Its electricity joins the price of boiler heat: Thriftherm counts how long the pump runs and how much heat the boiler gives, and adds the pump's electricity per kWh of heat. A heat pump that takes over then also saves the pump's electricity. Leave empty to compare gas alone. A pump in permanent mode often draws 20 to 50 W.",
           "boiler_makes_hot_water": "Switch off for a boiler that only heats (hot water comes from elsewhere). Without a status number and gas meter Thriftherm otherwise guesses hot water from the temperatures, and a heating run can look like one.",
@@ -237,6 +239,7 @@
           "boiler_signal": "eBUS signal (binary sensor)",
           "boiler_flow_setpoint_entity": "Without ebusd: flow setpoint of the boiler (number entity)",
           "boiler_heating_enable_entity": "Without ebusd: central heating on/off (switch)",
+          "boiler_repeat_flow": "Without ebusd: repeat the flow setpoint every minute (EMS-ESP)",
           "boiler_circulation_l_h": "Nominal circulation flow of the pump",
           "gas_volume": "Gas meter volume (m³, total)",
           "gas_flow": "Gas meter instantaneous flow (m³/h)",
@@ -255,6 +258,7 @@
           "boiler_allow_active_control": "Release active boiler control (otherwise observe only)"
         },
         "data_description": {
+          "boiler_repeat_flow": "Switch on for EMS-ESP: many boilers forget the flow setpoint there after a few minutes unless it is repeated. Thriftherm then sends it every minute while heating. Otherwise leave it off: some gateways store every value they are sent.",
           "boiler_nominal_input_kw": "Only for the two sensors “Gas for heating” and “Gas for hot water”, and only read when no gas meter is set above. A Vaillant boiler adds up its burner output itself (ebusd PrEnergySumHc1-3 and PrEnergySumHwc1-3); with the nominal heat input from the type plate (Q or Qn, the larger value of a range, e.g. 22.2) that becomes kWh as on the gas bill. Leave empty if you have a gas meter or another boiler.",
           "boiler_pump_power_w": "Its electricity joins the price of boiler heat: Thriftherm counts how long the pump runs and how much heat the boiler gives, and adds the pump's electricity per kWh of heat. A heat pump that takes over then also saves the pump's electricity. Leave empty to compare gas alone. A pump in permanent mode often draws 20 to 50 W.",
           "boiler_makes_hot_water": "Switch off for a boiler that only heats (hot water comes from elsewhere). Without a status number and gas meter Thriftherm otherwise guesses hot water from the temperatures, and a heating run can look like one.",

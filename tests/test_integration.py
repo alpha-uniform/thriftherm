@@ -1730,6 +1730,67 @@ async def test_a_blocked_boiler_that_sets_its_flow_to_zero_is_left_alone_until_i
     assert calls[0][1]["value"] == coordinator.data["boiler_command"].flow_setpoint
 
 
+REPEATING_BOILER = {**ENTITY_BOILER, "boiler_repeat_flow": True}
+
+
+async def _minutes(hass: HomeAssistant, freezer, coordinator, n: int, temp: str) -> None:
+    for _ in range(n):
+        freezer.tick(60)
+        for sensor in ("sensor.living_temp", "sensor.bath_temp"):
+            hass.states.async_set(sensor, temp, force_update=True)
+        await coordinator.async_refresh()
+
+
+async def test_the_flow_is_repeated_every_minute_while_heating_where_the_boiler_forgets_it(hass: HomeAssistant, freezer) -> None:
+    """Issue #16: behind EMS-ESP a boiler drops a flow that is not sent again, as a thermostat does every minute."""
+    calls = _entity_boiler(hass)
+    coordinator = (await _setup(hass, options=REPEATING_BOILER)).runtime_data
+    coordinator.set_boiler_control_mode("active")
+    await _minutes(hass, freezer, coordinator, 15, "15.0")
+    calls.clear()
+    await _minutes(hass, freezer, coordinator, 5, "15.0")
+    assert [c[0] for c in calls] == ["set_value"] * 5  # although the number shows it already, and the switch is left alone
+    assert calls[-1][1]["value"] == coordinator.data["boiler_command"].flow_setpoint
+    calls.clear()
+    for _ in range(4):
+        freezer.tick(5)
+        await coordinator.async_refresh()
+    assert calls == []  # cycles in between do not flood the bus
+
+
+async def test_without_the_option_a_flow_the_number_shows_is_not_written_again(hass: HomeAssistant, freezer) -> None:
+    calls = _entity_boiler(hass)
+    coordinator = (await _setup(hass, options=ENTITY_BOILER)).runtime_data
+    coordinator.set_boiler_control_mode("active")
+    await _minutes(hass, freezer, coordinator, 15, "15.0")
+    calls.clear()
+    await _minutes(hass, freezer, coordinator, 5, "15.0")
+    assert calls == []
+
+
+async def test_a_repeated_flow_stops_with_a_block_and_goes_out_again_after_the_switch(hass: HomeAssistant, freezer) -> None:
+    """EMS-ESP sets the boiler's own maximum when the heating is released: our flow has to come after it."""
+    calls = _entity_boiler(hass)
+    coordinator = (await _setup(hass, options=REPEATING_BOILER)).runtime_data
+    coordinator.set_boiler_control_mode("active")
+    await _minutes(hass, freezer, coordinator, 30, "23.5")
+    assert coordinator.data["boiler_command"].plan == "block"
+    calls.clear()
+    await _minutes(hass, freezer, coordinator, 5, "23.5")
+    assert calls == []
+    while coordinator.data["boiler_command"].plan == "block":
+        await _minutes(hass, freezer, coordinator, 1, "15.0")
+    assert [c[0] for c in calls] == ["set_value", "turn_on", "set_value"]
+    assert calls[0][1] == calls[2][1]
+
+
+async def test_a_repeated_flow_is_not_sent_while_only_observing(hass: HomeAssistant, freezer) -> None:
+    calls = _entity_boiler(hass)
+    coordinator = (await _setup(hass, options=REPEATING_BOILER)).runtime_data
+    await _minutes(hass, freezer, coordinator, 5, "15.0")
+    assert calls == []
+
+
 async def test_a_block_goes_out_although_the_flow_number_is_away(hass: HomeAssistant) -> None:
     from custom_components.thriftherm import executors
 

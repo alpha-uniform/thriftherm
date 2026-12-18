@@ -4,6 +4,11 @@
 
 Since 0.7.0 the configuration is at version 4; from 0.5.0 to 0.6.8 it was at version 3.
 
+## 0.9.6 – 2026-12-19
+
+- New: checkbox *repeat the flow setpoint every minute* for boilers through EMS-ESP that otherwise forget the flow after a few minutes; off by default (#16).
+- Docs: which EMS-ESP value belongs in which field (not confirmed on an installation yet).
+
 ## 0.9.5 – 2026-12-19
 
 - Fixed: on a boiler without ebusd, Thriftherm showed hot water although the hot water sensor said *off*; now the sensor counts (#15).

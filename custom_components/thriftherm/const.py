@@ -131,6 +131,7 @@ CONF_BOILER_SIGNAL: Final = "boiler_signal"
 # With both chosen nothing goes to ebusd.
 CONF_BOILER_FLOW_SETPOINT_ENTITY: Final = "boiler_flow_setpoint_entity"
 CONF_BOILER_HEATING_ENABLE_ENTITY: Final = "boiler_heating_enable_entity"
+CONF_BOILER_REPEAT_FLOW: Final = "boiler_repeat_flow"  # send the flow every minute, as EMS-ESP needs it (issue #16)
 CONF_BOILER_FLAME: Final = "boiler_flame"  # binary sensor: the burner is on
 CONF_BOILER_CIRCULATION_L_H: Final = "boiler_circulation_l_h"
 CONF_GAS_VOLUME: Final = "gas_volume"
@@ -161,6 +162,7 @@ DEFAULT_BOILER_CURVE_COLD: Final = 55.0
 DEFAULT_BOILER_CURVE_WARM: Final = 30.0
 DEFAULT_BOILER_FLOW_MIN: Final = 30.0  # minimum of the atmoTEC (d.05)
 DEFAULT_BOILER_FLOW_MAX: Final = 60.0  # below d.71 (75 °C)
+DEFAULT_BOILER_REPEAT_FLOW: Final = False  # some gateways store every value they are sent
 DEFAULT_BOILER_HOT_WATER_STANDBY: Final = True  # what the boiler does without us
 DEFAULT_BOILER_MAKES_HOT_WATER: Final = True
 DEFAULT_BOILER_CONDENSING: Final = True  # most boilers sold are; an old one is unticked
