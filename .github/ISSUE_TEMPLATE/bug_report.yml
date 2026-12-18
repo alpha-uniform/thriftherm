@@ -11,7 +11,7 @@ body:
     id: version
     attributes:
       label: Thriftherm version and Home Assistant version
-      placeholder: Thriftherm 0.9.4, Home Assistant 2026.12.2
+      placeholder: Thriftherm 0.9.5, Home Assistant 2026.12.2
     validations:
       required: true
   - type: dropdown

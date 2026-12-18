@@ -4,6 +4,12 @@
 
 Since 0.7.0 the configuration is at version 4; from 0.5.0 to 0.6.8 it was at version 3.
 
+## 0.9.5 – 2026-12-19
+
+- Fixed: on a boiler without ebusd, Thriftherm showed hot water although the hot water sensor said *off*; now the sensor counts (#15).
+- Fixed: while the heating was blocked, Thriftherm kept writing the lowest flow to a boiler without ebusd; now it only switches the switch off (#16).
+- Docs: set thermostats with a weekly programme of their own to manual, or they show up as “changed by hand”.
+
 ## 0.9.4 – 2026-12-14
 
 - Fixed: valves driven directly got the position at rest of the previous integration back after a restart of Home Assistant, stayed open and reported “valve does not shut fully”.

@@ -1687,7 +1687,7 @@ async def test_a_boiler_through_entities_gets_number_and_switch_and_nothing_goes
     assert published == []  # no SetMode, no read requests
 
 
-async def test_a_block_switches_the_heating_off_first_and_a_release_sets_the_flow_first(hass: HomeAssistant) -> None:
+async def test_a_block_only_switches_the_heating_off_and_a_release_sets_the_flow_first(hass: HomeAssistant) -> None:
     calls = _entity_boiler(hass)
     entry = await _setup(hass, options=ENTITY_BOILER)
     coordinator = entry.runtime_data
@@ -1697,7 +1697,7 @@ async def test_a_block_switches_the_heating_off_first_and_a_release_sets_the_flo
     coordinator.boiler_memory = replace(coordinator.boiler_memory, state="block", state_since_ts=0.0)
     await coordinator.async_refresh()
     assert coordinator.data["boiler_command"].plan == "block"
-    assert [c[0] for c in calls] == ["turn_off", "set_value"]
+    assert [c[0] for c in calls] == ["turn_off"]  # no flow while the heating is blocked (issue #16)
     assert hass.states.get("switch.boiler_heating").state == "off"
 
     calls.clear()
@@ -1708,6 +1708,49 @@ async def test_a_block_switches_the_heating_off_first_and_a_release_sets_the_flo
     calls.clear()
     await coordinator.async_refresh()
     assert calls == []  # handed back once
+
+
+async def test_a_blocked_boiler_that_sets_its_flow_to_zero_is_left_alone_until_it_heats_again(hass: HomeAssistant) -> None:
+    """Issue #16: EMS-ESP sets the flow to 0 while the heating is blocked, and the lowest flow went out every time."""
+    calls = _entity_boiler(hass)
+    coordinator = (await _blocked_entity_boiler(hass, calls)).runtime_data
+    hass.states.async_set("input_number.boiler_flow", "0", {"min": 0.0, "max": 80.0, "step": 0.5})
+    for _ in range(3):
+        coordinator.boiler_memory = replace(coordinator.boiler_memory, last_send_ts=1.0)  # due again
+        await coordinator.async_refresh()
+        assert coordinator.data["boiler_command"].plan == "block" and coordinator.data["boiler_command"].send
+    assert calls == []
+
+    hass.states.async_set("sensor.living_temp", "15.0")
+    hass.states.async_set("sensor.bath_temp", "15.0")
+    coordinator.boiler_memory = replace(coordinator.boiler_memory, state_since_ts=0.0)
+    await coordinator.async_refresh()
+    assert coordinator.data["boiler_command"].plan == "heat"
+    assert [c[0] for c in calls] == ["set_value", "turn_on"]
+    assert calls[0][1]["value"] == coordinator.data["boiler_command"].flow_setpoint
+
+
+async def test_a_block_goes_out_although_the_flow_number_is_away(hass: HomeAssistant) -> None:
+    from custom_components.thriftherm import executors
+
+    calls = _entity_boiler(hass, value="unavailable")
+    assert await executors.async_send_boiler_entities(hass, "input_number.boiler_flow", "switch.boiler_heating", None, False)
+    assert [c[0] for c in calls] == ["turn_off"]
+
+
+async def test_the_hot_water_sensor_reaches_the_boiler_control(hass: HomeAssistant) -> None:
+    """Issue #15: off is off; only a sensor that is away leaves it to the temperatures."""
+    _entity_boiler(hass)
+    hass.states.async_set("binary_sensor.boiler_tap", "off")
+    hass.states.async_set("sensor.boiler_flow_now", "36", {"unit_of_measurement": "°C"})
+    hass.states.async_set("sensor.boiler_return_now", "39", {"unit_of_measurement": "°C"})
+    options = {**ENTITY_BOILER, "boiler_hwc_mode": "binary_sensor.boiler_tap",
+               "boiler_flow_temp": "sensor.boiler_flow_now", "boiler_return_temp": "sensor.boiler_return_now"}
+    coordinator = (await _setup(hass, options=options)).runtime_data
+    assert coordinator.data["boiler_command"].hot_water is False
+    hass.states.async_set("binary_sensor.boiler_tap", "unavailable")
+    await coordinator.async_refresh()
+    assert coordinator.data["boiler_command"].hot_water is True
 
 
 async def test_a_failed_entity_command_is_tried_again_next_cycle(hass: HomeAssistant) -> None:

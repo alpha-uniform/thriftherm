@@ -281,7 +281,7 @@ A boiler without eBUS can be controlled through two entities that have to exist 
 | Heating pump running | optional: binary sensor "central heating active" |
 | Flow temperature | the flow temperature sensor (needed) |
 
-With the number and the switch chosen nothing goes to ebusd any more; the ebusd circuit and *Keep hot water ready* have no effect then. Both are always needed.
+With the number and the switch chosen nothing goes to ebusd any more; the ebusd circuit and *Keep hot water ready* have no effect then. Both are always needed. While the heating is blocked, Thriftherm only switches the switch off and writes no flow; when it releases the heating, the flow goes first, then the switch.
 
 One difference to ebusd: an ebusd command runs out after a few minutes and the boiler heats by its knob again. An entity keeps what it was sent. So Thriftherm hands the boiler back itself (heating on) whenever it stops controlling: when switched to *Observe only* and without boiler data with the flow of the heating curve, which then keeps following the outdoor temperature; when Home Assistant stops with the maximum flow, as a knob would stand. If the number or the switch cannot be reached at that moment, a repair notice says so, and Thriftherm hands the boiler back as soon as they are back while Home Assistant runs. Entities Thriftherm never commanded are not touched. If Home Assistant crashes or loses power, the last state stays – a blocked heating included. Check whether your adapter has a timeout of its own for that case.
 

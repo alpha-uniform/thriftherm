@@ -192,14 +192,14 @@ If the boiler's least power is far more than the radiators take, it reaches the 
 
 ### Hot water detection
 
-ebusd does not report hot water reliably on every boiler, so Thriftherm recognises it itself. Where the boiler reports a status code, that counts. Otherwise it is hot water when:
+ebusd does not report hot water reliably on every boiler, so Thriftherm recognises it itself. Where the boiler reports a status code, that counts. Where a hot water sensor is set up (a boiler without ebusd), it counts: while it says *off*, Thriftherm does not guess from the temperatures, only gas burnt with the heating blocked still counts as hot water. Without either, or while the sensor is unavailable, it is hot water when:
 
 - gas burns (above 1000 W on the gas meter) although heating has been blocked for at least two minutes;
 - the flow is more than 15 degrees above the heating flow that was sent;
 - the return is more than 1 degree above the flow (only without a status code);
 - the flow is more than 2 degrees above the heating maximum, while that maximum is in force, i.e. while Thriftherm sends a flow or a block.
 
-The first two react within a minute; the temperatures only arrive every few minutes. *Boiler hot water active* stays on for 10 minutes after the last sign, 2 minutes with a status code. Learning pauses for an hour so shower water does not teach the heating curve.
+The first two react within a minute; the temperatures only arrive every few minutes. *Boiler hot water active* stays on for 10 minutes after the last sign, 2 minutes with a status code or a hot water sensor. Learning pauses for an hour so shower water does not teach the heating curve.
 
 What the boiler is doing shows in *Boiler state* where its status code (ebusd *Statenumber*) is set up: the code of its display (S.xx) in words, that is standby, starting the burner, heating, overrun, burner lockout, hot water, heating blocked, frost protection, waiting for water or self-test. The code itself is in the attribute *code*.
 

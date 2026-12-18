@@ -1945,7 +1945,11 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 taking_over = self._boiler_entities_released  # what the entities hold is not ours: send whatever is due
                 self._holds_boiler(True)
                 if cmd.send or taking_over:
-                    flow = cmd.flow_setpoint if cmd.flow_setpoint is not None else self.builder.params.boiler_flow_min
+                    # Blocked, the switch alone: a gateway that sets the flow to 0 meanwhile (EMS-ESP) and a lowest flow
+                    # sent again and again only overwrote each other (issue #16).
+                    flow = None if cmd.disable_hc else cmd.flow_setpoint
+                    if flow is None and not cmd.disable_hc:
+                        flow = self.builder.params.boiler_flow_min
                     level = self._boiler_log_level
                     sent = await executors.async_send_boiler_entities(self.hass, *entities, flow, not cmd.disable_hc, level)
                     self._boiler_sent(sent)
@@ -2712,6 +2716,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
                 and not bool(boiler_res.hwc_active),
                 hot_water_active=bool(boiler_res.hwc_active),
+                hot_water_sign={"on": True, "off": False}.get(snapshot.boiler.hwc_mode or ""),
                 heating_pump_on=(
                     snapshot.boiler.pump_running
                     if snapshot.boiler.pump_running is not None

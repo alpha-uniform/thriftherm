@@ -122,6 +122,8 @@ Eine Änderung von Hand wird zur vorübergehenden Übersteuerung, standardmäßi
 
 Meist ein verspätetes Funk-Echo: Better Thermostat schreibt den Sollwert alle paar Sekunden neu, und eine verspätete Antwort über Zigbee hält es für einen Dreh am Thermostat. Das fängt der **Echo-Filter** ab (Optionen → *Regelparameter*, Abschnitt *Freigaben*, standardmäßig an; [so arbeitet er](FUNKTIONSWEISE.md#echo-filter)). Prüfe, ob er eingeschaltet ist. Wann zuletzt ein Echo ignoriert wurde, zeigt der Sensor *Thermostat-Plan* des Raums.
 
+Kommen sie jeden Tag zu denselben Zeiten, folgt das Thermostat einem eigenen Wochenprogramm (zum Beispiel Homematic IP im Automatik-Modus). Stell es auf manuellen Betrieb oder schalte das Programm ab; den Zeitplan führt Thriftherm ([Zeitplan](ANLEITUNG.md#zeitpläne)).
+
 ### Ein Raum braucht nach dem Hochstellen sehr lange
 
 Die Heizkurve ist dafür gemacht, Temperaturen zu halten, nicht für schnelles Aufheizen. Wie schnell es gehen soll, stellst du mit dem *Aufheiztempo* unter *Gastherme (ebusd) und Gaszähler* ein ([Anleitung, Aufheiztempo](ANLEITUNG.md#aufheiztempo)). Mehr Tempo kostet mehr Gas.

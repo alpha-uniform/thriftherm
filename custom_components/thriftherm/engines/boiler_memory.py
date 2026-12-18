@@ -259,6 +259,7 @@ class BoilerInputs:
     # "heating" (never while it makes hot water)
     burner_heating: bool = False
     hot_water_active: bool = False  # the boiler's pump state or hot water mode says: hot water
+    hot_water_sign: bool | None = None  # what a hot water sensor of its own says; None without one or while it is away
     gas_power_w: float | None = None  # from a gas meter, None without one
     reported_mode: str | None = None  # BOILER_REPORTS_* from the boiler's status code, None if unknown
     status_known: bool = False  # the boiler's status code is configured and readable

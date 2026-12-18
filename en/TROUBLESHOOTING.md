@@ -122,6 +122,8 @@ A change by hand becomes a temporary override, for 120 minutes by default. End i
 
 Mostly a late radio echo: Better Thermostat rewrites the setpoint every few seconds, and takes a late reply over Zigbee for a turn of the knob. The **echo filter** catches this (Options → *Control parameters*, section *Releases*, on by default; [how it works](HOW_IT_WORKS.md#echo-filter)). Check that it is on. The room's *Thermostat plan* sensor shows when an echo was last ignored.
 
+If they come at the same times every day, the thermostat follows a weekly programme of its own (Homematic IP in automatic mode, for example). Set it to manual or switch the programme off; Thriftherm runs the schedule ([schedule](GUIDE.md#schedules)).
+
 ### A room takes very long after you turn it up
 
 The heating curve is made to hold temperatures, not to heat up fast. How fast it is to go is set with the *heat-up speed* under *Gas boiler (ebusd) and gas meter* ([user guide, heat-up speed](GUIDE.md#heat-up-speed)). More speed burns more gas.

@@ -4,6 +4,12 @@
 
 Seit 0.7.0 ist die Konfiguration bei Version 4, von 0.5.0 bis 0.6.8 war sie bei Version 3.
 
+## 0.9.5 – 2026-12-19
+
+- Behoben: Bei einer Therme ohne ebusd zeigte Thriftherm Warmwasser an, obwohl der Warmwassersensor *aus* meldete; jetzt gilt der Sensor (#15).
+- Behoben: Bei gesperrter Heizung schrieb Thriftherm einer Therme ohne ebusd immer wieder den kleinsten Vorlauf; jetzt schaltet es nur den Schalter aus (#16).
+- Doku: Thermostate mit eigenem Wochenprogramm auf manuellen Betrieb stellen, sonst erscheint „Von Hand geändert“.
+
 ## 0.9.4 – 2026-12-14
 
 - Behoben: Direkt gesteuerte Ventile bekamen nach einem Neustart von Home Assistant die Ruhestellung der vorherigen Integration zurück, blieben offen und meldeten „Ventil schließt nicht ganz“.

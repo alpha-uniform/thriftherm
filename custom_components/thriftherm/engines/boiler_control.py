@@ -144,12 +144,14 @@ def hot_water_suspected(
     reported_mode: str | None = None,
     status_known: bool = False,
     exchanger_kept_warm: bool = False,
+    hot_water_sign: bool | None = None,
 ) -> bool:
     """True when the boiler can only be making hot water.
 
     `heating_blocked` and `heating_flow_c` describe what was really sent to the
     boiler (active control); in plan-only mode the knob rules and neither applies.
-    The boiler's own status code, where it is known, outranks every guess.
+    The boiler's own status code, where it is known, outranks every guess. So does a hot water sensor
+    (`hot_water_sign`), next to it: off, only gas burnt while the heating is blocked still says otherwise (issue #15).
 
     A flow above the configured maximum is only a sign while the heating is blocked. With a flow sent the
     burner overshoots above it like above any setpoint, so the overshoot rule decides (#7, 27.11.2026: 55 °C
@@ -165,8 +167,10 @@ def hot_water_suspected(
     burning = _gas_burns(gas_w)
     if _in_overrun(reported_mode, gas_w):
         return False
-    if heating_blocked and burning:
+    if hot_water_sign or (heating_blocked and burning):
         return True
+    if hot_water_sign is False:
+        return False
     if flow_c is None or exchanger_kept_warm:
         # after a warm start the exchanger stays hot for a quarter of an hour with the circuit cold
         return False
@@ -248,9 +252,10 @@ def decide(inp: BoilerInputs, mem: BoilerMemory) -> tuple[BoilerCommand, BoilerM
         reported_mode=inp.reported_mode,
         status_known=inp.status_known,
         exchanger_kept_warm=block_in_force and since_warm is not None and since_warm < WARM_START_COOL_S,
+        hot_water_sign=inp.hot_water_sign,
     ):
         # discard whatever this run had collected: those samples already carry the shower
-        guessed = inp.reported_mode != BOILER_REPORTS_HOT_WATER
+        guessed = inp.reported_mode != BOILER_REPORTS_HOT_WATER and not inp.hot_water_sign
         before = (mem.hot_water_before_guess_ts if mem.hot_water_guessed else mem.hot_water_seen_ts) if guessed else None
         mem = learning.forget_run(mem)
         mem = replace(mem, hot_water_seen_ts=now, hot_water_guessed=guessed, hot_water_before_guess_ts=before)
@@ -271,7 +276,8 @@ def decide(inp: BoilerInputs, mem: BoilerMemory) -> tuple[BoilerCommand, BoilerM
         mem = learning.drop_burn_in_progress(mem)
     # Where the boiler does not say itself what it burns for, a tap in the hour after hot water is
     # likely more hot water that the temperatures missed: those burns are left out as well.
-    counted = burning and (inp.status_known or not cooling_back)
+    told = inp.status_known or inp.hot_water_sign is not None
+    counted = burning and (told or not cooling_back)
     mem = learning.track_burns(mem, counted, now, inp.day_start_ts, readable=inp.boiler_available)
     cmd, mem = _decide(inp, mem, burning and not cooling_back, burning)
     share, starts = learning.burner_share(mem, now)
@@ -283,7 +289,7 @@ def decide(inp: BoilerInputs, mem: BoilerMemory) -> tuple[BoilerCommand, BoilerM
         # a gas meter's flow lasts longer than the flame (14.11.2026: 95 starts by the meter, 75 by ebusd's flag)
         short_runs_may_be_missed=source != learning.BURNER_SOURCE_GAS,
     )
-    shown_for = HOT_WATER_SHOWN_WITH_STATUS_S if inp.status_known else HOT_WATER_SHOWN_S
+    shown_for = HOT_WATER_SHOWN_WITH_STATUS_S if told else HOT_WATER_SHOWN_S
     recent = mem.hot_water_seen_ts is not None and now - mem.hot_water_seen_ts < shown_for
     return replace(cmd, hot_water=recent, hot_water_seen_ts=mem.hot_water_seen_ts, warm_start=warm), mem
 

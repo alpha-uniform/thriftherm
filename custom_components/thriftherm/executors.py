@@ -102,7 +102,7 @@ async def async_send_boiler_entities(
     hass: HomeAssistant,
     setpoint_entity: str,
     enable_entity: str,
-    flow_c: float,
+    flow_c: float | None,
     heating_on: bool | None,
     level: int = logging.WARNING,
 ) -> bool:
@@ -111,21 +111,24 @@ async def async_send_boiler_entities(
     Nothing is written that the entity already has: many gateways store what they are sent.
     Releasing the heating sends the setpoint first, blocking it the switch first, so the boiler
     never heats to a setpoint that is about to change. `heating_on` None leaves the switch as
-    it is. False when an entity is missing or a call failed: the command then counts as not
-    carried out and is tried again; `level` is what that is logged at.
+    it is, `flow_c` None the number, which may be away then. False when an entity is missing or
+    a call failed: the command then counts as not carried out and is tried again; `level` is
+    what that is logged at.
     """
     number, switch = hass.states.get(setpoint_entity), hass.states.get(enable_entity)
-    if number is None or switch is None or "unavailable" in (number.state, switch.state):
+    needed = (switch,) if flow_c is None else (number, switch)
+    if any(state is None or state.state == "unavailable" for state in needed):
         _LOGGER.log(level, "thriftherm boiler command not sent: %s or %s is not available", setpoint_entity, enable_entity)
         return False
-    value = _number_value(number, flow_c)
-    try:
-        has_value = abs(float(number.state) - value) < 0.01
-    except (TypeError, ValueError):
-        has_value = False
     calls: list[tuple[str, str, dict[str, Any]]] = []
-    if not has_value:
-        calls.append((setpoint_entity.split(".", 1)[0], "set_value", {"entity_id": setpoint_entity, "value": value}))
+    if flow_c is not None:
+        value = _number_value(number, flow_c)
+        try:
+            has_value = abs(float(number.state) - value) < 0.01
+        except (TypeError, ValueError):
+            has_value = False
+        if not has_value:
+            calls.append((setpoint_entity.split(".", 1)[0], "set_value", {"entity_id": setpoint_entity, "value": value}))
     if heating_on is not None and switch.state != ("on" if heating_on else "off"):
         calls.append(("homeassistant", "turn_on" if heating_on else "turn_off", {"entity_id": enable_entity}))
     if heating_on is False:
@@ -134,7 +137,7 @@ async def async_send_boiler_entities(
         if not await _call(hass, domain, service, data, f"boiler command {service} {data}", level):
             return False
     if calls:
-        _LOGGER.debug("thriftherm boiler command sent: flow %.1f °C, heating %s", value, "on" if heating_on else "off")
+        _LOGGER.debug("thriftherm boiler command sent: flow %s °C, heating %s", flow_c, "on" if heating_on else "off")
     return True
 
 

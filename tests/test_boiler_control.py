@@ -325,6 +325,58 @@ def test_a_shower_during_heating_discards_the_run_and_holds_off_learning():
     assert mem.heating_since_ts == later
 
 
+# ---- a hot water sensor of its own (issue #15): what it says goes before every guess from the temperatures
+
+
+def _with_sensor(now: float, flow: float, ret: float, sign: bool | None, **kw) -> _BI:
+    return replace(_shower_inputs(now, flow, ret, burner=False), hot_water_sign=sign, hot_water_active=bool(sign), **kw)
+
+
+def test_a_hot_water_sensor_that_is_off_is_believed_over_a_warmer_return():
+    """The pump runs on after a heating run, 36 °C flow and 39 °C return: hot water for as long as it ran."""
+    cmd, mem = _bc.decide(_with_sensor(NOW, 36.0, 39.0, False), _BM())
+    assert not cmd.hot_water and mem.hot_water_seen_ts is None
+    cmd, mem = _bc.decide(_with_sensor(NOW, 36.0, 39.0, None), _BM())  # none, or unavailable: guessed as before
+    assert cmd.hot_water and mem.hot_water_guessed
+
+
+def test_a_hot_water_sensor_that_is_off_is_believed_over_a_flow_far_above_the_one_sent():
+    assert not _bc.hot_water_suspected(64.0, 60.0, 60.0, heating_flow_c=45.0, hot_water_sign=False)
+    assert not _bc.hot_water_suspected(70.0, 60.0, 60.0, heating_blocked=True, hot_water_sign=False)
+
+
+def test_a_hot_water_sensor_that_is_on_holds_off_the_learning_whatever_the_temperatures_say():
+    running = _BM(heating_since_ts=NOW - 3600, samples=40, spread_ema=9.0)
+    cmd, mem = _bc.decide(_with_sensor(NOW, 50.0, 40.0, True), running)
+    assert cmd.hot_water and mem.hot_water_seen_ts == NOW and not mem.hot_water_guessed
+    assert mem.heating_since_ts is None and mem.samples == 0
+    heating = replace(_shower_inputs(NOW + 1800, 42.0, 35.0), hot_water_sign=False)
+    _, mem = _bc.decide(heating, mem)
+    assert mem.heating_since_ts is None  # the circuit is still cooling back from it
+    _, mem = _bc.decide(replace(heating, now_ts=NOW + _bc.HOT_WATER_HOLDOFF_S + 60), mem)
+    assert mem.heating_since_ts is not None
+
+
+def test_hot_water_is_shown_no_longer_than_the_sensor_says():
+    """As with a status code, not for the ten minutes that bridge gaps in a guess."""
+    _, mem = _bc.decide(_with_sensor(NOW, 50.0, 40.0, True), _BM())
+    cmd, _ = _bc.decide(_with_sensor(NOW + _bc.HOT_WATER_SHOWN_WITH_STATUS_S + 1, 50.0, 40.0, False), mem)
+    assert not cmd.hot_water
+
+
+def test_heating_burns_soon_after_hot_water_are_counted_where_a_sensor_tells_the_two_apart():
+    _, mem = _bc.decide(_with_sensor(NOW, 50.0, 40.0, True), _BM())
+    burn = replace(_shower_inputs(NOW + 1800, 42.0, 35.0), hot_water_sign=False)
+    assert _bc.decide(burn, mem)[0].burner_heating
+    assert not _bc.decide(replace(burn, hot_water_sign=None), mem)[0].burner_heating
+
+
+def test_the_status_code_and_a_gas_meter_still_outrank_the_hot_water_sensor():
+    assert _bc.hot_water_suspected(45.0, 37.0, 60.0, reported_mode=_bc.BOILER_REPORTS_HOT_WATER, hot_water_sign=False)
+    assert not _bc.hot_water_suspected(45.0, 37.0, 60.0, reported_mode=_bc.BOILER_REPORTS_HEATING, hot_water_sign=True)
+    assert _bc.hot_water_suspected(35.0, 33.3, 60.0, gas_w=22600.0, heating_blocked=True, hot_water_sign=False)
+
+
 def test_gas_while_heating_is_blocked_can_only_be_hot_water():
     assert _bc.hot_water_suspected(35.0, 33.3, 60.0, gas_w=22600.0, heating_blocked=True)
     assert not _bc.hot_water_suspected(35.0, 33.3, 60.0, gas_w=22600.0, heating_blocked=False)

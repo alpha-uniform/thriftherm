@@ -192,14 +192,14 @@ Liegt die kleinste Leistung der Therme weit über dem, was die Heizkörper abneh
 
 ### Warmwasser-Erkennung
 
-ebusd meldet Warmwasser nicht bei jeder Therme zuverlässig. Deshalb erkennt Thriftherm es selbst. Meldet die Therme einen Statuscode, gilt der. Sonst gilt als Warmwasser:
+ebusd meldet Warmwasser nicht bei jeder Therme zuverlässig. Deshalb erkennt Thriftherm es selbst. Meldet die Therme einen Statuscode, gilt der. Ist ein Warmwassersensor eingetragen (Therme ohne ebusd), gilt er: Meldet er *aus*, rät Thriftherm nicht aus den Temperaturen, nur Gas bei gesperrter Heizung zählt weiter als Warmwasser. Ohne beides, oder solange der Sensor nicht verfügbar ist, gilt als Warmwasser:
 
 - Gas brennt (über 1000 W am Gaszähler), obwohl der Heizbetrieb seit mindestens zwei Minuten gesperrt ist;
 - der Vorlauf liegt mehr als 15 Grad über dem gesendeten Heizungs-Soll;
 - der Rücklauf liegt mehr als 1 Grad über dem Vorlauf (nur ohne Statuscode);
 - der Vorlauf liegt mehr als 2 Grad über dem Heizmaximum, solange dieses Maximum gilt, also Thriftherm einen Vorlauf oder eine Sperre sendet.
 
-Die ersten beiden greifen innerhalb einer Minute, die Temperaturen kommen nur alle paar Minuten. *Therme Warmwasser aktiv* bleibt nach dem letzten Zeichen noch 10 Minuten an, mit Statuscode 2 Minuten. Das Lernen pausiert eine Stunde, damit Duschwasser nicht die Heizkurve verstellt.
+Die ersten beiden greifen innerhalb einer Minute, die Temperaturen kommen nur alle paar Minuten. *Therme Warmwasser aktiv* bleibt nach dem letzten Zeichen noch 10 Minuten an, mit Statuscode oder Warmwassersensor 2 Minuten. Das Lernen pausiert eine Stunde, damit Duschwasser nicht die Heizkurve verstellt.
 
 Was die Therme gerade tut, zeigt *Therme Zustand*, wenn ihr Statuscode (ebusd *Statenumber*) eingetragen ist: der Code der Anzeige (S.xx) in Worten, also Bereitschaft, Brennerstart, Heizbetrieb, Nachlauf, Brennersperrzeit, Warmwasser, Heizbetrieb gesperrt, Frostschutz, Wartet auf Wasser oder Selbsttest. Der Code selbst steht im Attribut *code*.
 
