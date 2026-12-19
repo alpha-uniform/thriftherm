@@ -4,6 +4,11 @@
 
 Since 0.7.0 the configuration is at version 4; from 0.5.0 to 0.6.8 it was at version 3.
 
+## 0.9.7 – 2026-12-19
+
+- New: checkbox *Efficiency follows the return temperature* for condensing boilers; the comparison with the heat pump then reckons with a higher efficiency at a cool return and a lower one at a hot return. Off by default (#14).
+- Docs: EMS-ESP mapping confirmed by a user, with a ready template switch.
+
 ## 0.9.6 – 2026-12-19
 
 - New: checkbox *repeat the flow setpoint every minute* for boilers through EMS-ESP that otherwise forget the flow after a few minutes; off by default (#16).

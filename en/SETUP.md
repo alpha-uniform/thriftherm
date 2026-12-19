@@ -228,6 +228,7 @@ Take the values from your bills. The pre-filled numbers are only examples.
 | Gas price | gas bill, €/kWh |
 | Gas price from a sensor (optional) | the same for gas |
 | Effective boiler efficiency (Hs) | leave the default if unsure |
+| Efficiency follows the return temperature (condensing boiler) | only useful for a condensing boiler with a return sensor, and with a heat pump ([how it is reckoned](HOW_IT_WORKS.md#efficiency-by-return-temperature)) |
 | Calorific value Hs | gas bill, kWh/m³ |
 | State number (Z) | gas bill |
 
@@ -268,7 +269,7 @@ The heating curve does not have to be perfect: Thriftherm learns a correction on
 
 ### 4.3a A boiler without ebusd: through entities (preview)
 
-> **Preview.** Has not run on a real boiler yet – do not rely on it.
+> **Preview.** Has run on one boiler so far, through EMS-ESP – do not rely on it.
 
 A boiler without eBUS can be controlled through two entities that have to exist in Home Assistant already – from an OpenTherm adapter with ESPHome, for example:
 
@@ -288,7 +289,7 @@ One difference to ebusd: an ebusd command runs out after a few minutes and the b
 
 #### EMS-ESP (Bosch, Buderus, Junkers)
 
-Not confirmed yet: the mapping comes from the source and the docs of EMS-ESP 3.9.1, not from a checked installation.
+Confirmed by a user on a Buderus Logamax U154 with EMS-ESP 3.9.1, without another room controller. On other boilers entities may be missing or named differently.
 
 | Field | Value in EMS-ESP |
 |---|---|
@@ -299,6 +300,25 @@ Not confirmed yet: the mapping comes from the source and the docs of EMS-ESP 3.9
 | Hot water active | `tapwateractive` (tapwater active) |
 | Heating pump running | `heatingpump` (heating pump) |
 | Flow temperature, return temperature | `curflowtemp`, `rettemp` |
+
+This is the template switch if your entity is called `switch.boiler_force_heating_off`:
+
+```yaml
+template:
+  - switch:
+      - name: "Boiler heating enabled"
+        unique_id: boiler_heating_enable
+        availability: "{{ has_value('switch.boiler_force_heating_off') }}"
+        state: "{{ is_state('switch.boiler_force_heating_off', 'off') }}"
+        turn_on:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.boiler_force_heating_off
+        turn_off:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.boiler_force_heating_off
+```
 
 According to EMS-ESP, `selflowtemp` has to be repeated every minute on many boilers, or the setting on the boiler applies again. With *repeat the flow setpoint every minute* Thriftherm sends it every minute while heating, and once more after the switch on every release, because EMS-ESP sets the boiler's maximum first. While the heating is blocked, no flow goes out. Leave the box off with other gateways: some store every value they are sent.
 

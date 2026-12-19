@@ -59,6 +59,7 @@ from .const import (
     CONF_BOILER_ALLOW_ACTIVE,
     CONF_BOILER_EBUS_CIRCUIT,
     CONF_BOILER_FLOW_SETPOINT_ENTITY,
+    CONF_BOILER_EFFICIENCY_BY_RETURN,
     CONF_BOILER_HEATING_ENABLE_ENTITY,
     CONF_BOILER_REPEAT_FLOW,
     CONF_BOILER_NOMINAL_INPUT_KW,
@@ -132,6 +133,7 @@ from .engines import (
     heat_call,
     heat_pump as heat_pump_engine,
     heat_pump_control,
+    boiler_efficiency,
     pump_share,
     room as room_engine,
     room_control,
@@ -180,6 +182,7 @@ from .models import (
     RoomState,
     SafetyResult,
     reason,
+    Prices,
 )
 from .plan_log import PlanLog
 
@@ -459,6 +462,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.gas_split = gas_split.GasSplit()
         # the boiler pump's electricity per kWh of boiler heat, while its power is set (engines/pump_share.py)
         self.pump_share = pump_share.PumpShare()
+        self.boiler_return = boiler_efficiency.BoilerReturn()  # its return while it burns, against the flow planned
         self.boiler_fault = boiler_engine.BoilerFault()  # signs of a fault of the boiler (issue #5)
         self._pump_last: tuple[float, float] | None = None  # (when, gas for heating then) at the last cycle
         # room control via the room thermostats
@@ -2098,6 +2102,26 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except (TypeError, ValueError):
             return 0.0
 
+    def _with_efficiency(self, prices: Prices, now_ts: float) -> Prices:
+        """The prices with the efficiency a condensing boiler has at the return to expect now, where that is switched on."""
+        params = self.builder.params
+        if not (self.has_boiler and params.boiler_condensing and self.config.get(CONF_BOILER_EFFICIENCY_BY_RETURN)):
+            return prices
+        expected = boiler_efficiency.expected_return(self.boiler_return, now_ts)
+        return replace(
+            prices, boiler_efficiency=boiler_efficiency.efficiency(prices.boiler_efficiency, expected), boiler_return_c=expected
+        )
+
+    def _watch_return(self, snapshot: HeatingSnapshot, cmd: BoilerCommand, now_ts: float) -> None:
+        """Follow the planned flow and, while the burner heats, where the return lies below it."""
+        if not self.has_boiler:
+            return
+        planned = next((f for f in (cmd.flow_setpoint, cmd.next_flow, cmd.curve_flow) if f is not None), None)
+        burning = cmd.burner_heating and not cmd.hot_water
+        self.boiler_return = boiler_efficiency.track(
+            self.boiler_return, now_ts, planned, snapshot.boiler.return_temp.value_or_none, burning
+        )
+
     def _count_pump(self, snapshot: HeatingSnapshot, now_ts: float) -> None:
         """Add the boiler pump's running time and the boiler heat since the last cycle, while its power is set."""
         power = self._pump_power_w()
@@ -2287,6 +2311,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cooling = self.cooling_season
         if cooling:
             snapshot = replace(snapshot, mode=MODE_OFF)
+        snapshot = replace(snapshot, prices=self._with_efficiency(snapshot.prices, now_ts))
         snapshot = self._adopt_manual_thermostat_changes(snapshot, now_ts)
         signal_ok, self._ebus_signal_lost_since = boiler_engine.signal_with_grace(
             snapshot.boiler.signal_ok, self._ebus_signal_lost_since, now_ts
@@ -2753,6 +2778,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.plan_log.boiler(boiler_cmd, now_ts, self.boiler_control_mode == CTRL_ACTIVE)
         self._count_gas(snapshot, boiler_res, now_ts, boiler_cmd.warm_start)
         self._count_pump(snapshot, now_ts)
+        self._watch_return(snapshot, boiler_cmd, now_ts)
         if self.has_boiler:
             flow_c, return_c = snapshot.boiler.flow_temp.value_or_none, snapshot.boiler.return_temp.value_or_none
             self.load_log.append([

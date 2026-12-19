@@ -228,6 +228,7 @@ Die Werte stehen auf deinen Abrechnungen. Die vorausgefüllten Zahlen sind nur B
 | Gaspreis | Gasrechnung, €/kWh |
 | Gaspreis aus einem Sensor (optional) | dasselbe für Gas |
 | Effektiver Wirkungsgrad der Therme (Hs) | im Zweifel den Standardwert lassen |
+| Wirkungsgrad folgt der Rücklauftemperatur (Brennwerttherme) | nur bei einer Brennwerttherme mit Rücklauffühler und nur mit Wärmepumpe sinnvoll ([wie gerechnet wird](FUNKTIONSWEISE.md#wirkungsgrad-nach-rücklauf)) |
 | Brennwert Hs | Gasrechnung, kWh/m³ |
 | Zustandszahl (Z) | Gasrechnung |
 
@@ -268,7 +269,7 @@ Die Heizkurve muss nicht perfekt sein: Thriftherm lernt eine Korrektur dazu, fü
 
 ### 4.3a Therme ohne ebusd: über Entitäten (Vorschau)
 
-> **Vorschau.** Noch an keiner echten Therme gelaufen; nicht darauf verlassen.
+> **Vorschau.** Bisher erst an einer Therme gelaufen, über EMS-ESP; nicht darauf verlassen.
 
 Hat deine Therme kein eBUS, lässt sie sich über zwei Entitäten steuern, die schon in Home Assistant sein müssen – etwa von einem OpenTherm-Adapter mit ESPHome:
 
@@ -288,7 +289,7 @@ Ein Unterschied zu ebusd: Ein ebusd-Befehl läuft nach einigen Minuten ab, und d
 
 #### EMS-ESP (Bosch, Buderus, Junkers)
 
-Noch nicht bestätigt: Die Zuordnung stammt aus Quelltext und Doku von EMS-ESP 3.9.1, nicht von einer geprüften Anlage.
+Von einem Nutzer an einer Buderus Logamax U154 mit EMS-ESP 3.9.1 bestätigt, ohne weiteren Raumregler. Bei anderen Thermen können Entitäten fehlen oder anders heißen.
 
 | Feld | Wert in EMS-ESP |
 |---|---|
@@ -299,6 +300,25 @@ Noch nicht bestätigt: Die Zuordnung stammt aus Quelltext und Doku von EMS-ESP 3
 | Warmwasser aktiv | `tapwateractive` (Warmwasser aktiv) |
 | Heizungspumpe läuft | `heatingpump` (Heizungspumpe) |
 | Vorlauftemperatur, Rücklauftemperatur | `curflowtemp`, `rettemp` |
+
+So sieht der Template-Schalter aus, wenn die Entität bei dir `switch.boiler_force_heating_off` heißt:
+
+```yaml
+template:
+  - switch:
+      - name: "Therme Heizung frei"
+        unique_id: boiler_heating_enable
+        availability: "{{ has_value('switch.boiler_force_heating_off') }}"
+        state: "{{ is_state('switch.boiler_force_heating_off', 'off') }}"
+        turn_on:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.boiler_force_heating_off
+        turn_off:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.boiler_force_heating_off
+```
 
 Laut EMS-ESP muss `selflowtemp` bei vielen Thermen jede Minute wiederholt werden, sonst gilt wieder die Einstellung am Gerät. Mit *Vorlauf jede Minute wiederholen* sendet Thriftherm ihn beim Heizen jede Minute und nach jeder Freigabe noch einmal nach dem Schalter, weil EMS-ESP dabei zuerst den Höchstwert der Therme setzt. Ist die Heizung gesperrt, geht kein Vorlauf hinaus. Bei anderen Adaptern lass das Häkchen aus: Manche speichern jeden Wert dauerhaft.
 

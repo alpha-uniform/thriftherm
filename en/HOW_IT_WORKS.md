@@ -449,6 +449,24 @@ Without central heating (set up with *None – heat pump and room control only*)
 
 With a boiler or district heating it is the reserve: a served room that has been below the frost limit for 30 minutes without a break is heated by it the same way (*Frost protection: central heating not enough*). A central heating switched off for the summer, on its own knob or failed would otherwise let the room go on cooling. A restart does not start the 30 minutes anew. Icing, error codes and the safety fallback still stop it, and in *Observe only* nothing is sent.
 
+### Efficiency by return temperature
+
+A condensing boiler makes better use of its gas the cooler the water comes back. With *Efficiency follows the return temperature* (prices, off by default) Thriftherm takes that into the comparison with the heat pump. The typed efficiency then counts for a return of 45 °C:
+
+| Return | 25 °C | 30 °C | 35 °C | 40 °C | 45 °C | 50 °C | 55 °C | 60 °C | 70 °C |
+|---|---|---|---|---|---|---|---|---|---|
+| Efficiency | +6.0 | +4.9 | +3.6 | +2.0 | 0 | −2.6 | −4.1 | −4.4 | −5.0 points |
+
+- **Where the values come from:** a curve for natural gas from a paper on the British rating method for boilers in homes, read off the chart: [BRE 2016 (figure 2)](https://files.bregroup.com/bre-co-uk-file-library-copy/filelibrary/SAP/2016/CONSP-02---Seasonal-efficiency-of-condensing-boilers---V1.1.pdf). It is calculated and fitted to laboratory tests. [Bench tests of Brookhaven National Laboratory (slide 13)](https://www.energy.gov/sites/default/files/2013/12/f6/condensing_boilers.pdf) differ from it by about 2 points at most between 37 and 66 °C. It is an estimate; only a heat meter could measure the efficiency. Thriftherm never reckons with more than 98 %.
+- **Which return counts:** the one the boiler would have at the planned flow. While the heat pump heats, the real return is cold and says nothing. So Thriftherm remembers from burner runs for the heating how far the return lies below the flow. Until an hour of burning has come together, the typed value holds, and so it does when Thriftherm plans no flow for more than two hours, for example with boiler control switched off.
+- **Requirement:** the boiler follows Thriftherm's flow. With boiler control on *Observe only* and the boiler heating by its own curve, the estimate can be well off; leave the checkbox off then.
+- **What to type:** the efficiency at a return of 45 °C. If you only know your boiler's annual figure, that one belongs to its usual return: subtract the table's value for that return, so 3.6 points at 35 °C.
+- **What is not in it:** losses from cycling and standby. They weigh more on mild days, so the gain at a cool return may be smaller in reality.
+- **If the heat source changes too often:** the efficiency moves the break-even COP. Then do not set both *Margin above break-even to prefer the heat pump* and *Margin below break-even to return to boiler* to 0 %.
+- **Where you see it:** on the sensor *Break-even COP* as *Boiler efficiency used* and *Boiler return expected*.
+
+With *Condensing boiler* switched off, the typed value always holds.
+
 ### Icing and defrosting
 
 The Midea reports no defrost. Thriftherm infers it from patterns: in the temperatures at the indoor and outdoor coils, the air and the power.

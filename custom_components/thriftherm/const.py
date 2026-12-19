@@ -86,12 +86,14 @@ CONF_GAS_PRICE: Final = "gas_price"
 CONF_ELECTRICITY_PRICE_ENTITY: Final = "electricity_price_entity"
 CONF_GAS_PRICE_ENTITY: Final = "gas_price_entity"
 CONF_BOILER_EFFICIENCY: Final = "boiler_efficiency"
+CONF_BOILER_EFFICIENCY_BY_RETURN: Final = "boiler_efficiency_by_return"  # a condensing boiler, issue #14
 CONF_GAS_CALORIFIC_VALUE: Final = "gas_calorific_value_kwh_m3"
 CONF_GAS_Z_FACTOR: Final = "gas_z_factor"
 
 DEFAULT_ELECTRICITY_PRICE: Final = 0.306
 DEFAULT_GAS_PRICE: Final = 0.0889
 DEFAULT_BOILER_EFFICIENCY: Final = 0.84
+DEFAULT_BOILER_EFFICIENCY_BY_RETURN: Final = False
 DEFAULT_GAS_CALORIFIC_VALUE: Final = 11.45
 DEFAULT_GAS_Z_FACTOR: Final = 0.9381
 

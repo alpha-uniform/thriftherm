@@ -827,6 +827,8 @@
   },
   "sensor.thriftherm_break_even_cop": {
    "attributes": {
+    "boiler_efficiency": null,
+    "boiler_return_expected": null,
     "electricity_price": 0.306,
     "electricity_price_from": null,
     "friendly_name": "Thriftherm Break-even COP",
@@ -2857,6 +2859,8 @@
   },
   "sensor.thriftherm_break_even_cop": {
    "attributes": {
+    "boiler_efficiency": 0.84,
+    "boiler_return_expected": null,
     "electricity_price": 0.306,
     "electricity_price_from": null,
     "friendly_name": "Thriftherm Break-even COP",
@@ -4947,6 +4951,8 @@
   },
   "sensor.thriftherm_break_even_cop": {
    "attributes": {
+    "boiler_efficiency": 0.84,
+    "boiler_return_expected": null,
     "electricity_price": 0.306,
     "electricity_price_from": null,
     "friendly_name": "Thriftherm Break-even COP",

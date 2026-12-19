@@ -451,6 +451,24 @@ Ohne zentrale Heizung (eingerichtet mit *Keine – nur Wärmepumpe und Raumsteue
 
 Mit Therme oder Fernwärme ist sie die Reserve: Einen versorgten Raum, der 30 Minuten ohne Unterbrechung unter der Frostgrenze liegt, heizt sie ebenso (*Frostschutz: Zentralheizung reicht nicht*). Eine Heizung, die für den Sommer aus ist, auf ihrem Drehknopf steht oder ausfällt, ließe den Raum sonst weiter auskühlen. Ein Neustart lässt die 30 Minuten nicht von vorn beginnen. Vereisung, Fehlercodes und der Sicherheitsstatus *Fallback* halten sie weiter an, und in *Nur beobachten* wird nichts gesendet.
 
+### Wirkungsgrad nach Rücklauf
+
+Eine Brennwerttherme nutzt ihr Gas umso besser, je kühler das Wasser zurückkommt. Mit *Wirkungsgrad folgt der Rücklauftemperatur* (Preise, Standard aus) rechnet Thriftherm das in den Vergleich mit der Wärmepumpe ein. Der eingetragene Wirkungsgrad gilt dann bei 45 °C Rücklauf:
+
+| Rücklauf | 25 °C | 30 °C | 35 °C | 40 °C | 45 °C | 50 °C | 55 °C | 60 °C | 70 °C |
+|---|---|---|---|---|---|---|---|---|---|
+| Wirkungsgrad | +6,0 | +4,9 | +3,6 | +2,0 | 0 | −2,6 | −4,1 | −4,4 | −5,0 Punkte |
+
+- **Woher die Werte kommen:** aus einer Kennlinie für Erdgas aus einem Papier zum britischen Bewertungsverfahren für Heizkessel in Wohnhäusern, aus dem Diagramm abgelesen: [BRE 2016 (Bild 2)](https://files.bregroup.com/bre-co-uk-file-library-copy/filelibrary/SAP/2016/CONSP-02---Seasonal-efficiency-of-condensing-boilers---V1.1.pdf). Sie ist berechnet und an Labormessungen angepasst. [Prüfstandswerte des Brookhaven-Labors (Folie 13)](https://www.energy.gov/sites/default/files/2013/12/f6/condensing_boilers.pdf) weichen zwischen 37 und 66 °C höchstens etwa 2 Punkte davon ab. Das ist eine Schätzung; messen ließe sich der Wirkungsgrad nur mit einem Wärmemengenzähler. Mehr als 98 % rechnet Thriftherm nicht.
+- **Welcher Rücklauf zählt:** der, den die Therme beim geplanten Vorlauf hätte. Heizt die Wärmepumpe, ist der echte Rücklauf kalt und sagt nichts. Thriftherm merkt sich deshalb bei Brennerläufen für die Heizung, wie weit der Rücklauf unter dem Vorlauf liegt. Bis eine Stunde Brennerlauf zusammen ist, gilt der eingetragene Wert, ebenso wenn Thriftherm länger als zwei Stunden keinen Vorlauf plant, etwa bei ausgeschalteter Thermensteuerung.
+- **Voraussetzung:** Die Therme folgt dem Vorlauf von Thriftherm. Steht die Thermensteuerung auf *Nur beobachten* und heizt die Therme nach eigener Kurve, kann die Schätzung deutlich danebenliegen; lass das Häkchen dann aus.
+- **Was du einträgst:** den Wirkungsgrad bei 45 °C Rücklauf. Kennst du nur den Jahreswert deiner Therme, gehört der zu ihrem üblichen Rücklauf: Zieh den Wert aus der Tabelle für diesen Rücklauf ab, bei 35 °C also 3,6 Punkte.
+- **Was nicht darin steckt:** Verluste durch Takten und Bereitschaft. Sie wiegen an milden Tagen mehr, deshalb kann der Vorteil bei kühlem Rücklauf in Wirklichkeit kleiner sein.
+- **Wechselt die Wärmequelle zu oft:** Der Wirkungsgrad bewegt den Break-even-COP mit. Stell dann *Aufschlag auf Break-even für Wechsel zur Wärmepumpe* und *Abschlag unter Break-even für Rückkehr zur Therme* nicht beide auf 0 %.
+- **Wo du es siehst:** am Sensor *Break-even-COP* als *Verwendeter Wirkungsgrad der Therme* und *Erwarteter Rücklauf der Therme*.
+
+Ist *Brennwerttherme* ausgeschaltet, gilt immer der eingetragene Wert.
+
 ### Vereisung und Abtauen
 
 Die Midea meldet kein Abtauen. Thriftherm schließt es aus Mustern: aus den Temperaturen an den Wärmetauschern innen und außen (Innen- und Außen-Coil), der Luft und der Leistung.

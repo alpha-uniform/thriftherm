@@ -20,6 +20,7 @@ from .engines import balancing_run
 from .engines.boiler_memory import BoilerMemory
 from .engines.boiler import BoilerFault
 from .engines.gas_split import GasSplit
+from .engines.boiler_efficiency import BoilerReturn
 from .engines.pump_share import PumpShare
 from .engines.common import as_dict, as_float
 from .engines.heat_call import CallMemory
@@ -110,6 +111,7 @@ def restore(coord: ThrifthermCoordinator, data: dict[str, Any]) -> None:
     coord.balancing = balancing_run.Run.from_storage(data.get("balancing_run"), time.time())
     coord.gas_split = GasSplit.from_storage(data.get("gas_split"))
     coord.pump_share = PumpShare.from_storage(data.get("boiler_pump_share"))
+    coord.boiler_return = BoilerReturn.from_storage(data.get("boiler_return"))
     coord.boiler_fault = BoilerFault.from_storage(data.get("boiler_fault"))
     if data.get("boiler_entities_held") is True:
         coord._boiler_entities_released = False  # handed back by the first cycle that does not command
@@ -285,6 +287,7 @@ def to_store(coord: ThrifthermCoordinator) -> dict[str, Any]:
         "balancing_run": coord.balancing.to_storage(),  # the log of the last runs; one under way ends with a restart
         "gas_split": coord.gas_split.to_storage(),
         "boiler_pump_share": coord.pump_share.to_storage(),
+        "boiler_return": coord.boiler_return.to_storage(),
         "boiler_fault": coord.boiler_fault.to_storage(),
         "boiler_load_log": list(coord.load_log)[-LOAD_LOG_STORED_ROWS:],
         "room_control_mode": coord.room_control_mode,

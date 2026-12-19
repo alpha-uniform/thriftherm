@@ -4,6 +4,11 @@
 
 Seit 0.7.0 ist die Konfiguration bei Version 4, von 0.5.0 bis 0.6.8 war sie bei Version 3.
 
+## 0.9.7 – 2026-12-19
+
+- Neu: Häkchen *Wirkungsgrad folgt der Rücklauftemperatur* für Brennwertthermen; der Vergleich mit der Wärmepumpe rechnet dann mit einem höheren Wirkungsgrad bei kühlem und einem niedrigeren bei heißem Rücklauf. Standard ist aus (#14).
+- Doku: Zuordnung für EMS-ESP von einem Nutzer bestätigt, mit Vorlage für den Template-Schalter.
+
 ## 0.9.6 – 2026-12-19
 
 - Neu: Häkchen *Vorlauf jede Minute wiederholen* für Thermen über EMS-ESP, die den Vorlauf sonst nach einigen Minuten vergessen; Standard ist aus (#16).

@@ -15,6 +15,7 @@
           "electricity_price": "Strompreis",
           "gas_price": "Gaspreis",
           "boiler_efficiency": "Effektiver Wirkungsgrad der Therme (Hs)",
+          "boiler_efficiency_by_return": "Wirkungsgrad folgt der Rücklauftemperatur (Brennwerttherme)",
           "gas_calorific_value_kwh_m3": "Brennwert Hs",
           "gas_z_factor": "Zustandszahl (Z)",
           "heat_price": "Wärmepreis laut Abrechnung",
@@ -24,6 +25,7 @@
           "gas_price_entity": "Gaspreis aus einem Sensor (optional)"
         },
         "data_description": {
+          "boiler_efficiency_by_return": "Für eine Brennwerttherme mit Rücklauffühler. Der Wirkungsgrad oben gilt dann für 45 °C Rücklauf; bei kühlerem Rücklauf rechnet Thriftherm mit einem höheren, bei heißerem mit einem niedrigeren. Das ist eine Schätzung nach einer allgemeinen Kennlinie, keine Messung.",
           "electricity_price_entity": "Ein Sensor in €/kWh, ct/kWh oder €/MWh, etwa ein dynamischer Tarif oder ein Monatsindex. Er ersetzt den eingetragenen Preis, solange er lesbar ist; sonst gilt der eingetragene Preis.",
           "gas_price_entity": "Ein Sensor in €/kWh, ct/kWh oder €/MWh. Er ersetzt den eingetragenen Gaspreis, solange er lesbar ist; sonst gilt der eingetragene Preis."
         }
@@ -212,6 +214,7 @@
           "electricity_price": "Strompreis",
           "gas_price": "Gaspreis",
           "boiler_efficiency": "Effektiver Wirkungsgrad der Therme (Hs)",
+          "boiler_efficiency_by_return": "Wirkungsgrad folgt der Rücklauftemperatur (Brennwerttherme)",
           "gas_calorific_value_kwh_m3": "Brennwert Hs",
           "gas_z_factor": "Zustandszahl (Z)",
           "heat_price": "Wärmepreis laut Abrechnung",
@@ -221,6 +224,7 @@
           "gas_price_entity": "Gaspreis aus einem Sensor (optional)"
         },
         "data_description": {
+          "boiler_efficiency_by_return": "Für eine Brennwerttherme mit Rücklauffühler. Der Wirkungsgrad oben gilt dann für 45 °C Rücklauf; bei kühlerem Rücklauf rechnet Thriftherm mit einem höheren, bei heißerem mit einem niedrigeren. Das ist eine Schätzung nach einer allgemeinen Kennlinie, keine Messung.",
           "electricity_price_entity": "Ein Sensor in €/kWh, ct/kWh oder €/MWh, etwa ein dynamischer Tarif oder ein Monatsindex. Er ersetzt den eingetragenen Preis, solange er lesbar ist; sonst gilt der eingetragene Preis.",
           "gas_price_entity": "Ein Sensor in €/kWh, ct/kWh oder €/MWh. Er ersetzt den eingetragenen Gaspreis, solange er lesbar ist; sonst gilt der eingetragene Preis."
         }
@@ -692,6 +696,12 @@
           },
           "gas_price_from": {
             "name": "Gaspreis aus"
+          },
+          "boiler_efficiency": {
+            "name": "Verwendeter Wirkungsgrad der Therme"
+          },
+          "boiler_return_expected": {
+            "name": "Erwarteter Rücklauf der Therme"
           }
         }
       },

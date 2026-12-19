@@ -15,6 +15,7 @@
           "electricity_price": "Electricity price",
           "gas_price": "Gas price",
           "boiler_efficiency": "Effective boiler efficiency (Hs)",
+          "boiler_efficiency_by_return": "Efficiency follows the return temperature (condensing boiler)",
           "gas_calorific_value_kwh_m3": "Calorific value Hs",
           "gas_z_factor": "State number (Z)",
           "heat_price": "Heat price from your bill",
@@ -24,6 +25,7 @@
           "gas_price_entity": "Gas price from a sensor (optional)"
         },
         "data_description": {
+          "boiler_efficiency_by_return": "For a condensing boiler with a return sensor. The efficiency above then counts for a return of 45 °C; with a cooler return Thriftherm reckons with a higher one, with a hotter return with a lower one. It is an estimate from a general curve, not a measurement.",
           "electricity_price_entity": "A sensor in €/kWh, ct/kWh or €/MWh, such as a dynamic or monthly index tariff. It replaces the typed price while it can be read; otherwise the typed price applies.",
           "gas_price_entity": "A sensor in €/kWh, ct/kWh or €/MWh. It replaces the typed gas price while it can be read; otherwise the typed price applies."
         }
@@ -212,6 +214,7 @@
           "electricity_price": "Electricity price",
           "gas_price": "Gas price",
           "boiler_efficiency": "Effective boiler efficiency (Hs)",
+          "boiler_efficiency_by_return": "Efficiency follows the return temperature (condensing boiler)",
           "gas_calorific_value_kwh_m3": "Calorific value Hs",
           "gas_z_factor": "State number (Z)",
           "heat_price": "Heat price from your bill",
@@ -221,6 +224,7 @@
           "gas_price_entity": "Gas price from a sensor (optional)"
         },
         "data_description": {
+          "boiler_efficiency_by_return": "For a condensing boiler with a return sensor. The efficiency above then counts for a return of 45 °C; with a cooler return Thriftherm reckons with a higher one, with a hotter return with a lower one. It is an estimate from a general curve, not a measurement.",
           "electricity_price_entity": "A sensor in €/kWh, ct/kWh or €/MWh, such as a dynamic or monthly index tariff. It replaces the typed price while it can be read; otherwise the typed price applies.",
           "gas_price_entity": "A sensor in €/kWh, ct/kWh or €/MWh. It replaces the typed gas price while it can be read; otherwise the typed price applies."
         }
@@ -692,6 +696,12 @@
           },
           "gas_price_from": {
             "name": "Gas price from"
+          },
+          "boiler_efficiency": {
+            "name": "Boiler efficiency used"
+          },
+          "boiler_return_expected": {
+            "name": "Boiler return expected"
           }
         }
       },

@@ -274,6 +274,8 @@ class Prices:
     heat_ownership_share_pct: float = 0.0
     # the boiler pump's electricity per kWh of boiler heat, learned while its power is set (`pump_share`)
     boiler_pump_kwh_per_kwh: float = 0.0
+    # the return the efficiency goes by (engines/boiler_efficiency.py); None: the typed efficiency holds
+    boiler_return_c: float | None = None
     # where each price came from: the entity that gave it, or None for the typed value
     electricity_from: str | None = None
     gas_from: str | None = None

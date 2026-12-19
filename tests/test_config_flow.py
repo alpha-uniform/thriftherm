@@ -115,6 +115,7 @@ def test_step_keys_are_exactly_the_fields_they_clear():
     assert config_schema.SYSTEM_KEYS == ("system_type",)
     assert config_schema.PRICE_KEYS == (
         "electricity_price", "electricity_price_entity", "gas_price", "gas_price_entity", "boiler_efficiency",
+        "boiler_efficiency_by_return",
         "gas_calorific_value_kwh_m3", "gas_z_factor", "heat_price", "heat_consumption_share_pct", "heat_ownership_share_pct",
     )
     assert config_schema.BOILER_KEYS == tuple(BOILER_FIELDS)

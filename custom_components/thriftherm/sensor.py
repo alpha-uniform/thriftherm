@@ -39,6 +39,7 @@ from .const import (
     SOURCE_HEAT_PUMP,
     SOURCE_NONE,
     SOURCE_UNKNOWN,
+    SYSTEM_GAS,
 )
 from . import texts
 from .boiler_profiles import BOILER_STATES
@@ -255,6 +256,8 @@ def _price_attrs(d: Data) -> dict[str, Any]:
         "electricity_price_from": prices.electricity_from,
         "gas_price": prices.gas_eur_kwh,
         "gas_price_from": prices.gas_from,
+        "boiler_efficiency": round(prices.boiler_efficiency, 3) if prices.system_type == SYSTEM_GAS else None,
+        "boiler_return_expected": None if prices.boiler_return_c is None else round(prices.boiler_return_c, 1),
     }
 
 

@@ -24,6 +24,7 @@ from .const import (
     CONF_BOILER_CURVE_WARM,
     CONF_BOILER_EBUS_CIRCUIT,
     CONF_BOILER_EFFICIENCY,
+    CONF_BOILER_EFFICIENCY_BY_RETURN,
     CONF_BOILER_FILL_DECLINED,
     CONF_BOILER_FLAME,
     CONF_BOILER_FLOW_MAX,
@@ -157,6 +158,7 @@ from .const import (
     DEFAULT_BOILER_CURVE_WARM,
     DEFAULT_BOILER_EBUS_CIRCUIT,
     DEFAULT_BOILER_EFFICIENCY,
+    DEFAULT_BOILER_EFFICIENCY_BY_RETURN,
     DEFAULT_BOILER_FLOW_MAX,
     DEFAULT_BOILER_FLOW_MIN,
     DEFAULT_BOILER_HEAT_UP_RATE,
@@ -345,6 +347,8 @@ def schema_prices(cur: Mapping[str, Any]) -> vol.Schema:
         fields[_req(CONF_GAS_PRICE, cur, DEFAULT_GAS_PRICE)] = _number(0.001, 1, "any", "€/kWh")
         fields[_opt(CONF_GAS_PRICE_ENTITY, cur)] = _entity(["sensor", "input_number", "number"])
         fields[_req(CONF_BOILER_EFFICIENCY, cur, DEFAULT_BOILER_EFFICIENCY)] = _number(0.5, 1.1, 0.01)
+        by_return = _req(CONF_BOILER_EFFICIENCY_BY_RETURN, cur, DEFAULT_BOILER_EFFICIENCY_BY_RETURN)
+        fields[by_return] = selector.BooleanSelector()
         fields[_req(CONF_GAS_CALORIFIC_VALUE, cur, DEFAULT_GAS_CALORIFIC_VALUE)] = _number(8, 14, 0.001, "kWh/m³")
         fields[_req(CONF_GAS_Z_FACTOR, cur, DEFAULT_GAS_Z_FACTOR)] = _number(0.8, 1.1, "any")
     elif system == SYSTEM_DISTRICT:
@@ -362,6 +366,7 @@ PRICE_KEYS = (
     CONF_GAS_PRICE,
     CONF_GAS_PRICE_ENTITY,
     CONF_BOILER_EFFICIENCY,
+    CONF_BOILER_EFFICIENCY_BY_RETURN,
     CONF_GAS_CALORIFIC_VALUE,
     CONF_GAS_Z_FACTOR,
     CONF_HEAT_PRICE,
