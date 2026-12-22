@@ -40,7 +40,9 @@ jobs:
       - name: Install test dependencies
         # always the newest test package: it brings the newest Home Assistant it is made for (2026.10 until one for
         # 2026.11 is out; bridged by hand, 0.13.375 under 2026.11 stops at importing httpx before Home Assistant)
-        run: pip install -U pytest-homeassistant-custom-component pytest-xdist pytest-timeout
+        # habluetooth below 10: 10.0.0 (2026-12-20) dropped what the test package of 2026.10 patches, and every test
+        # stopped at its setup; to be lifted with the next test package
+        run: pip install -U pytest-homeassistant-custom-component pytest-xdist pytest-timeout "habluetooth<10"
       - name: Run tests
         run: pytest -q -n auto --timeout=120  # in parallel: 8 s instead of 30; a test hanging fails after 2 minutes
 
