@@ -95,7 +95,11 @@ class BoostButton(SettingEntity, ButtonEntity):
     @property
     def available(self) -> bool:
         # In the cooling season nothing heats (docs/PHASE12_COOLING.md §2.3)
-        return not self.coordinator.cooling_season
+        if self.coordinator.cooling_season:
+            return False
+        # nor in a room whose only source is an air conditioner that cannot heat
+        room = next(r for r in self.coordinator.builder.rooms if r.key == self._room_key)
+        return bool(room.climate_entity) or room.direct or self.coordinator.heated_by_unit(room)
 
     async def async_press(self) -> None:
         await self.coordinator.async_boost(self._room_key, None)
@@ -114,6 +118,12 @@ class DryingButton(SettingEntity, ButtonEntity):
     def __init__(self, coordinator: ThrifthermCoordinator, room_key: str) -> None:
         super().__init__(coordinator, "drying", room_key)
         self.suggest_english_entity_id()
+
+    @property
+    def available(self) -> bool:
+        # an air conditioner that cannot heat does not dry; its modes can change while running
+        room = next(r for r in self.coordinator.builder.rooms if r.key == self._room_key)
+        return self.coordinator.heated_by_unit(room)
 
     async def async_press(self) -> None:
         await self.coordinator.async_start_drying(self._room_key)

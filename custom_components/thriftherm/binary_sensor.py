@@ -15,8 +15,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import MODE_BOILER_ONLY, MODE_OFF
-from .coordinator import ThrifthermConfigEntry
-from .entity import DescribedEntity, is_wanted
+from .coordinator import ThrifthermConfigEntry, ThrifthermCoordinator
+from .entity import DescribedEntity, UnitEntity, is_wanted
+from .models import DefrostResult
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -34,6 +35,15 @@ def _desc(key: str, **kwargs: Any) -> ThrifthermBinaryDescription:
 
 def _room_desc(key: str, **kwargs: Any) -> ThrifthermBinaryDescription:
     return ThrifthermBinaryDescription(key=key, translation_key=f"room_{key}", **kwargs)
+
+
+def _defrost_attrs(defrost: DefrostResult) -> dict[str, Any]:
+    return {
+        "kind": defrost.kind,
+        "indicators": list(defrost.indicators),
+        "cycles_last_90min": defrost.cycles_last_90min,
+        "block_reason": defrost.block_reason,
+    }
 
 
 SYSTEM_BINARY: tuple[ThrifthermBinaryDescription, ...] = (
@@ -83,12 +93,7 @@ SYSTEM_BINARY: tuple[ThrifthermBinaryDescription, ...] = (
         heat_pump_addon=True,
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda d: d["defrost"].suspected,
-        attr_fn=lambda d: {
-            "kind": d["defrost"].kind,
-            "indicators": list(d["defrost"].indicators),
-            "cycles_last_90min": d["defrost"].cycles_last_90min,
-            "block_reason": d["defrost"].block_reason,
-        },
+        attr_fn=lambda d: _defrost_attrs(d["defrost"]),
     ),
     _desc(
         "override_active",
@@ -143,7 +148,73 @@ async def async_setup_entry(hass: HomeAssistant, entry: ThrifthermConfigEntry, a
     entities: list[BinarySensorEntity] = [DescribedBinary(coordinator, d) for d in SYSTEM_BINARY if is_wanted(coordinator, d)]
     for room in coordinator.builder.rooms:
         entities.extend(DescribedBinary(coordinator, d, room.key) for d in ROOM_BINARY if is_wanted(coordinator, d, room))
+    for unit in coordinator.builder.heat_pump_units[1:]:
+        entities.extend((
+            HeatPumpUnitBlocked(coordinator, unit.key),
+            HeatPumpUnitDefrost(coordinator, unit.key),
+            HeatPumpUnitAvailable(coordinator, unit.key),
+        ))
     async_add_entities(entities)
+
+
+class HeatPumpUnitBlocked(UnitEntity, BinarySensorEntity):
+    """A further unit is kept from heating: by its group's lockout, a defrost or an icing lockout."""
+
+    _attr_translation_key = "heat_pump_unit_blocked"
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, coordinator: ThrifthermCoordinator, unit_key: str) -> None:
+        super().__init__(coordinator, "blocked", unit_key)
+
+    @property
+    def is_on(self) -> bool | None:
+        unit = self.unit
+        return None if unit is None else self._reason(unit) is not None
+
+    def _reason(self, unit: dict[str, Any]) -> str | None:
+        # as midea_blocked: a problem only in a mode that uses the heat pump, not one chosen on purpose ("boiler only")
+        data = self.coordinator.data or {}
+        return None if data.get("mode") in (MODE_OFF, MODE_BOILER_ONLY) else unit["blocked"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        unit = self.unit
+        return None if unit is None else {"reason": self._reason(unit)}
+
+
+class HeatPumpUnitDefrost(UnitEntity, BinarySensorEntity):
+    """Defrost or icing suspected on a further unit, as the first one's sensor tells it."""
+
+    _attr_translation_key = "heat_pump_unit_defrost_suspected"
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, coordinator: ThrifthermCoordinator, unit_key: str) -> None:
+        super().__init__(coordinator, "defrost_suspected", unit_key)
+
+    @property
+    def is_on(self) -> bool | None:
+        unit = self.unit
+        return None if unit is None else unit["defrost"].suspected
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        unit = self.unit
+        return None if unit is None else _defrost_attrs(unit["defrost"])
+
+
+class HeatPumpUnitAvailable(UnitEntity, BinarySensorEntity):
+    """Whether a further unit is ready to heat."""
+
+    _attr_translation_key = "heat_pump_unit_heating_available"
+    _attr_icon = "mdi:heat-pump-outline"
+
+    def __init__(self, coordinator: ThrifthermCoordinator, unit_key: str) -> None:
+        super().__init__(coordinator, "heating_available", unit_key)
+
+    @property
+    def is_on(self) -> bool | None:
+        unit = self.unit
+        return None if unit is None else unit["result"].heating_available
 
 
 class DescribedBinary(DescribedEntity, BinarySensorEntity):

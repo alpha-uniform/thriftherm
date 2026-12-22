@@ -71,12 +71,9 @@ async def test_saving_the_room_form_without_a_heat_pump_keeps_the_rooms_heat_pum
     it serves no room, and nothing says why.
     """
     entry = await _setup(hass)
-    result = await _open(hass, entry, "midea")
-    without_unit = {k: v for k, v in _prefilled(result).items() if k != "midea_climate"}
-    result = await hass.config_entries.options.async_configure(result["flow_id"], without_unit)
-    assert result["type"] == "create_entry"
+    # no heat pump any more, the rooms as they were: deleting the last indoor unit in the list unticks them itself
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "midea_climate": None})
     await hass.async_block_till_done()
-    assert not entry.options.get("midea_climate")
 
     room = await _save_bathroom_unchanged_but_priority(hass, entry)
 

@@ -10,6 +10,7 @@ Settings → Repairs instead of a value that silently stays empty.
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -66,6 +67,50 @@ def _sustained(coordinator: Any, key: str, active: bool, grace_s: float, pending
     if not held and pending is not None:
         pending.add(key)
     return held
+
+
+@dataclass(frozen=True)
+class _Unit:
+    """An indoor unit as the repairs see it; the first one's settings are the flat ones."""
+
+    name: str | None  # what a text calls it; None where there is but one
+    suffix: str  # ends the issue id: nothing for the first one
+    installed_in: str | None
+    duct_factor: float
+    airflow_curve: tuple
+    alone: bool  # the only one on its outdoor unit: only there the COP is measured
+    away: str  # the safety issue that says it is away
+    rooms: tuple  # the rooms it serves
+    heats: bool  # it can heat: of one that cannot nothing is missing and nothing to set up
+
+
+def _units(coordinator: Any) -> list[_Unit]:
+    units = list(coordinator.heat_pump_units)
+    keys = {unit.key for unit in units}
+    served: dict[str, list[Any]] = {}
+    for room in coordinator.builder.rooms:
+        if room.served_by_heat_pump:  # a room whose unit is not there is the first one's, as the coordinator has it
+            key = getattr(room, "heat_pump_unit", None)
+            served.setdefault(key if key in keys else units[0].key, []).append(room)
+    found = []
+    for unit in units:
+        first, cfg = unit is units[0], unit.cfg
+        name = None if len(units) == 1 else unit.display_name or (unit.key if cfg is None else cfg.name)
+        found.append(
+            _Unit(
+                name=name,
+                suffix="" if first else f"_{unit.key}",
+                # read from the configuration: on the first cycle after a start there is no data yet
+                installed_in=coordinator.config.get(CONF_HEAT_PUMP_ROOM) if first else cfg.room,
+                duct_factor=coordinator.builder.params.duct_factor if first else cfg.duct_factor,
+                airflow_curve=coordinator.builder.params.airflow_curve if first else cfg.airflow_curve,
+                alone=sum(1 for other in units if other.group is unit.group) == 1,
+                away="midea_unavailable" if first else f"midea_unit_unavailable:{unit.key}",
+                rooms=tuple(served.get(unit.key, ())),
+                heats=getattr(coordinator, "unit_can_heat", lambda _unit: True)(unit),
+            )
+        )
+    return found
 
 
 def detect(
@@ -160,9 +205,16 @@ def detect(
     alone = getattr(coordinator, "mode", None) == MODE_HEAT_PUMP_ONLY or not getattr(coordinator, "has_heat_source", True)
     # not in the mode Off, nor in the cooling season: nothing is to heat then, and a unit put away for the summer is no outage
     heating = getattr(coordinator, "mode", None) != MODE_OFF and not getattr(coordinator, "cooling_season", False)
-    unit_away = coordinator.has_heat_pump and alone and heating and "midea_unavailable" in listed
-    if _sustained(coordinator, "heat_pump_unavailable_only_source", unit_away, SENSOR_MISSING_GRACE_S, pending):
-        found["heat_pump_unavailable_only_source"] = {"translation_key": "heat_pump_unavailable_only_source"}
+    units = [u for u in _units(coordinator) if u.heats] if coordinator.has_heat_pump else []
+    for unit in units:
+        issue = f"heat_pump_unavailable_only_source{unit.suffix}"
+        # beside further units, one without rooms leaves nothing to cool down
+        away = alone and heating and unit.away in listed and (unit.name is None or bool(unit.rooms))
+        if _sustained(coordinator, issue, away, SENSOR_MISSING_GRACE_S, pending):
+            found[issue] = (
+                {"translation_key": "heat_pump_unavailable_only_source"} if unit.name is None
+                else {"translation_key": "heat_pump_unit_unavailable_only_source", "unit": unit.name}
+            )
 
     rooms = data.get("rooms") or {}
     for room in coordinator.builder.rooms:
@@ -195,23 +247,24 @@ def detect(
                 "valves": ", ".join(valve for valve, _k in coarse), "threshold": f"{max(k for _v, k in coarse):.1f}",
             }
 
-    if coordinator.has_heat_pump and len(coordinator.builder.params.airflow_curve) < 2:  # one point draws no line
-        found["airflow_not_calibrated"] = {"translation_key": "airflow_not_calibrated"}
-
-    if coordinator.has_heat_pump:
-        served = [r for r in coordinator.builder.rooms if r.served_by_heat_pump]
-        # read from the configuration: on the first cycle after a start there is no data yet
-        installed_in = coordinator.config.get(CONF_HEAT_PUMP_ROOM)
-        elsewhere = [r for r in served if r.key != installed_in]
+    for unit in units:
+        # One point draws no line. Beside further units a multi-split's is not asked for: its COP is never measured.
+        if len(unit.airflow_curve) < 2 and (unit.name is None or unit.alone):
+            found[f"airflow_not_calibrated{unit.suffix}"] = (
+                {"translation_key": "airflow_not_calibrated"} if unit.name is None
+                else {"translation_key": "airflow_not_calibrated_unit", "unit": unit.name}
+            )
+        elsewhere = [r for r in unit.rooms if r.key != unit.installed_in]
         # a duct factor at or above 1 means no ducts are fitted: the warm air
         # stays in the room the unit stands in, whatever it is meant to serve.
         # Without a room chosen for the unit nothing can be said: the setup asks for the unit
         # before the rooms exist, so a fresh installation has none yet.
-        if installed_in and elsewhere and coordinator.builder.params.duct_factor >= 0.95:
-            found["heat_stays_in_the_room"] = {
-                "translation_key": "heat_stays_in_the_room",
-                "rooms": ", ".join(r.name for r in elsewhere),
-            }
+        if unit.installed_in and elsewhere and unit.duct_factor >= 0.95:
+            rooms_said = ", ".join(r.name for r in elsewhere)
+            found[f"heat_stays_in_the_room{unit.suffix}"] = (
+                {"translation_key": "heat_stays_in_the_room", "rooms": rooms_said} if unit.name is None
+                else {"translation_key": "heat_stays_in_the_room_unit", "unit": unit.name, "rooms": rooms_said}
+            )
 
     if coordinator.has_boiler:
         # a clear bottleneck (engines/flow_driver.clear_case): three weeks of one room setting the flow with its valve

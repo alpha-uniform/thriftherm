@@ -17,6 +17,7 @@ import json
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from .adapters.config import heat_pump_layout
 from .const import (
     CONF_BOILER_CURVE_COLD,
     CONF_BOILER_CURVE_WARM,
@@ -27,12 +28,14 @@ from .const import (
     CONF_HEAT_PUMP_OUTLET_TEMP,
     CONF_HEAT_PUMP_ROOM,
     CONF_ROOM_HEAT_PUMP,
+    CONF_ROOM_HEAT_PUMP_UNIT,
     CONF_ROOM_KEY,
     CONF_ROOM_TEMP,
     CONF_ROOMS,
     DEFAULT_BOILER_CURVE_COLD,
     DEFAULT_BOILER_CURVE_WARM,
     DEFAULT_HEAT_PUMP_DUCT_FACTOR,
+    FIRST_HEAT_PUMP_KEY,
 )
 from .engines.common import as_float
 
@@ -45,10 +48,15 @@ REASON_USER = "user"
 REASON_CONFIGURATION = "configuration_changed"
 
 _ROOM_PREFIX = "room:"
+# a further outdoor unit's COP table (docs/PHASE14_HEAT_PUMP_GROUPS.md); the first one's is SCOPE_HEAT_PUMP
+_GROUP_PREFIX = "heat_pump_group:"
 # settings that invalidate nothing any more; a basis may carry them
 # The room's thermostat left its fingerprint on 2026-11-15: a room put from Better Thermostat on its valves (or back)
 # heats the same radiators, and its heat-up rates were forgotten. A basis stored with it still matches.
-_RETIRED = {SCOPE_BOILER: ("flow_min", "flow_max"), SCOPE_HEAT_PUMP: ("duct_factor",), SCOPE_ROOMS: ("thermostat",)}
+# The COP profile of a further outdoor unit only says what is assumed without a measurement: no table rests on it.
+_RETIRED = {
+    SCOPE_BOILER: ("flow_min", "flow_max"), SCOPE_HEAT_PUMP: ("duct_factor", "cop_profile"), SCOPE_ROOMS: ("thermostat",),
+}
 
 
 def _fingerprint(values: Mapping[str, Any]) -> str:
@@ -60,8 +68,12 @@ def _as_float(value: Any, default: float) -> float:
     return default if number is None else number
 
 
-def basis(config: Mapping[str, Any]) -> dict[str, str]:
-    """Fingerprint of the settings each learned area depends on."""
+def basis(config: Mapping[str, Any], stored: Any = None) -> dict[str, str]:
+    """Fingerprint of the settings each learned area depends on.
+
+    `stored`: the basis the learned values were stored with. An outdoor unit left without an indoor unit, or with several,
+    keeps its fingerprint from there, so its table is checked against the unit it is measured on next.
+    """
     rooms = [r for r in (config.get(CONF_ROOMS) or []) if r.get(CONF_ROOM_KEY)]
     result = {
         # the flow limits only cut the curve off; how far it is off for these radiators stays the same
@@ -79,10 +91,39 @@ def basis(config: Mapping[str, Any]) -> dict[str, str]:
                 "airflow_curve": (config.get(CONF_HEAT_PUMP_AIRFLOW_CURVE) or "").replace(" ", ""),
                 "duct_factor": _as_float(config.get(CONF_HEAT_PUMP_DUCT_FACTOR), DEFAULT_HEAT_PUMP_DUCT_FACTOR),
                 "installed_in": config.get(CONF_HEAT_PUMP_ROOM),
-                "serves": sorted(str(r[CONF_ROOM_KEY]) for r in rooms if r.get(CONF_ROOM_HEAT_PUMP)),
+                # what the first unit serves: a room of a further unit changes nothing the COP table learned
+                "serves": sorted(
+                    str(r[CONF_ROOM_KEY]) for r in rooms
+                    if r.get(CONF_ROOM_HEAT_PUMP)
+                    and str(r.get(CONF_ROOM_HEAT_PUMP_UNIT) or FIRST_HEAT_PUMP_KEY) == FIRST_HEAT_PUMP_KEY
+                ),
             }
         ),
     }
+    groups, units = heat_pump_layout(config)
+    for group in groups[1:]:
+        # By its indoor unit, the one it is measured on. With none, or several, the table keeps its fingerprint: nothing is
+        # measured there, and which of several it was measured on says neither their order nor their number.
+        members = [u for u in units if u.group == group.key]
+        unit = members[0] if len(members) == 1 else None
+        if unit is None:
+            if isinstance(stored, Mapping) and _GROUP_PREFIX + group.key in stored:
+                result[_GROUP_PREFIX + group.key] = stored[_GROUP_PREFIX + group.key]
+            continue
+        result[_GROUP_PREFIX + group.key] = _fingerprint(
+            {
+                "climate": unit.climate,
+                "intake": unit.intake_temp,
+                "outlet": unit.outlet_temp,
+                "airflow_curve": unit.airflow_curve,
+                "duct_factor": unit.duct_factor,
+                "installed_in": unit.room,
+                "serves": sorted(
+                    str(r[CONF_ROOM_KEY]) for r in rooms
+                    if r.get(CONF_ROOM_HEAT_PUMP) and str(r.get(CONF_ROOM_HEAT_PUMP_UNIT) or FIRST_HEAT_PUMP_KEY) == unit.key
+                ),
+            }
+        )
     for room in rooms:
         result[_ROOM_PREFIX + str(room[CONF_ROOM_KEY])] = _fingerprint({"temperature": room.get(CONF_ROOM_TEMP)})
     return result
@@ -123,6 +164,18 @@ def invalidated(stored: Any, current: Mapping[str, str]) -> tuple[set[str], set[
     if rooms:
         scopes.add(SCOPE_ROOMS)
     return scopes, rooms
+
+
+def invalidated_groups(stored: Any, current: Mapping[str, str]) -> set[str]:
+    """The further outdoor units whose settings changed since their COP tables were stored."""
+    if not isinstance(stored, Mapping):
+        return set()
+    return {
+        key[len(_GROUP_PREFIX):]
+        for key, value in current.items()
+        if key.startswith(_GROUP_PREFIX) and key in stored
+        and _comparable(SCOPE_HEAT_PUMP, stored[key]) != _comparable(SCOPE_HEAT_PUMP, value)
+    }
 
 
 def normalise_scopes(scopes: Iterable[str] | None) -> tuple[str, ...]:

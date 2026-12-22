@@ -1,0 +1,3295 @@
+{
+ "binary_sensor.thriftherm_bath_heating_allowed": {
+  "attributes": {
+   "friendly_name": "Bath Heating allowed",
+   "icon": "mdi:radiator",
+   "midea_allowed": true
+  },
+  "capabilities": null,
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bath"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bath",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:radiator",
+  "state": "on",
+  "translation_key": "room_heating_allowed",
+  "unique_id": "ENTRY_bath_heating_allowed",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_bed_heating_allowed": {
+  "attributes": {
+   "friendly_name": "Bed Heating allowed",
+   "icon": "mdi:radiator",
+   "midea_allowed": true
+  },
+  "capabilities": null,
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bed"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bed",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:radiator",
+  "state": "on",
+  "translation_key": "room_heating_allowed",
+  "unique_id": "ENTRY_bed_heating_allowed",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_boiler_data_available": {
+  "attributes": {
+   "device_class": "connectivity",
+   "friendly_name": "Thriftherm Boiler data available",
+   "issues": []
+  },
+  "capabilities": null,
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "connectivity",
+  "original_icon": null,
+  "state": "on",
+  "translation_key": "boiler_available",
+  "unique_id": "ENTRY_boiler_available",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_boiler_hot_water_active": {
+  "attributes": {
+   "device_class": "running",
+   "friendly_name": "Thriftherm Boiler hot water active",
+   "icon": "mdi:water-boiler",
+   "last_detected_ts": null
+  },
+  "capabilities": null,
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "running",
+  "original_icon": "mdi:water-boiler",
+  "state": "off",
+  "translation_key": "boiler_hwc_active",
+  "unique_id": "ENTRY_boiler_hwc_active",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_boiler_space_heating_active": {
+  "attributes": {
+   "device_class": "running",
+   "friendly_name": "Thriftherm Boiler space heating active"
+  },
+  "capabilities": null,
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "running",
+  "original_icon": null,
+  "state": "on",
+  "translation_key": "boiler_heating_active",
+  "unique_id": "ENTRY_boiler_heating_active",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_defrost_or_icing_suspected": {
+  "attributes": {
+   "block_reason": null,
+   "cycles_last_90min": 0,
+   "device_class": "problem",
+   "friendly_name": "Thriftherm Defrost or icing suspected",
+   "indicators": [],
+   "kind": "none"
+  },
+  "capabilities": null,
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "problem",
+  "original_icon": null,
+  "state": "off",
+  "translation_key": "defrost_suspected",
+  "unique_id": "ENTRY_defrost_suspected",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_heat_pump_2_available_for_heating": {
+  "attributes": {
+   "friendly_name": "Bedroom Available for heating",
+   "icon": "mdi:heat-pump-outline"
+  },
+  "capabilities": null,
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_2"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bedroom",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:heat-pump-outline",
+  "state": "on",
+  "translation_key": "heat_pump_unit_heating_available",
+  "unique_id": "ENTRY_heat_pump_2_heating_available",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_heat_pump_2_blocked": {
+  "attributes": {
+   "device_class": "problem",
+   "friendly_name": "Bedroom Blocked for heating",
+   "reason": null
+  },
+  "capabilities": null,
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_2"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bedroom",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": "problem",
+  "original_icon": null,
+  "state": "off",
+  "translation_key": "heat_pump_unit_blocked",
+  "unique_id": "ENTRY_heat_pump_2_blocked",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_heat_pump_2_defrost_or_icing_suspected": {
+  "attributes": {
+   "block_reason": null,
+   "cycles_last_90min": 0,
+   "device_class": "problem",
+   "friendly_name": "Bedroom Defrost or icing suspected",
+   "indicators": [],
+   "kind": "none"
+  },
+  "capabilities": null,
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_2"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bedroom",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": "problem",
+  "original_icon": null,
+  "state": "off",
+  "translation_key": "heat_pump_unit_defrost_suspected",
+  "unique_id": "ENTRY_heat_pump_2_defrost_suspected",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_heat_pump_3_available_for_heating": {
+  "attributes": {
+   "friendly_name": "Kitchen Available for heating",
+   "icon": "mdi:heat-pump-outline"
+  },
+  "capabilities": null,
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_3"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:heat-pump-outline",
+  "state": "on",
+  "translation_key": "heat_pump_unit_heating_available",
+  "unique_id": "ENTRY_heat_pump_3_heating_available",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_heat_pump_3_blocked": {
+  "attributes": {
+   "device_class": "problem",
+   "friendly_name": "Kitchen Blocked for heating",
+   "reason": null
+  },
+  "capabilities": null,
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_3"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": "problem",
+  "original_icon": null,
+  "state": "off",
+  "translation_key": "heat_pump_unit_blocked",
+  "unique_id": "ENTRY_heat_pump_3_blocked",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_heat_pump_3_defrost_or_icing_suspected": {
+  "attributes": {
+   "block_reason": null,
+   "cycles_last_90min": 0,
+   "device_class": "problem",
+   "friendly_name": "Kitchen Defrost or icing suspected",
+   "indicators": [],
+   "kind": "none"
+  },
+  "capabilities": null,
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_3"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": "problem",
+  "original_icon": null,
+  "state": "off",
+  "translation_key": "heat_pump_unit_defrost_suspected",
+  "unique_id": "ENTRY_heat_pump_3_defrost_suspected",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_heat_pump_available_for_heating": {
+  "attributes": {
+   "friendly_name": "Thriftherm Heat pump available for heating",
+   "icon": "mdi:heat-pump-outline"
+  },
+  "capabilities": null,
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:heat-pump-outline",
+  "state": "on",
+  "translation_key": "midea_heating_available",
+  "unique_id": "ENTRY_midea_heating_available",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_heat_pump_blocked_for_heating": {
+  "attributes": {
+   "device_class": "problem",
+   "friendly_name": "Thriftherm Heat pump blocked for heating",
+   "reason": null
+  },
+  "capabilities": null,
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "problem",
+  "original_icon": null,
+  "state": "off",
+  "translation_key": "midea_blocked",
+  "unique_id": "ENTRY_midea_blocked",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_kitchen_heating_allowed": {
+  "attributes": {
+   "friendly_name": "Kitchen Heating allowed",
+   "icon": "mdi:radiator",
+   "midea_allowed": true
+  },
+  "capabilities": null,
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_kitchen"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:radiator",
+  "state": "on",
+  "translation_key": "room_heating_allowed",
+  "unique_id": "ENTRY_kitchen_heating_allowed",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_living_heating_allowed": {
+  "attributes": {
+   "friendly_name": "Living Heating allowed",
+   "icon": "mdi:radiator",
+   "midea_allowed": true
+  },
+  "capabilities": null,
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_living"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Living",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:radiator",
+  "state": "on",
+  "translation_key": "room_heating_allowed",
+  "unique_id": "ENTRY_living_heating_allowed",
+  "unit_of_measurement": null
+ },
+ "binary_sensor.thriftherm_override_active": {
+  "attributes": {
+   "away_return_provisional": false,
+   "away_return_ts": null,
+   "friendly_name": "Thriftherm Override active",
+   "icon": "mdi:account-clock",
+   "overrides": {}
+  },
+  "capabilities": null,
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:account-clock",
+  "state": "off",
+  "translation_key": "override_active",
+  "unique_id": "ENTRY_override_active",
+  "unit_of_measurement": null
+ },
+ "button.thriftherm_back_to_automatic": {
+  "attributes": {
+   "friendly_name": "Thriftherm Back to automatic",
+   "icon": "mdi:autorenew"
+  },
+  "capabilities": null,
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:autorenew",
+  "state": "unknown",
+  "translation_key": "resume_automatic",
+  "unique_id": "ENTRY_resume_automatic",
+  "unit_of_measurement": null
+ },
+ "button.thriftherm_bath_quick_heat_up": {
+  "attributes": {
+   "friendly_name": "Bath Quick heat-up",
+   "icon": "mdi:fire"
+  },
+  "capabilities": null,
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bath"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bath",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:fire",
+  "state": "unknown",
+  "translation_key": "room_boost",
+  "unique_id": "ENTRY_bath_boost",
+  "unit_of_measurement": null
+ },
+ "button.thriftherm_bed_quick_heat_up": {
+  "attributes": {
+   "friendly_name": "Bed Quick heat-up",
+   "icon": "mdi:fire"
+  },
+  "capabilities": null,
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bed"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bed",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:fire",
+  "state": "unknown",
+  "translation_key": "room_boost",
+  "unique_id": "ENTRY_bed_boost",
+  "unit_of_measurement": null
+ },
+ "button.thriftherm_kitchen_quick_heat_up": {
+  "attributes": {
+   "friendly_name": "Kitchen Quick heat-up",
+   "icon": "mdi:fire"
+  },
+  "capabilities": null,
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_kitchen"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:fire",
+  "state": "unknown",
+  "translation_key": "room_boost",
+  "unique_id": "ENTRY_kitchen_boost",
+  "unit_of_measurement": null
+ },
+ "button.thriftherm_start_balancing_run": {
+  "attributes": {
+   "friendly_name": "Thriftherm Start balancing run",
+   "icon": "mdi:tune-vertical"
+  },
+  "capabilities": null,
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:tune-vertical",
+  "state": "unknown",
+  "translation_key": "balancing_start",
+  "unique_id": "ENTRY_balancing_start",
+  "unit_of_measurement": null
+ },
+ "button.thriftherm_stop_balancing_run": {
+  "attributes": {
+   "friendly_name": "Thriftherm Stop balancing run",
+   "icon": "mdi:stop-circle-outline"
+  },
+  "capabilities": null,
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:stop-circle-outline",
+  "state": "unknown",
+  "translation_key": "balancing_stop",
+  "unique_id": "ENTRY_balancing_stop",
+  "unit_of_measurement": null
+ },
+ "climate.thriftherm_bath_room_climate": {
+  "attributes": {
+   "current_temperature": 18.5,
+   "friendly_name": "Bath Room climate",
+   "hvac_action": "heating",
+   "hvac_modes": [
+    "heat",
+    "off"
+   ],
+   "max_temp": 30.0,
+   "min_temp": 5.0,
+   "reason": "schedule_comfort",
+   "supported_features": 385,
+   "target_temp_step": 0.5,
+   "temperature": 21.0
+  },
+  "capabilities": {
+   "hvac_modes": [
+    "heat",
+    "off"
+   ],
+   "max_temp": 30.0,
+   "min_temp": 5.0,
+   "target_temp_step": 0.5
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bath"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bath",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": null,
+  "state": "heat",
+  "translation_key": "room_climate",
+  "unique_id": "ENTRY_bath_room_climate",
+  "unit_of_measurement": null
+ },
+ "climate.thriftherm_bed_room_climate": {
+  "attributes": {
+   "current_temperature": 17.0,
+   "friendly_name": "Bed Room climate",
+   "hvac_action": "heating",
+   "hvac_modes": [
+    "heat",
+    "off"
+   ],
+   "max_temp": 30.0,
+   "min_temp": 5.0,
+   "reason": "schedule_comfort",
+   "supported_features": 385,
+   "target_temp_step": 0.5,
+   "temperature": 21.0
+  },
+  "capabilities": {
+   "hvac_modes": [
+    "heat",
+    "off"
+   ],
+   "max_temp": 30.0,
+   "min_temp": 5.0,
+   "target_temp_step": 0.5
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bed"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bed",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": null,
+  "state": "heat",
+  "translation_key": "room_climate",
+  "unique_id": "ENTRY_bed_room_climate",
+  "unit_of_measurement": null
+ },
+ "climate.thriftherm_kitchen_room_climate": {
+  "attributes": {
+   "current_temperature": 17.0,
+   "friendly_name": "Kitchen Room climate",
+   "hvac_action": "heating",
+   "hvac_modes": [
+    "heat",
+    "off"
+   ],
+   "max_temp": 30.0,
+   "min_temp": 5.0,
+   "reason": "schedule_comfort",
+   "supported_features": 385,
+   "target_temp_step": 0.5,
+   "temperature": 21.0
+  },
+  "capabilities": {
+   "hvac_modes": [
+    "heat",
+    "off"
+   ],
+   "max_temp": 30.0,
+   "min_temp": 5.0,
+   "target_temp_step": 0.5
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_kitchen"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": null,
+  "state": "heat",
+  "translation_key": "room_climate",
+  "unique_id": "ENTRY_kitchen_room_climate",
+  "unit_of_measurement": null
+ },
+ "climate.thriftherm_living_room_climate": {
+  "attributes": {
+   "current_temperature": 21.5,
+   "friendly_name": "Living Room climate",
+   "hvac_action": "idle",
+   "hvac_modes": [
+    "heat",
+    "off"
+   ],
+   "max_temp": 30.0,
+   "min_temp": 5.0,
+   "reason": "schedule_comfort",
+   "supported_features": 385,
+   "target_temp_step": 0.5,
+   "temperature": 21.0
+  },
+  "capabilities": {
+   "hvac_modes": [
+    "heat",
+    "off"
+   ],
+   "max_temp": 30.0,
+   "min_temp": 5.0,
+   "target_temp_step": 0.5
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_living"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Living",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": null,
+  "state": "heat",
+  "translation_key": "room_climate",
+  "unique_id": "ENTRY_living_room_climate",
+  "unit_of_measurement": null
+ },
+ "datetime.thriftherm_planned_return": {
+  "attributes": {
+   "friendly_name": "Thriftherm Planned return",
+   "icon": "mdi:home-clock",
+   "provisional": false
+  },
+  "capabilities": null,
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:home-clock",
+  "state": "unknown",
+  "translation_key": "away_return",
+  "unique_id": "ENTRY_away_return",
+  "unit_of_measurement": null
+ },
+ "number.thriftherm_bath_comfort_temperature": {
+  "attributes": {
+   "friendly_name": "Bath Comfort temperature",
+   "icon": "mdi:thermometer-high",
+   "max": 28.0,
+   "min": 10.0,
+   "mode": "box",
+   "step": 0.5,
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "max": 28.0,
+   "min": 10.0,
+   "mode": "box",
+   "step": 0.5
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bath"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bath",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:thermometer-high",
+  "state": "21.0",
+  "translation_key": "room_comfort_temp",
+  "unique_id": "ENTRY_bath_comfort_temp",
+  "unit_of_measurement": "°C"
+ },
+ "number.thriftherm_bath_setback_temperature": {
+  "attributes": {
+   "friendly_name": "Bath Setback temperature",
+   "icon": "mdi:thermometer-low",
+   "max": 25.0,
+   "min": 5.0,
+   "mode": "box",
+   "step": 0.5,
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "max": 25.0,
+   "min": 5.0,
+   "mode": "box",
+   "step": 0.5
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bath"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bath",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:thermometer-low",
+  "state": "17.0",
+  "translation_key": "room_setback_temp",
+  "unique_id": "ENTRY_bath_setback_temp",
+  "unit_of_measurement": "°C"
+ },
+ "number.thriftherm_bed_comfort_temperature": {
+  "attributes": {
+   "friendly_name": "Bed Comfort temperature",
+   "icon": "mdi:thermometer-high",
+   "max": 28.0,
+   "min": 10.0,
+   "mode": "box",
+   "step": 0.5,
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "max": 28.0,
+   "min": 10.0,
+   "mode": "box",
+   "step": 0.5
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bed"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bed",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:thermometer-high",
+  "state": "21.0",
+  "translation_key": "room_comfort_temp",
+  "unique_id": "ENTRY_bed_comfort_temp",
+  "unit_of_measurement": "°C"
+ },
+ "number.thriftherm_bed_setback_temperature": {
+  "attributes": {
+   "friendly_name": "Bed Setback temperature",
+   "icon": "mdi:thermometer-low",
+   "max": 25.0,
+   "min": 5.0,
+   "mode": "box",
+   "step": 0.5,
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "max": 25.0,
+   "min": 5.0,
+   "mode": "box",
+   "step": 0.5
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bed"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bed",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:thermometer-low",
+  "state": "17.0",
+  "translation_key": "room_setback_temp",
+  "unique_id": "ENTRY_bed_setback_temp",
+  "unit_of_measurement": "°C"
+ },
+ "number.thriftherm_kitchen_comfort_temperature": {
+  "attributes": {
+   "friendly_name": "Kitchen Comfort temperature",
+   "icon": "mdi:thermometer-high",
+   "max": 28.0,
+   "min": 10.0,
+   "mode": "box",
+   "step": 0.5,
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "max": 28.0,
+   "min": 10.0,
+   "mode": "box",
+   "step": 0.5
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_kitchen"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:thermometer-high",
+  "state": "21.0",
+  "translation_key": "room_comfort_temp",
+  "unique_id": "ENTRY_kitchen_comfort_temp",
+  "unit_of_measurement": "°C"
+ },
+ "number.thriftherm_kitchen_setback_temperature": {
+  "attributes": {
+   "friendly_name": "Kitchen Setback temperature",
+   "icon": "mdi:thermometer-low",
+   "max": 25.0,
+   "min": 5.0,
+   "mode": "box",
+   "step": 0.5,
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "max": 25.0,
+   "min": 5.0,
+   "mode": "box",
+   "step": 0.5
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_kitchen"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:thermometer-low",
+  "state": "17.0",
+  "translation_key": "room_setback_temp",
+  "unique_id": "ENTRY_kitchen_setback_temp",
+  "unit_of_measurement": "°C"
+ },
+ "number.thriftherm_living_comfort_temperature": {
+  "attributes": {
+   "friendly_name": "Living Comfort temperature",
+   "icon": "mdi:thermometer-high",
+   "max": 28.0,
+   "min": 10.0,
+   "mode": "box",
+   "step": 0.5,
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "max": 28.0,
+   "min": 10.0,
+   "mode": "box",
+   "step": 0.5
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_living"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Living",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:thermometer-high",
+  "state": "21.0",
+  "translation_key": "room_comfort_temp",
+  "unique_id": "ENTRY_living_comfort_temp",
+  "unit_of_measurement": "°C"
+ },
+ "number.thriftherm_living_setback_temperature": {
+  "attributes": {
+   "friendly_name": "Living Setback temperature",
+   "icon": "mdi:thermometer-low",
+   "max": 25.0,
+   "min": 5.0,
+   "mode": "box",
+   "step": 0.5,
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "max": 25.0,
+   "min": 5.0,
+   "mode": "box",
+   "step": 0.5
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_living"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Living",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:thermometer-low",
+  "state": "17.0",
+  "translation_key": "room_setback_temp",
+  "unique_id": "ENTRY_living_setback_temp",
+  "unit_of_measurement": "°C"
+ },
+ "select.thriftherm_boiler_control": {
+  "attributes": {
+   "active_control_released": true,
+   "friendly_name": "Thriftherm Boiler control",
+   "icon": "mdi:water-boiler",
+   "options": [
+    "off",
+    "shadow",
+    "active"
+   ]
+  },
+  "capabilities": {
+   "options": [
+    "off",
+    "shadow",
+    "active"
+   ]
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:water-boiler",
+  "state": "shadow",
+  "translation_key": "boiler_control",
+  "unique_id": "ENTRY_boiler_control",
+  "unit_of_measurement": null
+ },
+ "select.thriftherm_heat_pump_control": {
+  "attributes": {
+   "active_control_released": true,
+   "friendly_name": "Thriftherm Heat pump control",
+   "icon": "mdi:heat-pump-outline",
+   "options": [
+    "off",
+    "shadow",
+    "active"
+   ]
+  },
+  "capabilities": {
+   "options": [
+    "off",
+    "shadow",
+    "active"
+   ]
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:heat-pump-outline",
+  "state": "active",
+  "translation_key": "midea_control",
+  "unique_id": "ENTRY_midea_control",
+  "unit_of_measurement": null
+ },
+ "select.thriftherm_operating_mode": {
+  "attributes": {
+   "away_return_provisional": false,
+   "away_return_ts": null,
+   "friendly_name": "Thriftherm Operating mode",
+   "heat_rates": {},
+   "icon": "mdi:tune",
+   "options": [
+    "auto",
+    "boiler_only",
+    "midea_only",
+    "off",
+    "away"
+   ]
+  },
+  "capabilities": {
+   "options": [
+    "auto",
+    "boiler_only",
+    "midea_only",
+    "off",
+    "away"
+   ]
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:tune",
+  "state": "auto",
+  "translation_key": "mode",
+  "unique_id": "ENTRY_mode",
+  "unit_of_measurement": null
+ },
+ "select.thriftherm_room_control": {
+  "attributes": {
+   "active_control_released": true,
+   "friendly_name": "Thriftherm Room control",
+   "icon": "mdi:thermostat",
+   "options": [
+    "off",
+    "shadow",
+    "active"
+   ]
+  },
+  "capabilities": {
+   "options": [
+    "off",
+    "shadow",
+    "active"
+   ]
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:thermostat",
+  "state": "shadow",
+  "translation_key": "room_control",
+  "unique_id": "ENTRY_room_control",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_automation_state": {
+  "attributes": {
+   "device_class": "enum",
+   "friendly_name": "Thriftherm Automation state",
+   "icon": "mdi:eye",
+   "options": [
+    "observing",
+    "planning",
+    "active"
+   ]
+  },
+  "capabilities": {
+   "options": [
+    "observing",
+    "planning",
+    "active"
+   ]
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "enum",
+  "original_icon": "mdi:eye",
+  "state": "active",
+  "translation_key": "automation_state",
+  "unique_id": "ENTRY_automation_state",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_balancing_run": {
+  "attributes": {
+   "critical_room": null,
+   "device_class": "enum",
+   "flow_failing_c": null,
+   "flow_holding_c": null,
+   "flow_tested_c": null,
+   "friendly_name": "Thriftherm Balancing run",
+   "icon": "mdi:tune-vertical",
+   "last_runs": [],
+   "options": [
+    "idle",
+    "waiting",
+    "preparing",
+    "stepping",
+    "recovering"
+   ],
+   "reason": null,
+   "rooms": [],
+   "stage": 0,
+   "until": null
+  },
+  "capabilities": {
+   "options": [
+    "idle",
+    "waiting",
+    "preparing",
+    "stepping",
+    "recovering"
+   ]
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "enum",
+  "original_icon": "mdi:tune-vertical",
+  "state": "idle",
+  "translation_key": "balancing_run",
+  "unique_id": "ENTRY_balancing_run",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_bath_deviation_from_target": {
+  "attributes": {
+   "friendly_name": "Bath Deviation from target",
+   "icon": "mdi:thermometer-lines",
+   "state_class": "measurement",
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bath"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bath",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:thermometer-lines",
+  "state": "-2.5",
+  "translation_key": "room_deviation",
+  "unique_id": "ENTRY_bath_deviation",
+  "unit_of_measurement": "°C"
+ },
+ "sensor.thriftherm_bath_heat_demand": {
+  "attributes": {
+   "boiler_call": "calling",
+   "calls_again_below": null,
+   "friendly_name": "Bath Heat demand (internal estimate)",
+   "heats_slowly": false,
+   "icon": "mdi:radiator",
+   "internal_gain_w": null,
+   "issues": [],
+   "state_class": "measurement",
+   "unit_of_measurement": "%",
+   "valve_opening_pct": null
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bath"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bath",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:radiator",
+  "state": "100.0",
+  "translation_key": "room_demand",
+  "unique_id": "ENTRY_bath_demand",
+  "unit_of_measurement": "%"
+ },
+ "sensor.thriftherm_bath_target_temperature": {
+  "attributes": {
+   "device_class": "temperature",
+   "friendly_name": "Bath Target temperature",
+   "next_change_ts": null,
+   "next_target": null,
+   "override_by": null,
+   "override_until_ts": null,
+   "preheat_start_ts": null,
+   "quick_heat_up": false,
+   "reason": "schedule_comfort",
+   "room_key": "bath",
+   "schedule_entity": null,
+   "state_class": "measurement",
+   "temperature_entity": "sensor.room_bath_temp",
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bath"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bath",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 1
+   }
+  },
+  "original_device_class": "temperature",
+  "original_icon": null,
+  "state": "21.0",
+  "translation_key": "room_target",
+  "unique_id": "ENTRY_bath_target",
+  "unit_of_measurement": "°C"
+ },
+ "sensor.thriftherm_bath_temperature_trend": {
+  "attributes": null,
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bath"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bath",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:trending-up",
+  "state": null,
+  "translation_key": "room_trend",
+  "unique_id": "ENTRY_bath_trend",
+  "unit_of_measurement": "°C/h"
+ },
+ "sensor.thriftherm_bed_deviation_from_target": {
+  "attributes": {
+   "friendly_name": "Bed Deviation from target",
+   "icon": "mdi:thermometer-lines",
+   "state_class": "measurement",
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bed"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bed",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:thermometer-lines",
+  "state": "-4.0",
+  "translation_key": "room_deviation",
+  "unique_id": "ENTRY_bed_deviation",
+  "unit_of_measurement": "°C"
+ },
+ "sensor.thriftherm_bed_heat_demand": {
+  "attributes": {
+   "boiler_call": "calling",
+   "calls_again_below": null,
+   "friendly_name": "Bed Heat demand (internal estimate)",
+   "heats_slowly": false,
+   "icon": "mdi:radiator",
+   "internal_gain_w": null,
+   "issues": [],
+   "state_class": "measurement",
+   "unit_of_measurement": "%",
+   "valve_opening_pct": null
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bed"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bed",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:radiator",
+  "state": "100.0",
+  "translation_key": "room_demand",
+  "unique_id": "ENTRY_bed_demand",
+  "unit_of_measurement": "%"
+ },
+ "sensor.thriftherm_bed_target_temperature": {
+  "attributes": {
+   "device_class": "temperature",
+   "friendly_name": "Bed Target temperature",
+   "next_change_ts": null,
+   "next_target": null,
+   "override_by": null,
+   "override_until_ts": null,
+   "preheat_start_ts": null,
+   "quick_heat_up": false,
+   "reason": "schedule_comfort",
+   "room_key": "bed",
+   "schedule_entity": null,
+   "state_class": "measurement",
+   "temperature_entity": "sensor.room_bed_temp",
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bed"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bed",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 1
+   }
+  },
+  "original_device_class": "temperature",
+  "original_icon": null,
+  "state": "21.0",
+  "translation_key": "room_target",
+  "unique_id": "ENTRY_bed_target",
+  "unit_of_measurement": "°C"
+ },
+ "sensor.thriftherm_bed_temperature_trend": {
+  "attributes": null,
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_bed"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bed",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:trending-up",
+  "state": null,
+  "translation_key": "room_trend",
+  "unique_id": "ENTRY_bed_trend",
+  "unit_of_measurement": "°C/h"
+ },
+ "sensor.thriftherm_boiler_burner_share": {
+  "attributes": {
+   "flow_setpoint": 49.0,
+   "friendly_name": "Thriftherm Boiler burner share",
+   "icon": "mdi:fire-circle",
+   "starts_last_hour": 1,
+   "state_class": "measurement",
+   "unit_of_measurement": "%"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 1
+   }
+  },
+  "original_device_class": null,
+  "original_icon": "mdi:fire-circle",
+  "state": "0.0",
+  "translation_key": "boiler_burner_share",
+  "unique_id": "ENTRY_boiler_burner_share",
+  "unit_of_measurement": "%"
+ },
+ "sensor.thriftherm_boiler_command": {
+  "attributes": {
+   "blockers": [],
+   "boiler_status": null,
+   "commands_sent": false,
+   "control_mode": "shadow",
+   "device_class": "enum",
+   "flow_return_spread_k": null,
+   "friendly_name": "Thriftherm Boiler command",
+   "heating_blocked": false,
+   "heating_curve_flow": 41.0,
+   "icon": "mdi:water-boiler",
+   "learned_offset_k": 0.0,
+   "learning_phase": "paused",
+   "options": [
+    "heat",
+    "block",
+    "hands_off",
+    "disabled"
+   ],
+   "pump_running": null,
+   "reason": "room_demand",
+   "recent_plans": [
+    {
+     "payload": "auto;49.0;-;-;0;0;0;0;0;0",
+     "plan": "heat",
+     "reason": "room_demand",
+     "sent": false,
+     "ts": 1768386600
+    }
+   ],
+   "setmode_payload": "auto;49.0;-;-;0;0;0;0;0;0",
+   "setmode_topic": "ebusd/bai/SetMode/set",
+   "waiting": null
+  },
+  "capabilities": {
+   "options": [
+    "heat",
+    "block",
+    "hands_off",
+    "disabled"
+   ]
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "enum",
+  "original_icon": "mdi:water-boiler",
+  "state": "heat",
+  "translation_key": "boiler_command",
+  "unique_id": "ENTRY_boiler_command",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_boiler_flow_return_spread": {
+  "attributes": null,
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:delta",
+  "state": null,
+  "translation_key": "boiler_delta_t",
+  "unique_id": "ENTRY_boiler_delta_t",
+  "unit_of_measurement": "°C"
+ },
+ "sensor.thriftherm_boiler_flow_setpoint_planned": {
+  "attributes": {
+   "device_class": "temperature",
+   "friendly_name": "Thriftherm Boiler flow setpoint (planned)",
+   "icon": "mdi:thermometer-chevron-up",
+   "sent": true,
+   "state_class": "measurement",
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 1
+   }
+  },
+  "original_device_class": "temperature",
+  "original_icon": "mdi:thermometer-chevron-up",
+  "state": "49.0",
+  "translation_key": "boiler_flow_setpoint",
+  "unique_id": "ENTRY_boiler_flow_setpoint",
+  "unit_of_measurement": "°C"
+ },
+ "sensor.thriftherm_boiler_heating_starts_today": {
+  "attributes": {
+   "friendly_name": "Thriftherm Boiler heating starts today",
+   "icon": "mdi:counter",
+   "short_runs_may_be_missed": false,
+   "source": "gas_meter",
+   "state_class": "total_increasing"
+  },
+  "capabilities": {
+   "state_class": "total_increasing"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:counter",
+  "state": "0",
+  "translation_key": "boiler_starts_today",
+  "unique_id": "ENTRY_boiler_starts_today",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_boiler_thermal_power_estimate": {
+  "attributes": null,
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "power",
+  "original_icon": null,
+  "state": null,
+  "translation_key": "boiler_thermal_power_estimate",
+  "unique_id": "ENTRY_boiler_thermal_power_estimate",
+  "unit_of_measurement": "W"
+ },
+ "sensor.thriftherm_break_even_cop": {
+  "attributes": {
+   "boiler_efficiency": 0.84,
+   "boiler_return_expected": null,
+   "electricity_price": 0.306,
+   "electricity_price_from": null,
+   "friendly_name": "Thriftherm Break-even COP",
+   "gas_price": 0.0889,
+   "gas_price_from": null,
+   "icon": "mdi:scale-balance",
+   "state_class": "measurement"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 2
+   }
+  },
+  "original_device_class": null,
+  "original_icon": "mdi:scale-balance",
+  "state": "2.89133858267716",
+  "translation_key": "break_even_cop",
+  "unique_id": "ENTRY_break_even_cop",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_cheaper_heat_source": {
+  "attributes": {
+   "device_class": "enum",
+   "friendly_name": "Thriftherm Cheaper heat source",
+   "icon": "mdi:swap-horizontal",
+   "options": [
+    "midea",
+    "boiler",
+    "unknown"
+   ],
+   "pending_since": null,
+   "pending_source": null,
+   "saving_pct": 13.536525637644583
+  },
+  "capabilities": {
+   "options": [
+    "midea",
+    "boiler",
+    "unknown"
+   ]
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "enum",
+  "original_icon": "mdi:swap-horizontal",
+  "state": "midea",
+  "translation_key": "cheaper_source",
+  "unique_id": "ENTRY_cheaper_source",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_decision_reason": {
+  "attributes": {
+   "friendly_name": "Thriftherm Decision reason",
+   "icon": "mdi:comment-question",
+   "reason_codes": [
+    "cop_above_break_even",
+    "heat_pump_cheaper",
+    "room_below_target",
+    "room_below_target",
+    "cop_below_break_even",
+    "room_below_target"
+   ],
+   "reasons": [
+    "midea: expected COP (starting curve) 3.3 > break-even 2.9",
+    "midea: heat pump heat 0.09 €/kWh vs central heating 0.11 €/kWh (+14 %)",
+    "Bath 18.5 °C, target 21.0 °C",
+    "Bed 17.0 °C, target 21.0 °C",
+    "Dear: expected COP (starting curve) 2.0 < break-even 2.9: central heating cheaper",
+    "Kitchen 17.0 °C, target 21.0 °C"
+   ]
+  },
+  "capabilities": null,
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:comment-question",
+  "state": "midea: expected COP (starting curve) 3.3 > break-even 2.9 | midea: heat pump heat 0.09 €/kWh vs central heating 0.11 €/kWh (+14 %) | Bath 18.5 °C, target 21.0 °C | Bed 17.0 °C, target 21.0 °C | …",
+  "translation_key": "decision_reason",
+  "unique_id": "ENTRY_decision_reason",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_gas_power": {
+  "attributes": {
+   "device_class": "power",
+   "friendly_name": "Thriftherm Gas power",
+   "state_class": "measurement",
+   "unit_of_measurement": "W"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 0
+   }
+  },
+  "original_device_class": "power",
+  "original_icon": null,
+  "state": "12889.0",
+  "translation_key": "gas_power",
+  "unique_id": "ENTRY_gas_power",
+  "unit_of_measurement": "W"
+ },
+ "sensor.thriftherm_heat_cost_per_kwh_boiler": {
+  "attributes": {
+   "friendly_name": "Thriftherm Heat cost per kWh, boiler",
+   "icon": "mdi:cash",
+   "state_class": "measurement",
+   "unit_of_measurement": "EUR/kWh"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 4
+   }
+  },
+  "original_device_class": null,
+  "original_icon": "mdi:cash",
+  "state": "0.105833333333333",
+  "translation_key": "gas_cost_per_kwh_thermal",
+  "unique_id": "ENTRY_gas_cost_per_kwh_thermal",
+  "unit_of_measurement": "EUR/kWh"
+ },
+ "sensor.thriftherm_heat_cost_per_kwh_heat_pump": {
+  "attributes": {
+   "friendly_name": "Thriftherm Heat cost per kWh, heat pump",
+   "icon": "mdi:cash",
+   "state_class": "measurement",
+   "unit_of_measurement": "EUR/kWh"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 4
+   }
+  },
+  "original_device_class": null,
+  "original_icon": "mdi:cash",
+  "state": "0.0915071770334928",
+  "translation_key": "midea_cost_per_kwh_thermal",
+  "unique_id": "ENTRY_midea_cost_per_kwh_thermal",
+  "unit_of_measurement": "EUR/kWh"
+ },
+ "sensor.thriftherm_heat_pump_2_command": {
+  "attributes": {
+   "action": "start",
+   "blockers": [],
+   "boiler_helps": false,
+   "break_even_cop": 2.891338582677165,
+   "commands_not_carried_out": 0,
+   "commands_sent": true,
+   "control_mode": "active",
+   "decision_cop": 3.344,
+   "decision_cop_basis": "prior",
+   "device_class": "enum",
+   "fan_mode": "auto",
+   "friendly_name": "Bedroom Command",
+   "group": "1",
+   "group_name": "midea",
+   "heat_cost_eur_kwh": 0.09150717703349283,
+   "icon": "mdi:heat-pump-outline",
+   "latched_setpoint_c": 21.5,
+   "load": "eco",
+   "manual_by": null,
+   "manual_until_ts": null,
+   "options": [
+    "heat",
+    "off",
+    "hands_off",
+    "disabled",
+    "cool"
+   ],
+   "quick_heat_up_until": {},
+   "reason": "cheaper_than_gas",
+   "resting": false,
+   "rooms": [
+    "bed"
+   ],
+   "served_rooms": [
+    "bed"
+   ],
+   "target_temperature": 21.5,
+   "unit_key": "2",
+   "unit_name": "Bedroom",
+   "waiting": null
+  },
+  "capabilities": {
+   "options": [
+    "heat",
+    "off",
+    "hands_off",
+    "disabled",
+    "cool"
+   ]
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_2"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bedroom",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": "enum",
+  "original_icon": "mdi:heat-pump-outline",
+  "state": "heat",
+  "translation_key": "heat_pump_unit_command",
+  "unique_id": "ENTRY_heat_pump_2_command",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_heat_pump_2_cop": {
+  "attributes": {
+   "basis": "prior",
+   "friendly_name": "Bedroom COP for the decision",
+   "group_power_w": 12.5,
+   "icon": "mdi:heat-pump",
+   "state_class": "measurement"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_2"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bedroom",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 2
+   }
+  },
+  "original_device_class": null,
+  "original_icon": "mdi:heat-pump",
+  "state": "3.344",
+  "translation_key": "heat_pump_unit_cop",
+  "unique_id": "ENTRY_heat_pump_2_cop",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_heat_pump_2_electrical_power": {
+  "attributes": {
+   "device_class": "power",
+   "friendly_name": "Bedroom Electrical power",
+   "source": null,
+   "state_class": "measurement",
+   "unit_of_measurement": "W"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_2"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bedroom",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 0
+   }
+  },
+  "original_device_class": "power",
+  "original_icon": null,
+  "state": "unknown",
+  "translation_key": "heat_pump_unit_electrical_power",
+  "unique_id": "ENTRY_heat_pump_2_electrical_power",
+  "unit_of_measurement": "W"
+ },
+ "sensor.thriftherm_heat_pump_2_measured_cop": {
+  "attributes": {
+   "friendly_name": "Bedroom Measured COP",
+   "icon": "mdi:heat-pump",
+   "state_class": "measurement"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_2"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bedroom",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 2
+   }
+  },
+  "original_device_class": null,
+  "original_icon": "mdi:heat-pump",
+  "state": "unknown",
+  "translation_key": "heat_pump_unit_measured_cop",
+  "unique_id": "ENTRY_heat_pump_2_measured_cop",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_heat_pump_2_run_state": {
+  "attributes": {
+   "device_class": "enum",
+   "friendly_name": "Bedroom Run state",
+   "icon": "mdi:air-conditioner",
+   "issues": [],
+   "options": [
+    "unavailable",
+    "off",
+    "cooling_user",
+    "fan_only",
+    "auto",
+    "heating_idle",
+    "heating_warming_up",
+    "heating_stable",
+    "defrosting"
+   ]
+  },
+  "capabilities": {
+   "options": [
+    "unavailable",
+    "off",
+    "cooling_user",
+    "fan_only",
+    "auto",
+    "heating_idle",
+    "heating_warming_up",
+    "heating_stable",
+    "defrosting"
+   ]
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_2"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bedroom",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": "enum",
+  "original_icon": "mdi:air-conditioner",
+  "state": "off",
+  "translation_key": "heat_pump_unit_run_state",
+  "unique_id": "ENTRY_heat_pump_2_run_state",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_heat_pump_2_thermal_power": {
+  "attributes": {
+   "device_class": "power",
+   "friendly_name": "Bedroom Thermal power",
+   "state_class": "measurement",
+   "unit_of_measurement": "W"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_2"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Bedroom",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 0
+   }
+  },
+  "original_device_class": "power",
+  "original_icon": null,
+  "state": "unknown",
+  "translation_key": "heat_pump_unit_thermal_power",
+  "unique_id": "ENTRY_heat_pump_2_thermal_power",
+  "unit_of_measurement": "W"
+ },
+ "sensor.thriftherm_heat_pump_3_command": {
+  "attributes": {
+   "action": "none",
+   "blockers": [],
+   "boiler_helps": false,
+   "break_even_cop": 2.891338582677165,
+   "commands_not_carried_out": 0,
+   "commands_sent": true,
+   "control_mode": "active",
+   "decision_cop": 2.006,
+   "decision_cop_basis": "prior",
+   "device_class": "enum",
+   "fan_mode": null,
+   "friendly_name": "Kitchen Command",
+   "group": "2",
+   "group_name": "Dear",
+   "heat_cost_eur_kwh": 0.15254237288135594,
+   "icon": "mdi:heat-pump-outline",
+   "latched_setpoint_c": null,
+   "load": null,
+   "manual_by": null,
+   "manual_until_ts": null,
+   "options": [
+    "heat",
+    "off",
+    "hands_off",
+    "disabled",
+    "cool"
+   ],
+   "quick_heat_up_until": {},
+   "reason": "gas_cheaper",
+   "resting": false,
+   "rooms": [
+    "kitchen"
+   ],
+   "served_rooms": [
+    "kitchen"
+   ],
+   "target_temperature": null,
+   "unit_key": "3",
+   "unit_name": "Kitchen",
+   "waiting": null
+  },
+  "capabilities": {
+   "options": [
+    "heat",
+    "off",
+    "hands_off",
+    "disabled",
+    "cool"
+   ]
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_3"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": "enum",
+  "original_icon": "mdi:heat-pump-outline",
+  "state": "off",
+  "translation_key": "heat_pump_unit_command",
+  "unique_id": "ENTRY_heat_pump_3_command",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_heat_pump_3_cop": {
+  "attributes": {
+   "basis": "prior",
+   "friendly_name": "Kitchen COP for the decision",
+   "icon": "mdi:heat-pump",
+   "state_class": "measurement"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_3"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 2
+   }
+  },
+  "original_device_class": null,
+  "original_icon": "mdi:heat-pump",
+  "state": "2.006",
+  "translation_key": "heat_pump_unit_cop",
+  "unique_id": "ENTRY_heat_pump_3_cop",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_heat_pump_3_electrical_power": {
+  "attributes": {
+   "device_class": "power",
+   "friendly_name": "Kitchen Electrical power",
+   "source": null,
+   "state_class": "measurement",
+   "unit_of_measurement": "W"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_3"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 0
+   }
+  },
+  "original_device_class": "power",
+  "original_icon": null,
+  "state": "unknown",
+  "translation_key": "heat_pump_unit_electrical_power",
+  "unique_id": "ENTRY_heat_pump_3_electrical_power",
+  "unit_of_measurement": "W"
+ },
+ "sensor.thriftherm_heat_pump_3_measured_cop": {
+  "attributes": {
+   "friendly_name": "Kitchen Measured COP",
+   "icon": "mdi:heat-pump",
+   "state_class": "measurement"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_3"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 2
+   }
+  },
+  "original_device_class": null,
+  "original_icon": "mdi:heat-pump",
+  "state": "unknown",
+  "translation_key": "heat_pump_unit_measured_cop",
+  "unique_id": "ENTRY_heat_pump_3_measured_cop",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_heat_pump_3_run_state": {
+  "attributes": {
+   "device_class": "enum",
+   "friendly_name": "Kitchen Run state",
+   "icon": "mdi:air-conditioner",
+   "issues": [],
+   "options": [
+    "unavailable",
+    "off",
+    "cooling_user",
+    "fan_only",
+    "auto",
+    "heating_idle",
+    "heating_warming_up",
+    "heating_stable",
+    "defrosting"
+   ]
+  },
+  "capabilities": {
+   "options": [
+    "unavailable",
+    "off",
+    "cooling_user",
+    "fan_only",
+    "auto",
+    "heating_idle",
+    "heating_warming_up",
+    "heating_stable",
+    "defrosting"
+   ]
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_3"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": "enum",
+  "original_icon": "mdi:air-conditioner",
+  "state": "off",
+  "translation_key": "heat_pump_unit_run_state",
+  "unique_id": "ENTRY_heat_pump_3_run_state",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_heat_pump_3_thermal_power": {
+  "attributes": {
+   "device_class": "power",
+   "friendly_name": "Kitchen Thermal power",
+   "state_class": "measurement",
+   "unit_of_measurement": "W"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_heat_pump_3"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 0
+   }
+  },
+  "original_device_class": "power",
+  "original_icon": null,
+  "state": "unknown",
+  "translation_key": "heat_pump_unit_thermal_power",
+  "unique_id": "ENTRY_heat_pump_3_thermal_power",
+  "unit_of_measurement": "W"
+ },
+ "sensor.thriftherm_heat_pump_airflow_estimate": {
+  "attributes": null,
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:fan",
+  "state": null,
+  "translation_key": "midea_airflow_estimate",
+  "unique_id": "ENTRY_midea_airflow_estimate",
+  "unit_of_measurement": "m³/h"
+ },
+ "sensor.thriftherm_heat_pump_command": {
+  "attributes": {
+   "action": "start",
+   "blockers": [],
+   "boiler_helps": false,
+   "break_even_cop": 2.891338582677165,
+   "commands_not_carried_out": 0,
+   "commands_sent": true,
+   "control_mode": "active",
+   "decision_cop": 3.344,
+   "decision_cop_basis": "prior",
+   "device_class": "enum",
+   "fan_mode": "auto",
+   "friendly_name": "Thriftherm Heat pump command",
+   "icon": "mdi:heat-pump-outline",
+   "installed_in_room": null,
+   "latched_setpoint_c": 21.5,
+   "load": "eco",
+   "manual_by": null,
+   "manual_until_ts": null,
+   "options": [
+    "heat",
+    "off",
+    "hands_off",
+    "disabled",
+    "cool"
+   ],
+   "quick_heat_up_until": {},
+   "reason": "cheaper_than_gas",
+   "recent_commands": [
+    {
+     "action": "start",
+     "fan": "auto",
+     "load": "eco",
+     "reason": "cheaper_than_gas",
+     "sent": true,
+     "target": 21.5,
+     "ts": 1768386600
+    },
+    {
+     "action": "start",
+     "fan": "auto",
+     "load": "eco",
+     "reason": "cheaper_than_gas",
+     "sent": true,
+     "target": 21.5,
+     "ts": 1768386600,
+     "unit": "2"
+    }
+   ],
+   "resting": false,
+   "served_rooms": [
+    "bath"
+   ],
+   "target_temperature": 21.5,
+   "unit_name": "midea",
+   "waiting": null
+  },
+  "capabilities": {
+   "options": [
+    "heat",
+    "off",
+    "hands_off",
+    "disabled",
+    "cool"
+   ]
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "enum",
+  "original_icon": "mdi:heat-pump-outline",
+  "state": "heat",
+  "translation_key": "midea_command",
+  "unique_id": "ENTRY_midea_command",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_heat_pump_cop": {
+  "attributes": {
+   "airflow_m3h": null,
+   "cop_map_by_outdoor_temp": {},
+   "cycle_cop": null,
+   "duct_factor": 1.0,
+   "expected_cop_at_current_outdoor": 3.344,
+   "expected_cop_basis": "prior",
+   "friendly_name": "Thriftherm Heat pump COP",
+   "gate_reasons": [
+    "not_measured"
+   ],
+   "icon": "mdi:heat-pump",
+   "prior_calibration_factor": null,
+   "raw_sample": null,
+   "samples": 0,
+   "state_class": "measurement"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 2
+   }
+  },
+  "original_device_class": null,
+  "original_icon": "mdi:heat-pump",
+  "state": "unknown",
+  "translation_key": "midea_cop",
+  "unique_id": "ENTRY_midea_cop",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_heat_pump_electrical_power": {
+  "attributes": {
+   "device_class": "power",
+   "friendly_name": "Thriftherm Heat pump electrical power",
+   "source": null,
+   "state_class": "measurement",
+   "unit_of_measurement": "W"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 0
+   }
+  },
+  "original_device_class": "power",
+  "original_icon": null,
+  "state": "unknown",
+  "translation_key": "midea_electrical_power",
+  "unique_id": "ENTRY_midea_electrical_power",
+  "unit_of_measurement": "W"
+ },
+ "sensor.thriftherm_heat_pump_run_state": {
+  "attributes": {
+   "device_class": "enum",
+   "friendly_name": "Thriftherm Heat pump run state",
+   "icon": "mdi:air-conditioner",
+   "issues": [],
+   "options": [
+    "unavailable",
+    "off",
+    "cooling_user",
+    "fan_only",
+    "auto",
+    "heating_idle",
+    "heating_warming_up",
+    "heating_stable",
+    "defrosting"
+   ]
+  },
+  "capabilities": {
+   "options": [
+    "unavailable",
+    "off",
+    "cooling_user",
+    "fan_only",
+    "auto",
+    "heating_idle",
+    "heating_warming_up",
+    "heating_stable",
+    "defrosting"
+   ]
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "enum",
+  "original_icon": "mdi:air-conditioner",
+  "state": "off",
+  "translation_key": "midea_run_state",
+  "unique_id": "ENTRY_midea_run_state",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_heat_pump_thermal_power": {
+  "attributes": {
+   "device_class": "power",
+   "friendly_name": "Thriftherm Heat pump thermal power",
+   "state_class": "measurement",
+   "unit_of_measurement": "W"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 0
+   }
+  },
+  "original_device_class": "power",
+  "original_icon": null,
+  "state": "unknown",
+  "translation_key": "midea_thermal_power",
+  "unique_id": "ENTRY_midea_thermal_power",
+  "unit_of_measurement": "W"
+ },
+ "sensor.thriftherm_kitchen_deviation_from_target": {
+  "attributes": {
+   "friendly_name": "Kitchen Deviation from target",
+   "icon": "mdi:thermometer-lines",
+   "state_class": "measurement",
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_kitchen"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:thermometer-lines",
+  "state": "-4.0",
+  "translation_key": "room_deviation",
+  "unique_id": "ENTRY_kitchen_deviation",
+  "unit_of_measurement": "°C"
+ },
+ "sensor.thriftherm_kitchen_heat_demand": {
+  "attributes": {
+   "boiler_call": "calling",
+   "calls_again_below": null,
+   "friendly_name": "Kitchen Heat demand (internal estimate)",
+   "heats_slowly": false,
+   "icon": "mdi:radiator",
+   "internal_gain_w": null,
+   "issues": [],
+   "state_class": "measurement",
+   "unit_of_measurement": "%",
+   "valve_opening_pct": null
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_kitchen"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:radiator",
+  "state": "100.0",
+  "translation_key": "room_demand",
+  "unique_id": "ENTRY_kitchen_demand",
+  "unit_of_measurement": "%"
+ },
+ "sensor.thriftherm_kitchen_target_temperature": {
+  "attributes": {
+   "device_class": "temperature",
+   "friendly_name": "Kitchen Target temperature",
+   "next_change_ts": null,
+   "next_target": null,
+   "override_by": null,
+   "override_until_ts": null,
+   "preheat_start_ts": null,
+   "quick_heat_up": false,
+   "reason": "schedule_comfort",
+   "room_key": "kitchen",
+   "schedule_entity": null,
+   "state_class": "measurement",
+   "temperature_entity": "sensor.room_kitchen_temp",
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_kitchen"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 1
+   }
+  },
+  "original_device_class": "temperature",
+  "original_icon": null,
+  "state": "21.0",
+  "translation_key": "room_target",
+  "unique_id": "ENTRY_kitchen_target",
+  "unit_of_measurement": "°C"
+ },
+ "sensor.thriftherm_kitchen_temperature_trend": {
+  "attributes": null,
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_kitchen"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Kitchen",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:trending-up",
+  "state": null,
+  "translation_key": "room_trend",
+  "unique_id": "ENTRY_kitchen_trend",
+  "unit_of_measurement": "°C/h"
+ },
+ "sensor.thriftherm_learning_state": {
+  "attributes": {
+   "adjustments_last_24h": 0,
+   "balance_hints": {
+    "note": "other_heat_sources",
+    "rooms": [
+     {
+      "episodes": 0,
+      "heat_pump_too": true,
+      "needed": 5,
+      "room": "Bath",
+      "room_key": "bath",
+      "tip": "too_few_data"
+     },
+     {
+      "episodes": 0,
+      "heat_pump_too": true,
+      "needed": 5,
+      "room": "Bed",
+      "room_key": "bed",
+      "tip": "too_few_data"
+     },
+     {
+      "episodes": 0,
+      "heat_pump_too": true,
+      "needed": 5,
+      "room": "Kitchen",
+      "room_key": "kitchen",
+      "tip": "too_few_data"
+     },
+     {
+      "episodes": 0,
+      "needed": 5,
+      "room": "Living",
+      "room_key": "living",
+      "tip": "too_few_data"
+     }
+    ]
+   },
+   "boiler_limit_k": 0.0,
+   "boiler_limit_learned_k": null,
+   "calling_rooms": 3,
+   "cop_basis": "prior",
+   "cop_bins": 0,
+   "curve_by_load": {},
+   "device_class": "enum",
+   "flow_driver": null,
+   "flow_mean_c": null,
+   "flow_return_spread_k": null,
+   "flow_set_by": "Bath",
+   "friendly_name": "Thriftherm Learning state",
+   "heat_up_extra_k": {},
+   "heating_curve_level_k": 0.0,
+   "heating_curve_offset_k": 0.0,
+   "heating_curve_slope_k": 0.0,
+   "held_back_because": null,
+   "icon": "mdi:school",
+   "last_adjustment_reason": null,
+   "last_reset": null,
+   "load_class": "majority",
+   "moved_last_24h_k": 0,
+   "options": [
+    "learning",
+    "refining",
+    "paused"
+   ],
+   "paused_because": [
+    "setpoint_recently_changed",
+    "boiler_control_not_active"
+   ],
+   "paused_until": "2026-01-14T10:50:00+00:00",
+   "room_cooling_rates": {},
+   "room_flows_c": {
+    "Bath": 49.0,
+    "Bed": 49.0,
+    "Kitchen": 49.0
+   },
+   "room_heat_up_rates": {},
+   "room_heating_power_k_h": {},
+   "rooms_heating_up": [],
+   "rooms_total": 4,
+   "setpoint_changed_in": [],
+   "spread_rule": "active",
+   "valve_opening_learned_pct": {},
+   "valves_in_part_by_flow_pct": {}
+  },
+  "capabilities": {
+   "options": [
+    "learning",
+    "refining",
+    "paused"
+   ]
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "enum",
+  "original_icon": "mdi:school",
+  "state": "paused",
+  "translation_key": "learning_state",
+  "unique_id": "ENTRY_learning_state",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_living_deviation_from_target": {
+  "attributes": {
+   "friendly_name": "Living Deviation from target",
+   "icon": "mdi:thermometer-lines",
+   "state_class": "measurement",
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_living"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Living",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:thermometer-lines",
+  "state": "0.5",
+  "translation_key": "room_deviation",
+  "unique_id": "ENTRY_living_deviation",
+  "unit_of_measurement": "°C"
+ },
+ "sensor.thriftherm_living_heat_demand": {
+  "attributes": {
+   "boiler_call": "idle",
+   "calls_again_below": null,
+   "friendly_name": "Living Heat demand (internal estimate)",
+   "heats_slowly": false,
+   "icon": "mdi:radiator",
+   "internal_gain_w": null,
+   "issues": [],
+   "state_class": "measurement",
+   "unit_of_measurement": "%",
+   "valve_opening_pct": null
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_living"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Living",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:radiator",
+  "state": "0.0",
+  "translation_key": "room_demand",
+  "unique_id": "ENTRY_living_demand",
+  "unit_of_measurement": "%"
+ },
+ "sensor.thriftherm_living_target_temperature": {
+  "attributes": {
+   "device_class": "temperature",
+   "friendly_name": "Living Target temperature",
+   "next_change_ts": null,
+   "next_target": null,
+   "override_by": null,
+   "override_until_ts": null,
+   "preheat_start_ts": null,
+   "quick_heat_up": false,
+   "reason": "schedule_comfort",
+   "room_key": "living",
+   "schedule_entity": null,
+   "state_class": "measurement",
+   "temperature_entity": "sensor.room_living_temp",
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_living"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Living",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 1
+   }
+  },
+  "original_device_class": "temperature",
+  "original_icon": null,
+  "state": "21.0",
+  "translation_key": "room_target",
+  "unique_id": "ENTRY_living_target",
+  "unit_of_measurement": "°C"
+ },
+ "sensor.thriftherm_living_temperature_trend": {
+  "attributes": null,
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": true,
+   "identifiers": [
+    "thriftherm/ENTRY_room_living"
+   ],
+   "manufacturer": null,
+   "model": null,
+   "name": "Living",
+   "parent": [
+    "thriftherm/ENTRY"
+   ]
+  },
+  "options": {},
+  "original_device_class": null,
+  "original_icon": "mdi:trending-up",
+  "state": null,
+  "translation_key": "room_trend",
+  "unique_id": "ENTRY_living_trend",
+  "unit_of_measurement": "°C/h"
+ },
+ "sensor.thriftherm_outdoor_temperature_selected_source": {
+  "attributes": {
+   "device_class": "temperature",
+   "friendly_name": "Thriftherm Outdoor temperature (selected source)",
+   "source": "sensor.outdoor",
+   "state_class": "measurement",
+   "unit_of_measurement": "°C"
+  },
+  "capabilities": {
+   "state_class": "measurement"
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {
+   "sensor": {
+    "suggested_display_precision": 1
+   }
+  },
+  "original_device_class": "temperature",
+  "original_icon": null,
+  "state": "4.0",
+  "translation_key": "outdoor_temperature",
+  "unique_id": "ENTRY_outdoor_temperature",
+  "unit_of_measurement": "°C"
+ },
+ "sensor.thriftherm_recommended_heat_source": {
+  "attributes": {
+   "blocked": {},
+   "device_class": "enum",
+   "friendly_name": "Thriftherm Recommended heat source",
+   "icon": "mdi:fire",
+   "observation_only": false,
+   "options": [
+    "boiler",
+    "midea",
+    "both",
+    "none"
+   ]
+  },
+  "capabilities": {
+   "options": [
+    "boiler",
+    "midea",
+    "both",
+    "none"
+   ]
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "enum",
+  "original_icon": "mdi:fire",
+  "state": "both",
+  "translation_key": "active_source_advice",
+  "unique_id": "ENTRY_active_source_advice",
+  "unit_of_measurement": null
+ },
+ "sensor.thriftherm_safety_state": {
+  "attributes": {
+   "device_class": "enum",
+   "friendly_name": "Thriftherm Safety state",
+   "frost_rooms": [],
+   "icon": "mdi:shield-check",
+   "issues": [],
+   "options": [
+    "ok",
+    "degraded",
+    "fallback"
+   ]
+  },
+  "capabilities": {
+   "options": [
+    "ok",
+    "degraded",
+    "fallback"
+   ]
+  },
+  "device": {
+   "child": false,
+   "identifiers": [
+    "thriftherm/ENTRY"
+   ],
+   "manufacturer": "Thriftherm",
+   "model": "Heating control",
+   "name": "Thriftherm",
+   "parent": null
+  },
+  "options": {},
+  "original_device_class": "enum",
+  "original_icon": "mdi:shield-check",
+  "state": "ok",
+  "translation_key": "safety_state",
+  "unique_id": "ENTRY_safety_state",
+  "unit_of_measurement": null
+ }
+}

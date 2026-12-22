@@ -900,7 +900,7 @@ async def test_the_option_for_a_shortfall_decides_whether_the_boiler_helps_or_th
     await coordinator.async_refresh()
     assert (seen[-1].boiler_can_help, seen[-1].may_lift, seen[-1].help_at_floor) == (boiler_can_help, may_lift, at_floor)
     four_hours = room_engine.PREHEAT_LEAD_MAX_HEAT_PUMP_S
-    assert room_engine._lead_max_s(replace(states["badezimmer"], preheat_by_heat_pump=True)) == four_hours
+    assert room_engine.lead_max_s(replace(states["badezimmer"], preheat_by_heat_pump=True)) == four_hours
 
 
 @pytest.mark.parametrize(("chosen", "stage"), [({}, "auto"), ({"heat_pump_fan_stage": "full"}, "full")])

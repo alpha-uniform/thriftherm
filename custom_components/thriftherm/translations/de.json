@@ -10,7 +10,7 @@
       },
       "prices": {
         "title": "Preise",
-        "description": "Alle Werte sind später in den Optionen änderbar. Der Wirkungsgrad bezieht sich auf den Brennwert (Hs), weil Gas je kWh Hs abgerechnet wird. Bei Zentralheizung zählt der Abrechnungsschlüssel: Nur der verbrauchsabhängige Teil spart, wenn du weniger heizt – der Flächenanteil läuft weiter. Deshalb muss die Wärmepumpe dort einen höheren COP erreichen, damit sie sich lohnt.",
+        "description": "Alle Werte sind später in den Optionen änderbar. Der Wirkungsgrad bezieht sich auf den Brennwert (Hs), weil Gas je kWh Hs abgerechnet wird. Bei Zentralheizung zählt der Abrechnungsschlüssel: Nur der verbrauchsabhängige Teil spart, wenn du weniger heizt – der Flächenanteil läuft weiter. Deshalb muss das Klimagerät dort einen höheren COP erreichen, damit es sich lohnt.",
         "data": {
           "electricity_price": "Strompreis",
           "gas_price": "Gaspreis",
@@ -65,7 +65,7 @@
         "data_description": {
           "boiler_repeat_flow": "Einschalten bei EMS-ESP: Viele Thermen vergessen den Vorlauf dort nach einigen Minuten, wenn er nicht wiederholt wird. Thriftherm sendet ihn dann beim Heizen jede Minute. Sonst aus lassen: Manche Adapter speichern jeden Wert dauerhaft.",
           "boiler_nominal_input_kw": "Nur für die beiden Sensoren „Gas für Heizung“ und „Gas für Warmwasser“, und nur gelesen, wenn oben kein Gaszähler eingetragen ist. Eine Vaillant-Therme summiert ihre Brennerleistung selbst auf (ebusd PrEnergySumHc1-3 und PrEnergySumHwc1-3); mit der Nennwärmebelastung vom Typenschild (Q oder Qn, bei einem Bereich der größere Wert, z. B. 22,2) werden daraus kWh wie auf der Gasrechnung. Leer lassen, wenn du einen Gaszähler oder eine andere Therme hast.",
-          "boiler_pump_power_w": "Ihr Strom kommt zum Preis der Thermenwärme dazu: Thriftherm zählt, wie lange die Pumpe läuft und wie viel Wärme die Therme liefert, und rechnet den Pumpenstrom je kWh Wärme hinzu. Übernimmt die Wärmepumpe, spart sie auch diesen Strom. Leer lassen, um nur das Gas zu vergleichen. Eine Pumpe im Dauerbetrieb braucht oft 20 bis 50 W.",
+          "boiler_pump_power_w": "Ihr Strom kommt zum Preis der Thermenwärme dazu: Thriftherm zählt, wie lange die Pumpe läuft und wie viel Wärme die Therme liefert, und rechnet den Pumpenstrom je kWh Wärme hinzu. Übernimmt das Klimagerät, spart es auch diesen Strom. Leer lassen, um nur das Gas zu vergleichen. Eine Pumpe im Dauerbetrieb braucht oft 20 bis 50 W.",
           "boiler_makes_hot_water": "Ausschalten bei einer Therme, die nur heizt (Warmwasser kommt anderswoher). Ohne Statusnummer und Gaszähler schätzt Thriftherm Warmwasser sonst aus den Temperaturen, und ein Heizlauf kann so aussehen.",
           "boiler_hot_water_standby": "Aus: Bei aktiver Thermensteuerung heizt die Therme nicht mehr für Warmwasser, solange kein Hahn offen ist. Sie springt dann nicht mehr etwa einmal pro Stunde an, um ihren Wärmetauscher warm zu halten. Am Hahn kommt weiter warmes Wasser, nur etwas später. Eingeschaltet lassen, wenn ein Warmwasserspeicher angeschlossen ist: Er würde nicht mehr geladen.",
           "boiler_condensing": "An ihrer eigenen Grenze (taktet auf kleinster Leistung, im Mittel weit unter dem gesendeten Vorlauf) schickt Thriftherm mehr als die Heizkurve, solange ein Raum nicht hinkommt: bei einer Brennwerttherme bis 55 °C, weil ihr Wirkungsgrad mit heißem Rücklauf sinkt, sonst bis zur maximalen Vorlauftemperatur. Bei einer älteren Therme ohne Brennwert abwählen.",
@@ -77,21 +77,24 @@
         }
       },
       "midea": {
-        "title": "Wärmepumpe (optionales Zusatzmodul)",
-        "description": "Optional. Alles leer lassen, um nur die smarte Thermensteuerung zu nutzen; die Wärmepumpe lässt sich später in den Optionen ergänzen. Für den COP werden Ansaug-/Ausblassensoren und die Luftmengenkennlinie benötigt. Format der Kennlinie: rpm:m3h,rpm:m3h (z. B. 400:250,900:600). Den Raum, in dem das Gerät steht, wählst du nach dem Anlegen der Räume unter Optionen › Wärmepumpe.",
+        "title": "Klimagerät (optionales Zusatzmodul)",
+        "description": "Optional. Alles leer lassen, wenn du kein Klimagerät hast; Klimageräte lassen sich später in den Optionen unter Klimageräte ergänzen. Für den COP werden Ansaug-/Ausblassensoren und die Luftmengenkennlinie benötigt. Format der Kennlinie: rpm:m3h,rpm:m3h (z. B. 400:250,900:600). Den Raum, in dem das Gerät steht, wählst du nach dem Anlegen der Räume unter Optionen › Klimageräte.",
         "data": {
-          "midea_climate": "Climate-Entität der Wärmepumpe",
-          "midea_power": "Elektrische Leistung (Steckdose)",
+          "midea_climate": "Climate-Entität des Innengeräts",
+          "midea_power": "Elektrische Leistung (Steckdose oder Zähler)",
           "midea_intake_temp": "Ansauglufttemperatur",
           "midea_intake_rh": "Ansaugluftfeuchte",
           "midea_outlet_temp": "Ausblaslufttemperatur",
           "midea_airflow_curve": "Luftmengenkennlinie (rpm:m³/h, ...)",
           "midea_duct_factor": "Schlauchfaktor (reale Luftmenge / frei ausblasend, 1,0 ohne Schläuche)",
           "heat_pump_cop_profile": "COP-Werte dieses Modells (ohne Sensoren am Gerät)",
-          "midea_room": "Raum, in dem die Wärmepumpe steht"
+          "heat_pump_cop_correction_pct": "COP-Korrektur (ohne Sensoren am Gerät)",
+          "midea_room": "Raum, in dem das Gerät steht"
         },
         "data_description": {
-          "heat_pump_cop_profile": "Ohne Zwischenstecker und Fühler an Ansaugung und Ausblas kann Thriftherm den COP nicht messen und entscheidet nach einer allgemeinen Startkurve. Wählst du dein Modell, rechnet es stattdessen mit Werten, die am gleichen Modell gemessen wurden. Was dein eigenes Gerät misst, geht immer vor."
+          "heat_pump_cop_profile": "Ohne Fühler an Ansaugung und Ausblas und eine Leistungsangabe (vom Zähler oder vom Gerät selbst) kann Thriftherm den COP nicht messen und entscheidet nach einer allgemeinen Startkurve. Wählst du dein Modell, rechnet es stattdessen mit Werten, die am gleichen Modell gemessen wurden. Was dein eigenes Gerät misst, geht immer vor.",
+          "heat_pump_cop_correction_pct": "Verschiebt die geschätzten COP-Werte um diesen Prozentsatz, wenn dein Klimagerät besser oder schlechter ist als die Vorgabe. Was dein eigenes Gerät misst, bleibt unverändert.",
+          "midea_power": "Die elektrische Leistung des ganzen Außengeräts. Bleibt das Feld leer, gilt die eigene Leistungsangabe des Klimageräts, sofern es eine meldet."
         }
       },
       "outdoor": {
@@ -105,7 +108,7 @@
       },
       "room": {
         "title": "Raum",
-        "description": "Bisher konfigurierte Räume: {count}. Zeitplanformat: HH:MM-HH:MM, kommagetrennt (Komforttemperatur innerhalb der Fenster, Absenkung außerhalb).",
+        "description": "Bisher konfigurierte Räume: {count}. Zeitplanformat: HH:MM-HH:MM, kommagetrennt (Komforttemperatur innerhalb der Fenster, Absenkung außerhalb).{cannot_heat}",
         "data": {
           "name": "Raumname",
           "temperature_sensor": "Raumtemperatursensor",
@@ -123,10 +126,10 @@
         },
         "sections": {
           "heat_pump": {
-            "name": "Wärmepumpe und Bad-Trocknung",
+            "name": "Klimagerät und Bad-Trocknung",
             "data": {
-              "served_by_midea": "Wird von der Wärmepumpe beheizt",
-              "bathroom_drying_mode": "Bad-Trocknung mit der Wärmepumpe",
+              "served_by_midea": "Wird vom Klimagerät beheizt",
+              "bathroom_drying_mode": "Bad-Trocknung mit dem Klimagerät",
               "bathroom_drying_automatic": "Trocknung nach dem Duschen von selbst starten (aus: nur mit dem Knopf „Jetzt trocknen“)",
               "cooling_schedule_entity": "Kühlplan (Zeitplan-Helfer)"
             }
@@ -168,9 +171,9 @@
       "curve_inverted": "Der Vorlauf bei -10 °C darf nicht niedriger sein als bei +15 °C",
       "boiler_entities_incomplete": "Entweder beide wählen, Vorlauf-Sollwert und Heizungs-Schalter, oder keinen",
       "flow_min_above_max": "Die minimale Vorlauftemperatur darf nicht über der maximalen liegen",
-      "drying_needs_heat_pump": "Die Bad-Trocknung läuft über die Wärmepumpe: bitte auch „Wird von der Wärmepumpe beheizt“ einschalten",
+      "drying_needs_heat_pump": "Die Bad-Trocknung läuft über das Klimagerät: bitte auch „Wird vom Klimagerät beheizt“ einschalten",
       "drying_needs_humidity": "Die Bad-Trocknung braucht einen Raumfeuchtesensor",
-      "climate_is_heat_pump": "Diese Klima-Entität ist die Wärmepumpe: Thermostat eines Raums und Wärmepumpe müssen zwei verschiedene Entitäten sein",
+      "climate_is_heat_pump": "Diese Climate-Entität ist ein Klimagerät: Thermostat eines Raums und Klimagerät müssen zwei verschiedene Entitäten sein",
       "climate_used_twice": "Dieses Thermostat gehört schon zu einem anderen Raum",
       "valves_and_thermostat": "Ein Raum hat entweder ein Raumthermostat (Better, Versatile oder Generic Thermostat) oder direkt gesteuerte Ventile, nicht beides",
       "valve_used_twice": "Dieses Ventil gehört schon zu einem anderen Raum",
@@ -192,8 +195,8 @@
           "system": "Art der Heizung",
           "prices": "Preise",
           "boiler": "Gastherme und Gaszähler",
-          "midea": "Wärmepumpe (optionales Zusatzmodul)",
-          "midea_tuning": "Wärmepumpe: Feineinstellung",
+          "air_conditioners": "Klimageräte",
+          "midea_tuning": "Klimageräte: Feineinstellung",
           "outdoor": "Außenbedingungen",
           "parameters": "Regelparameter",
           "rooms": "Räume",
@@ -209,7 +212,7 @@
       },
       "prices": {
         "title": "Preise",
-        "description": "Alle Werte sind später in den Optionen änderbar. Der Wirkungsgrad bezieht sich auf den Brennwert (Hs), weil Gas je kWh Hs abgerechnet wird. Bei Zentralheizung zählt der Abrechnungsschlüssel: Nur der verbrauchsabhängige Teil spart, wenn du weniger heizt – der Flächenanteil läuft weiter. Deshalb muss die Wärmepumpe dort einen höheren COP erreichen, damit sie sich lohnt.",
+        "description": "Alle Werte sind später in den Optionen änderbar. Der Wirkungsgrad bezieht sich auf den Brennwert (Hs), weil Gas je kWh Hs abgerechnet wird. Bei Zentralheizung zählt der Abrechnungsschlüssel: Nur der verbrauchsabhängige Teil spart, wenn du weniger heizt – der Flächenanteil läuft weiter. Deshalb muss das Klimagerät dort einen höheren COP erreichen, damit es sich lohnt.",
         "data": {
           "electricity_price": "Strompreis",
           "gas_price": "Gaspreis",
@@ -264,7 +267,7 @@
         "data_description": {
           "boiler_repeat_flow": "Einschalten bei EMS-ESP: Viele Thermen vergessen den Vorlauf dort nach einigen Minuten, wenn er nicht wiederholt wird. Thriftherm sendet ihn dann beim Heizen jede Minute. Sonst aus lassen: Manche Adapter speichern jeden Wert dauerhaft.",
           "boiler_nominal_input_kw": "Nur für die beiden Sensoren „Gas für Heizung“ und „Gas für Warmwasser“, und nur gelesen, wenn oben kein Gaszähler eingetragen ist. Eine Vaillant-Therme summiert ihre Brennerleistung selbst auf (ebusd PrEnergySumHc1-3 und PrEnergySumHwc1-3); mit der Nennwärmebelastung vom Typenschild (Q oder Qn, bei einem Bereich der größere Wert, z. B. 22,2) werden daraus kWh wie auf der Gasrechnung. Leer lassen, wenn du einen Gaszähler oder eine andere Therme hast.",
-          "boiler_pump_power_w": "Ihr Strom kommt zum Preis der Thermenwärme dazu: Thriftherm zählt, wie lange die Pumpe läuft und wie viel Wärme die Therme liefert, und rechnet den Pumpenstrom je kWh Wärme hinzu. Übernimmt die Wärmepumpe, spart sie auch diesen Strom. Leer lassen, um nur das Gas zu vergleichen. Eine Pumpe im Dauerbetrieb braucht oft 20 bis 50 W.",
+          "boiler_pump_power_w": "Ihr Strom kommt zum Preis der Thermenwärme dazu: Thriftherm zählt, wie lange die Pumpe läuft und wie viel Wärme die Therme liefert, und rechnet den Pumpenstrom je kWh Wärme hinzu. Übernimmt das Klimagerät, spart es auch diesen Strom. Leer lassen, um nur das Gas zu vergleichen. Eine Pumpe im Dauerbetrieb braucht oft 20 bis 50 W.",
           "boiler_makes_hot_water": "Ausschalten bei einer Therme, die nur heizt (Warmwasser kommt anderswoher). Ohne Statusnummer und Gaszähler schätzt Thriftherm Warmwasser sonst aus den Temperaturen, und ein Heizlauf kann so aussehen.",
           "boiler_hot_water_standby": "Aus: Bei aktiver Thermensteuerung heizt die Therme nicht mehr für Warmwasser, solange kein Hahn offen ist. Sie springt dann nicht mehr etwa einmal pro Stunde an, um ihren Wärmetauscher warm zu halten. Am Hahn kommt weiter warmes Wasser, nur etwas später. Eingeschaltet lassen, wenn ein Warmwasserspeicher angeschlossen ist: Er würde nicht mehr geladen.",
           "boiler_condensing": "An ihrer eigenen Grenze (taktet auf kleinster Leistung, im Mittel weit unter dem gesendeten Vorlauf) schickt Thriftherm mehr als die Heizkurve, solange ein Raum nicht hinkommt: bei einer Brennwerttherme bis 55 °C, weil ihr Wirkungsgrad mit heißem Rücklauf sinkt, sonst bis zur maximalen Vorlauftemperatur. Bei einer älteren Therme ohne Brennwert abwählen.",
@@ -275,43 +278,29 @@
           "boiler_allow_active_control": "Aus: Thriftherm liest die Therme nur und schreibt nichts an sie. Einschalten, sobald die Werte oben stimmen."
         }
       },
-      "midea": {
-        "title": "Wärmepumpe (optionales Zusatzmodul)",
-        "data": {
-          "midea_climate": "Climate-Entität der Wärmepumpe",
-          "midea_power": "Elektrische Leistung (Steckdose)",
-          "midea_intake_temp": "Ansauglufttemperatur",
-          "midea_intake_rh": "Ansaugluftfeuchte",
-          "midea_outlet_temp": "Ausblaslufttemperatur",
-          "midea_airflow_curve": "Luftmengenkennlinie (rpm:m³/h, ...)",
-          "midea_duct_factor": "Schlauchfaktor (reale Luftmenge / frei ausblasend, 1,0 ohne Schläuche)",
-          "heat_pump_cop_profile": "COP-Werte dieses Modells (ohne Sensoren am Gerät)",
-          "midea_room": "Raum, in dem die Wärmepumpe steht"
-        },
-        "data_description": {
-          "heat_pump_cop_profile": "Ohne Zwischenstecker und Fühler an Ansaugung und Ausblas kann Thriftherm den COP nicht messen und entscheidet nach einer allgemeinen Startkurve. Wählst du dein Modell, rechnet es stattdessen mit Werten, die am gleichen Modell gemessen wurden. Was dein eigenes Gerät misst, geht immer vor."
-        }
-      },
       "midea_tuning": {
-        "title": "Wärmepumpe: Feineinstellung",
-        "description": "Wie die Wärmepumpe betrieben wird. Entitäten und Luftmenge stehen unter *Wärmepumpe*.",
+        "title": "Klimageräte: Feineinstellung",
+        "description": "Wie die Klimageräte betrieben werden; das gilt für alle. Entitäten und Luftmenge stehen unter *Klimageräte*.",
         "data": {
           "midea_allow_active_control": "Aktive Steuerung freigeben (sonst nur beobachten)",
-          "midea_min_outdoor_temp": "Minimale Außentemperatur für das Heizen (Datenblatt)",
-          "default_heat_rate_midea_k_h": "Start-Aufheizrate Wärmepumpen-Räume",
-          "heat_pump_shortfall": "Wenn die Wärmepumpe allein nicht reicht",
-          "heat_pump_fan_stage": "Lüfterstufe im Normalbetrieb"
+          "default_heat_rate_midea_k_h": "Start-Aufheizrate Klimageräte-Räume",
+          "heat_pump_shortfall": "Wenn das Klimagerät allein nicht reicht",
+          "heat_pump_fan_stage": "Lüfterstufe im Normalbetrieb",
+          "heat_pump_off_by_forecast": "Vorschau: ausschalten statt ruhen, wenn die Pause lang wird",
+          "heat_pump_rest_draw_w": "Mehrverbrauch beim Ruhen (W)"
         },
         "data_description": {
-          "heat_pump_shortfall": "Therme oder Fernwärme hilft: am schnellsten warm, ein paar Cent teurer. Wärmepumpe dreht höher: ohne Therme, ihr COP sinkt. Langsamer warm werden: die Wärmepumpe bleibt auf kleinster Leistung; erst ab einem halben Grad unter Soll hilft Therme oder Fernwärme, bis alle Räume am Soll sind. Wärmepumpe allein: sie bleibt auf kleinster Leistung, und solange sie die günstigere Quelle ist, rufen ihre Räume die Therme nicht. Die Therme heizt die anderen Räume weiter, und alle, wenn die Wärmepumpe teurer oder gesperrt ist. Bei Fernwärme heißt das nur kleinste Leistung. Ohne zentrale Heizung dreht sie immer höher.",
+          "heat_pump_off_by_forecast": "Noch in Erprobung. Thriftherm schaut mit dem Auskühlen der Räume und dem Zeitplan voraus und schaltet ein ruhendes Gerät aus, wenn das Ruhen durch die Pause mehr kosten würde als ein neuer Start.",
+          "heat_pump_rest_draw_w": "Was ein ruhendes Gerät mehr zieht als ein ausgeschaltetes. Leer: aus dem Stromzähler des Außengeräts gelernt, ohne Zähler 10 W. Gilt für alle Geräte.",
+          "heat_pump_shortfall": "Therme oder Fernwärme hilft: am schnellsten warm, ein paar Cent teurer. Klimagerät dreht höher: ohne Therme, sein COP sinkt. Langsamer warm werden: das Klimagerät bleibt auf kleinster Leistung; erst ab einem halben Grad unter Soll hilft Therme oder Fernwärme, bis alle Räume am Soll sind. Klimagerät allein: es bleibt auf kleinster Leistung, und solange es die günstigere Quelle ist, rufen seine Räume die Therme nicht. Die Therme heizt die anderen Räume weiter, und alle, wenn das Klimagerät teurer oder gesperrt ist. Bei Fernwärme heißt das nur kleinste Leistung. Ohne zentrale Heizung dreht es immer höher.",
           "heat_pump_fan_stage": "Auto: Das Gerät wählt selbst. Eine höhere Stufe bringt mehr Wärme in die Räume (gemessen: Voll rund 7 % mehr als Auto bei gleichem Strom), ist aber lauter. Trocknen und Schnell aufheizen nutzen ihre eigene Stufe und geben danach diese zurück. Eine Stufe, die das Gerät nicht hat, gilt als Auto. Eine Stufe von Hand bleibt.",
-          "midea_allow_active_control": "Aus: Thriftherm liest die Wärmepumpe nur und sendet ihr keine Befehle."
+          "midea_allow_active_control": "Aus: Thriftherm liest die Klimageräte nur und sendet ihnen keine Befehle."
         },
         "sections": {
           "switching": {
-            "name": "Wann sie läuft",
+            "name": "Wann sie laufen",
             "data": {
-              "break_even_margin_on": "Aufschlag auf Break-even für Wechsel zur Wärmepumpe",
+              "break_even_margin_on": "Aufschlag auf Break-even für Wechsel zum Klimagerät",
               "break_even_margin_off": "Abschlag unter Break-even für Rückkehr zur Therme",
               "midea_min_run_min": "Mindestlaufzeit",
               "midea_min_off_min": "Mindestpause",
@@ -363,7 +352,7 @@
               "cooling_season_veto_c": "Automatisch: nicht ins Kühlen unter (Tagesmittel)"
             },
             "data_description": {
-              "heat_pump_cooling_allowed": "Bringt die Jahreszeit (Heizen/Kühlen), Kühlziele je Raum und ein Raumklima für Apple Home. In der Kühlzeit heizen Heizkörper und Therme nur gegen Frost, die Wärmepumpe heizt nie.",
+              "heat_pump_cooling_allowed": "Bringt die Jahreszeit (Heizen/Kühlen), Kühlziele je Raum und ein Raumklima für Apple Home. In der Kühlzeit heizen Heizkörper und Therme nur gegen Frost, das Klimagerät heizt nie.",
               "cool_floor_temp": "Kein Raum wird darunter gekühlt, auch nicht durch einen Plan oder von Hand.",
               "heat_pump_cool_shortfall": "Höher drehen: der Raum geht vor, das Gerät wird lauter. Leise bleiben: kleinste Leistung, auch wenn ein Raum zu warm bleibt.",
               "cooling_cheap_power_entity": "Optional. Ein Binärsensor, Schalter oder input_boolean, den du selbst baust, etwa aus dem PV-Überschuss oder dem Strompreis. Solange er an ist, liegen alle Kühlziele außer einem von Hand um den Betrag darunter tiefer, nie unter der Kühl-Untergrenze. Gegen Wolken hilft delay_on/delay_off im Template.",
@@ -373,6 +362,50 @@
               "cooling_season_veto_c": "Egal wie warm die Räume werden: Unter diesem Tagesmittel draußen schaltet die Automatik nie ins Kühlen (ein sonniges Zimmer im März). Höchstens „Heizen ab“."
             }
           }
+        }
+      },
+      "air_conditioners": {
+        "title": "Klimageräte",
+        "description": "Jedes Klimagerät ist ein Innengerät, also eine Climate-Entität, an einem Außengerät. Ein Außengerät mit mehreren Innengeräten (Multisplit) steht einmal da, die Innengeräte sind ihm zugeordnet. Hier legst du sie an, änderst oder löschst sie; alle haben die gleichen Einstellungen. Nur das erste Innengerät hängt fest am ersten Außengerät, weil beide zusammen gespeichert sind: Dieses Außengerät verschwindet, wenn du das erste Innengerät löschst.",
+        "data": {
+          "choice": "Innen- oder Außengerät",
+          "action": "Aktion"
+        }
+      },
+      "heat_pump_unit": {
+        "title": "Innengerät",
+        "description": "{assigned}{cannot_heat}",
+        "data": {
+          "name": "Name",
+          "climate": "Climate-Entität des Innengeräts",
+          "group": "Außengerät",
+          "midea_room": "Raum, in dem das Gerät steht",
+          "midea_intake_temp": "Ansauglufttemperatur",
+          "midea_intake_rh": "Ansaugluftfeuchte",
+          "midea_outlet_temp": "Ausblaslufttemperatur",
+          "midea_airflow_curve": "Luftmengenkennlinie (rpm:m³/h, ...)",
+          "midea_duct_factor": "Schlauchfaktor (reale Luftmenge / frei ausblasend, 1,0 ohne Schläuche)"
+        },
+        "data_description": {
+          "name": "Beim ersten Innengerät darf er leer bleiben: dann gilt der Name seiner Climate-Entität.",
+          "group": "Das Außengerät, zu dem dieses Innengerät gehört. Mit Therme oder Fernwärme entscheiden dessen COP-Werte, wer von beiden heizt."
+        }
+      },
+      "heat_pump_group": {
+        "title": "Außengerät",
+        "description": "Ob die Zentralheizung (Therme oder Fernwärme) oder das Klimagerät heizt, wird je Außengerät entschieden, für die Räume aller seiner Innengeräte. Ohne Therme und Fernwärme heizt immer das Klimagerät.",
+        "data": {
+          "name": "Name",
+          "midea_power": "Elektrische Leistung (Steckdose oder Zähler)",
+          "heat_pump_cop_profile": "COP-Werte dieses Modells (ohne Sensoren am Gerät)",
+          "heat_pump_cop_correction_pct": "COP-Korrektur (ohne Sensoren am Gerät)",
+          "midea_min_outdoor_temp": "Minimale Außentemperatur für das Heizen (Datenblatt)"
+        },
+        "data_description": {
+          "name": "Beim ersten Außengerät darf er leer bleiben: dann heißt es nach seinem Innengerät.",
+          "midea_power": "Die elektrische Leistung des ganzen Außengeräts samt aller seiner Innengeräte. Sie dient dem Ruheverbrauch und, bei einem einzelnen Innengerät mit seinen Fühlern, der COP-Messung. Bleibt das Feld leer, gilt für den COP die eigene Leistungsangabe eines einzelnen Innengeräts, sofern es eine meldet.",
+          "heat_pump_cop_profile": "Ohne Fühler an Ansaugung und Ausblas und eine Leistungsangabe (vom Zähler oder vom Gerät selbst) kann Thriftherm den COP nicht messen und entscheidet nach einer allgemeinen Startkurve. Wählst du dein Modell, rechnet es stattdessen mit Werten, die am gleichen Modell gemessen wurden. Was dein eigenes Gerät misst, geht immer vor.",
+          "heat_pump_cop_correction_pct": "Verschiebt die geschätzten COP-Werte um diesen Prozentsatz, wenn dein Klimagerät besser oder schlechter ist als die Vorgabe. Was dein eigenes Gerät misst, bleibt unverändert."
         }
       },
       "outdoor": {
@@ -387,7 +420,7 @@
         "title": "Regelparameter",
         "description": "Oben stehen die Werte für den Alltag. Die Abschnitte darunter muss man selten ändern.",
         "data": {
-          "override_default_min": "Wie lange eine Änderung von Hand gilt (Thermostat und Wärmepumpe)",
+          "override_default_min": "Wie lange eine Änderung von Hand gilt (Thermostat und Klimagerät)",
           "boost_duration_min": "Dauer „Schnell aufheizen“",
           "away_temp": "Abwesenheitstemperatur",
           "away_return_persons": "Abwesend endet, wenn eine dieser Personen heimkommt",
@@ -441,7 +474,7 @@
       },
       "room": {
         "title": "Raum",
-        "description": "Konfigurierte Räume: {count}. Zeitplanformat: HH:MM-HH:MM, kommagetrennt.",
+        "description": "Konfigurierte Räume: {count}. Zeitplanformat: HH:MM-HH:MM, kommagetrennt.{cannot_heat}",
         "data": {
           "name": "Raumname",
           "temperature_sensor": "Raumtemperatursensor",
@@ -458,10 +491,11 @@
         },
         "sections": {
           "heat_pump": {
-            "name": "Wärmepumpe und Bad-Trocknung",
+            "name": "Klimagerät und Bad-Trocknung",
             "data": {
-              "served_by_midea": "Wird von der Wärmepumpe beheizt",
-              "bathroom_drying_mode": "Bad-Trocknung mit der Wärmepumpe",
+              "served_by_midea": "Wird vom Klimagerät beheizt",
+              "heat_pump_unit": "Innengerät (das Klimagerät, das den Raum heizt)",
+              "bathroom_drying_mode": "Bad-Trocknung mit dem Klimagerät",
               "bathroom_drying_automatic": "Trocknung nach dem Duschen von selbst starten (aus: nur mit dem Knopf „Jetzt trocknen“)",
               "cooling_schedule_entity": "Kühlplan (Zeitplan-Helfer)"
             }
@@ -494,7 +528,7 @@
       },
       "reset_learning": {
         "title": "Lernen zurücksetzen",
-        "description": "Nach einer Änderung an der Anlage passt Gelerntes nicht mehr, z. B. nach hydraulischem Abgleich, neuen Heizkörpern, montierten Schläuchen oder neuem Thermostat. Nur die gewählten Bereiche werden gelöscht; Einstellungen, Zeitpläne und Betriebsmodi bleiben. Ändert sich die Heizkurve, der Schlauchfaktor, der Aufstellraum, die beheizten Räume oder der Sensor eines Raums, vergisst Thriftherm den betroffenen Bereich automatisch.",
+        "description": "Nach einer Änderung an der Anlage passt Gelerntes nicht mehr, z. B. nach hydraulischem Abgleich, neuen Heizkörpern, montierten Schläuchen oder neuem Thermostat. Nur die gewählten Bereiche werden gelöscht; Einstellungen, Zeitpläne und Betriebsmodi bleiben. Ändern sich die Heizkurve, bei einem Klimagerät die Climate-Entität, der Ansaug- oder Ausblasfühler, die Luftmengenkennlinie, der Aufstellraum oder die beheizten Räume, oder der Sensor eines Raums, vergisst Thriftherm den betroffenen Bereich automatisch. Ein geänderter Schlauchfaktor rechnet Gelerntes nur um.",
         "data": {
           "scope": "Bereiche",
           "rooms": "Nur diese Räume (leer = alle)"
@@ -517,9 +551,9 @@
       "curve_inverted": "Der Vorlauf bei -10 °C darf nicht niedriger sein als bei +15 °C",
       "boiler_entities_incomplete": "Entweder beide wählen, Vorlauf-Sollwert und Heizungs-Schalter, oder keinen",
       "flow_min_above_max": "Die minimale Vorlauftemperatur darf nicht über der maximalen liegen",
-      "drying_needs_heat_pump": "Die Bad-Trocknung läuft über die Wärmepumpe: bitte auch „Wird von der Wärmepumpe beheizt“ einschalten",
+      "drying_needs_heat_pump": "Die Bad-Trocknung läuft über das Klimagerät: bitte auch „Wird vom Klimagerät beheizt“ einschalten",
       "drying_needs_humidity": "Die Bad-Trocknung braucht einen Raumfeuchtesensor",
-      "climate_is_heat_pump": "Diese Klima-Entität ist die Wärmepumpe: Thermostat eines Raums und Wärmepumpe müssen zwei verschiedene Entitäten sein",
+      "climate_is_heat_pump": "Diese Climate-Entität ist ein Klimagerät: Thermostat eines Raums und Klimagerät müssen zwei verschiedene Entitäten sein",
       "climate_used_twice": "Dieses Thermostat gehört schon zu einem anderen Raum",
       "valves_and_thermostat": "Ein Raum hat entweder ein Raumthermostat (Better, Versatile oder Generic Thermostat) oder direkt gesteuerte Ventile, nicht beides",
       "valve_used_twice": "Dieses Ventil gehört schon zu einem anderen Raum",
@@ -527,7 +561,15 @@
       "invalid_ebus_circuit": "Der eBUS-Kreis ist ein Wort, wie ebusd ihn nennt, etwa bai: Buchstaben, Ziffern, „.“, „_“ oder „-“, kein „/“, „+“, „#“ oder Leerzeichen",
       "drying_needs_temperature": "Die Bad-Trocknung braucht einen Raumtemperatursensor",
       "room_needs_a_temperature": "Ein Raum braucht einen Temperatursensor, ein Thermostat oder ein Ventil: Etwas muss ihn messen",
-      "two_room_thermostats": "Ein Raum hat ein Raumthermostat (Better, Versatile oder Generic Thermostat), nicht zwei"
+      "two_room_thermostats": "Ein Raum hat ein Raumthermostat (Better, Versatile oder Generic Thermostat), nicht zwei",
+      "name_required": "Bitte einen Namen eingeben",
+      "unit_climate_used_twice": "Diese Climate-Entität ist schon ein anderes Klimagerät",
+      "name_used_twice": "Dieser Name ist schon vergeben: sonst sind die Einträge in den Listen nicht zu unterscheiden",
+      "group_in_use": "In diesem Außengerät hängen noch Innengeräte: verschiebe oder lösche sie zuerst",
+      "first_unit_in_use": "Lösche zuerst die weiteren Innengeräte",
+      "meter_used_twice": "Dieser Stromsensor gehört schon zu einem anderen Außengerät",
+      "first_group_in_use": "Das erste Außengerät gehört zum ersten Innengerät: lösche stattdessen dieses",
+      "first_unit_groups_left": "Lösche zuerst die weiteren Außengeräte"
     },
     "abort": {
       "learning_reset": "Die gewählten Lerndaten wurden gelöscht. Thriftherm lernt ab jetzt neu.",
@@ -558,13 +600,13 @@
       "options": {
         "gas": "Eigene Gas- oder Ölheizung",
         "district": "Zentralheizung, Fernwärme oder Wärme vom Vermieter",
-        "none": "Keine – nur Wärmepumpe und Raumsteuerung"
+        "none": "Keine – nur Klimagerät und Raumsteuerung"
       }
     },
     "learning_scope": {
       "options": {
         "boiler": "Therme: Heizkurven-Korrektur",
-        "heat_pump": "Wärmepumpe: COP-Kennfeld und Lernläufe (eine Vereisungssperre bleibt)",
+        "heat_pump": "Klimageräte: COP-Kennfeld und Lernläufe (eine Vereisungssperre bleibt)",
         "rooms": "Räume: Aufheizraten, Auskühlkoeffizienten"
       }
     },
@@ -582,9 +624,9 @@
     "heat_pump_shortfall": {
       "options": {
         "boiler_helps": "Therme oder Fernwärme hilft",
-        "lift": "Wärmepumpe dreht höher",
+        "lift": "Klimagerät dreht höher",
         "slower": "Langsamer warm werden",
-        "alone": "Wärmepumpe allein"
+        "alone": "Klimagerät allein"
       }
     },
     "heat_pump_fan_stage": {
@@ -610,6 +652,12 @@
         "medium": "Mittel",
         "high": "Hoch",
         "full": "Voll (stärkste)"
+      }
+    },
+    "heat_pump_unit_choice": {
+      "options": {
+        "add-unit": "+ Innengerät",
+        "add-group": "+ Außengerät"
       }
     }
   },
@@ -998,6 +1046,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -1181,6 +1231,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -1426,6 +1478,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -1585,6 +1639,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -1648,6 +1704,9 @@
               "rooms_heating_up": "ein Raum heizt mit Zuschlag auf"
             }
           },
+          "rest_or_off": {
+            "name": "Ruhen oder aus"
+          },
           "resting": {
             "name": "Verdichter ruht"
           },
@@ -1694,6 +1753,509 @@
           },
           "recent_commands": {
             "name": "Letzte Befehle"
+          }
+        }
+      },
+      "heat_pump_unit_command": {
+        "name": "Steuerbefehl",
+        "state": {
+          "heat": "Heizen",
+          "off": "Aus",
+          "hands_off": "Handbetrieb",
+          "disabled": "Steuerung aus"
+        },
+        "state_attributes": {
+          "control_mode": {
+            "name": "Steuerungsmodus",
+            "state": {
+              "off": "Aus",
+              "shadow": "Nur beobachten",
+              "active": "Aktiv"
+            }
+          },
+          "commands_sent": {
+            "name": "Befehle werden gesendet"
+          },
+          "served_rooms": {
+            "name": "Beheizte Räume"
+          },
+          "action": {
+            "name": "Aktion",
+            "state": {
+              "none": "Keine",
+              "start": "Start",
+              "stop": "Stopp",
+              "adjust": "Anpassen"
+            }
+          },
+          "target_temperature": {
+            "name": "Sollwert"
+          },
+          "fan_mode": {
+            "name": "Lüfter"
+          },
+          "load": {
+            "name": "Leistung"
+          },
+          "reason": {
+            "name": "Grund",
+            "state": {
+              "cooling_season": "Kühlzeit: Heizung nur Frostschutz",
+              "cooling": "Klimagerät kühlt",
+              "cool_lift": "Raum zu warm: Klimagerät dreht höher",
+              "cool_too_warm_quiet": "Raum zu warm, leise gewählt",
+              "rooms_cool_compressor_rests": "Räume kühl genug, Verdichter ruht",
+              "season_switch_pause": "Umschaltpause Heizen/Kühlen",
+              "season_ended": "Jahreszeit gewechselt: Lauf beendet",
+              "cool_window_open_unit_room": "Fenster im Aufstellraum offen",
+              "cool_floor_reached": "Ein Raum ist an der Kühl-Untergrenze",
+              "cool_no_room": "Kein Raum will Kühle",
+              "cool_schedule_comfort": "Kühlplan: Komfort",
+              "cool_schedule_outside": "Kühlplan: außerhalb",
+              "cool_away": "Abwesend: Kühlen abwesend",
+              "cool_precool": "Vorkühlen",
+              "cool_override": "Kühlziel von Hand",
+              "cool_cheap_power": "Strom ist günstig: tiefer gekühlt",
+              "season_rooms_warm_up": "Räume erwärmen sich ohne Betrieb",
+              "season_rooms_cool_down": "Räume kühlen ohne Betrieb ab",
+              "season_outdoor_mean": "Tagesmittel draußen (zu wenige Räume zeigen etwas)",
+              "season_frost": "Frost in einem Raum: zurück ins Heizen",
+              "season_no_evidence": "Zu wenig Anhaltspunkte: Jahreszeit bleibt",
+              "cool_off": "Wird nicht gekühlt (Betriebsmodus, oder für diesen Raum aus)",
+              "heating_by_hand_in_cooling": "Am Thermostat geheizt: Raum wird nicht gekühlt",
+              "manual_mode_dry": "Entfeuchten von Hand",
+              "frost_in_cooling_season": "Raum meldet Frost in der Kühlzeit",
+              "override": "Übersteuerung von Hand",
+              "mode_off_frost_protection": "Aus (nur Frostschutz)",
+              "mode_away": "Abwesend",
+              "away_preheat": "Vorheizen zur Rückkehr",
+              "away_humidity_guard": "Abwesend, gegen Feuchte angehoben",
+              "schedule_comfort": "Zeitplan: Komfort",
+              "schedule_setback": "Zeitplan: Absenkung",
+              "schedule_preheat": "Vorheizen für den Zeitplan",
+              "bathroom_drying": "Bad trocknen",
+              "joined_boiler_run": "Heizt mit, solange die Therme läuft",
+              "joined_preheat": "Heizt früher vor, solange die Therme läuft",
+              "joined_setback": "Heizt bis zur Absenkung mit, solange die Therme läuft",
+              "heat_pump_cooling": "Wärmepumpe kühlt: Heizkörper auf Absenkung",
+              "drying_active": "Trocknet",
+              "drying_started_humidity_load": "Gestartet: Feuchte nach dem Duschen",
+              "drying_waiting_for_the_shower_to_end": "Wartet: die Feuchte steigt noch (es wird geduscht)",
+              "drying_ended_humidity_normal": "Beendet: Feuchte wieder normal",
+              "drying_ended_timeout": "Beendet: Zeitlimit",
+              "drying_waiting_for_open_window": "Wartet: Fenster öffnen, die Feuchte braucht einen Weg nach draußen",
+              "drying_waiting_for_the_heat_pump": "Wartet: Wärmepumpe nicht verfügbar",
+              "room_demand": "Räume brauchen Wärme",
+              "no_room_needs_boiler": "Kein Raum braucht die Therme",
+              "frost_protection": "Frostschutz",
+              "summer_mode": "Aus (nur Frostschutz)",
+              "safety_fallback": "Sicherheits-Fallback",
+              "boiler_data_unavailable": "Thermendaten fehlen",
+              "waiting_for_room_data": "Warte auf Raumdaten",
+              "hands_off": "Keine Vorgabe",
+              "control_off": "Steuerung aus",
+              "not_configured": "Nicht eingerichtet",
+              "min_state_time": "Mindestzeit im Zustand",
+              "ramp_limit": "Steigt langsam (Anstiegsbegrenzung)",
+              "lockout_hold": "Therme in Sperrzeit: Anstieg wartet",
+              "spread_small": "Spreizung klein",
+              "spread_large": "Spreizung groß",
+              "short_cycling": "Therme taktet",
+              "short_cycling_at_flow_min": "Therme taktet, der Vorlauf steht aber schon am Minimum",
+              "rooms_lagging_at_flow_min": "Ein Raum kommt nicht hin, der Vorlauf steht aber am Minimum: bei Dauer das Minimum anheben",
+              "boiler_limit": "Die Therme taktet auf kleinster Leistung weit unter dem gesendeten Vorlauf: Es wird mehr geschickt, die Heizkurve nicht angehoben",
+              "correction_limit": "Heizkurven-Korrektur an ihrer Grenze (Höhe oder Steigung, je ±10 Grad)",
+              "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
+              "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
+              "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
+              "rooms_slow": "Räume heizen langsam auf",
+              "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
+              "rooms_satisfied": "Räume warm ohne Bedarf",
+              "learning": "Einlernen",
+              "refining": "Verfeinern",
+              "paused": "Wartet auf Heizlauf",
+              "cheaper_than_gas": "Günstiger als die Heizung",
+              "gas_cheaper": "Heizung günstiger",
+              "learning_run": "Lernlauf",
+              "quick_heat_up": "Schnell aufheizen",
+              "mode_midea_only": "Modus: nur Wärmepumpe",
+              "frost_reserve": "Frostschutz: Zentralheizung reicht nicht",
+              "mode_boiler_only": "Modus: nur Therme",
+              "manual_takeover": "Von Hand geändert",
+              "midea_unavailable": "Wärmepumpe nicht verfügbar",
+              "target_reached": "Ziel erreicht",
+              "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
+              "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
+              "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
+              "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
+              "woken_unit_stands": "Gerät steht weiter, ein Raum ist zu kühl: Sollwert dorthin, wo es anläuft",
+              "boiler_fault_hold": "Störung der Therme: vorerst keine neue Freigabe",
+              "relatched_reading_fell": "Eigene Messung gefallen: Sollwert tiefer, zurück zur kleinsten Leistung",
+              "relatched_reading_rose": "Eigene Messung nah an der Selbstabschaltung: Sollwert höher, damit es nicht selbst abschaltet",
+              "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
+              "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
+              "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "no_demand": "Kein Bedarf",
+              "blocked": "Gesperrt",
+              "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
+              "comfort_time_over": "Kein versorgter Raum soll geheizt werden (abwesend, aus oder Fenster offen)",
+              "outdoor_temperature_unknown": "Außentemperatur unbekannt",
+              "outdoor_too_cold": "Draußen zu kalt",
+              "min_run_time": "Mindestlaufzeit",
+              "room_data": "Raumsensoren",
+              "room_data_missing": "Kein versorgter Raum meldet eine Temperatur: die Wärmepumpe ruht oder wird ausgeschaltet",
+              "not_carried_out": "Gerät hat den Befehl nicht ausgeführt, wird wiederholt",
+              "unit_settling": "Wartet, bis das Gerät folgt",
+              "fan_run_on": "Lüfter läuft vor dem Ausschalten nach",
+              "min_off_time": "Mindeststillstand",
+              "rate_limit": "Wartezeit zwischen Befehlen",
+              "unavailable": "Nicht verfügbar",
+              "cooling_user": "Kühlen (Nutzer)",
+              "fan_only": "Nur Lüfter",
+              "auto": "Auto",
+              "heating_idle": "Heizen bereit",
+              "heating_warming_up": "Heizen (Warmlauf)",
+              "heating_stable": "Heizen",
+              "defrosting": "Abtauen",
+              "nominal_circulation_estimate": "Schätzung aus Nenn-Umlaufmenge (±30 %)",
+              "frequent_defrost_cycles": "Häufige Abtauzyklen",
+              "icing_lockout_active": "Vereisungssperre aktiv",
+              "outdoor_coil_iced": "Außenregister vereist",
+              "sustained_inefficiency": "Wärme zu teuer (COP unter Break-even)",
+              "in_sync": "Stimmt überein",
+              "waiting_for_thermostat": "Wartet auf das Thermostat",
+              "thermostat_own_rule": "Das Thermostat wendet eine eigene Regel an",
+              "no_thermostat": "Kein Thermostat",
+              "thermostat_off": "Thermostat aus",
+              "thermostat_unavailable": "Thermostat nicht verfügbar",
+              "window_open_frost": "Fenster offen: Ventil auf Frostgrenze",
+              "window_open_off": "Fenster offen: Ventil aus",
+              "valve_exercise": "Ventil wird bewegt, damit es nicht festsitzt",
+              "airflow_curve_not_calibrated": "Luftmenge nicht kalibriert",
+              "warming_up": "Warmlauf",
+              "electrical_power_missing": "keine Leistungsmessung",
+              "electrical_power_below_minimum": "Leistung zu gering",
+              "delta_t_below_minimum": "Temperaturhub zu klein",
+              "outlet_temp_not_settled": "Ausblas nicht eingeschwungen",
+              "outlet_temp_silent": "Ausblas seit dem Start ohne Meldung",
+              "fan_rpm_outside_curve": "Lüfterdrehzahl außerhalb der Kennlinie",
+              "raw_cop_out_of_range": "COP unplausibel",
+              "exceeds_carnot_limit": "über der physikalischen Grenze",
+              "setpoint_recently_changed": "Sollwert kürzlich geändert",
+              "boiler_control_not_active": "Thermensteuerung nicht aktiv",
+              "hot_water_recent": "Warmwasser kürzlich",
+              "no_heating_run": "Therme heizt gerade nicht",
+              "rooms_heating_up": "ein Raum heizt mit Zuschlag auf"
+            }
+          },
+          "blockers": {
+            "name": "Gesperrt durch"
+          },
+          "waiting": {
+            "name": "Wartet auf",
+            "state": {
+              "cooling_season": "Kühlzeit: Heizung nur Frostschutz",
+              "cooling": "Klimagerät kühlt",
+              "cool_lift": "Raum zu warm: Klimagerät dreht höher",
+              "cool_too_warm_quiet": "Raum zu warm, leise gewählt",
+              "rooms_cool_compressor_rests": "Räume kühl genug, Verdichter ruht",
+              "season_switch_pause": "Umschaltpause Heizen/Kühlen",
+              "season_ended": "Jahreszeit gewechselt: Lauf beendet",
+              "cool_window_open_unit_room": "Fenster im Aufstellraum offen",
+              "cool_floor_reached": "Ein Raum ist an der Kühl-Untergrenze",
+              "cool_no_room": "Kein Raum will Kühle",
+              "cool_schedule_comfort": "Kühlplan: Komfort",
+              "cool_schedule_outside": "Kühlplan: außerhalb",
+              "cool_away": "Abwesend: Kühlen abwesend",
+              "cool_precool": "Vorkühlen",
+              "cool_override": "Kühlziel von Hand",
+              "cool_cheap_power": "Strom ist günstig: tiefer gekühlt",
+              "season_rooms_warm_up": "Räume erwärmen sich ohne Betrieb",
+              "season_rooms_cool_down": "Räume kühlen ohne Betrieb ab",
+              "season_outdoor_mean": "Tagesmittel draußen (zu wenige Räume zeigen etwas)",
+              "season_frost": "Frost in einem Raum: zurück ins Heizen",
+              "season_no_evidence": "Zu wenig Anhaltspunkte: Jahreszeit bleibt",
+              "cool_off": "Wird nicht gekühlt (Betriebsmodus, oder für diesen Raum aus)",
+              "heating_by_hand_in_cooling": "Am Thermostat geheizt: Raum wird nicht gekühlt",
+              "manual_mode_dry": "Entfeuchten von Hand",
+              "frost_in_cooling_season": "Raum meldet Frost in der Kühlzeit",
+              "override": "Übersteuerung von Hand",
+              "mode_off_frost_protection": "Aus (nur Frostschutz)",
+              "mode_away": "Abwesend",
+              "away_preheat": "Vorheizen zur Rückkehr",
+              "away_humidity_guard": "Abwesend, gegen Feuchte angehoben",
+              "schedule_comfort": "Zeitplan: Komfort",
+              "schedule_setback": "Zeitplan: Absenkung",
+              "schedule_preheat": "Vorheizen für den Zeitplan",
+              "bathroom_drying": "Bad trocknen",
+              "joined_boiler_run": "Heizt mit, solange die Therme läuft",
+              "joined_preheat": "Heizt früher vor, solange die Therme läuft",
+              "joined_setback": "Heizt bis zur Absenkung mit, solange die Therme läuft",
+              "heat_pump_cooling": "Wärmepumpe kühlt: Heizkörper auf Absenkung",
+              "drying_active": "Trocknet",
+              "drying_started_humidity_load": "Gestartet: Feuchte nach dem Duschen",
+              "drying_waiting_for_the_shower_to_end": "Wartet: die Feuchte steigt noch (es wird geduscht)",
+              "drying_ended_humidity_normal": "Beendet: Feuchte wieder normal",
+              "drying_ended_timeout": "Beendet: Zeitlimit",
+              "drying_waiting_for_open_window": "Wartet: Fenster öffnen, die Feuchte braucht einen Weg nach draußen",
+              "drying_waiting_for_the_heat_pump": "Wartet: Wärmepumpe nicht verfügbar",
+              "room_demand": "Räume brauchen Wärme",
+              "no_room_needs_boiler": "Kein Raum braucht die Therme",
+              "frost_protection": "Frostschutz",
+              "summer_mode": "Aus (nur Frostschutz)",
+              "safety_fallback": "Sicherheits-Fallback",
+              "boiler_data_unavailable": "Thermendaten fehlen",
+              "waiting_for_room_data": "Warte auf Raumdaten",
+              "hands_off": "Keine Vorgabe",
+              "control_off": "Steuerung aus",
+              "not_configured": "Nicht eingerichtet",
+              "min_state_time": "Mindestzeit im Zustand",
+              "ramp_limit": "Steigt langsam (Anstiegsbegrenzung)",
+              "lockout_hold": "Therme in Sperrzeit: Anstieg wartet",
+              "spread_small": "Spreizung klein",
+              "spread_large": "Spreizung groß",
+              "short_cycling": "Therme taktet",
+              "short_cycling_at_flow_min": "Therme taktet, der Vorlauf steht aber schon am Minimum",
+              "rooms_lagging_at_flow_min": "Ein Raum kommt nicht hin, der Vorlauf steht aber am Minimum: bei Dauer das Minimum anheben",
+              "boiler_limit": "Die Therme taktet auf kleinster Leistung weit unter dem gesendeten Vorlauf: Es wird mehr geschickt, die Heizkurve nicht angehoben",
+              "correction_limit": "Heizkurven-Korrektur an ihrer Grenze (Höhe oder Steigung, je ±10 Grad)",
+              "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
+              "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
+              "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
+              "rooms_slow": "Räume heizen langsam auf",
+              "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
+              "rooms_satisfied": "Räume warm ohne Bedarf",
+              "learning": "Einlernen",
+              "refining": "Verfeinern",
+              "paused": "Wartet auf Heizlauf",
+              "cheaper_than_gas": "Günstiger als die Heizung",
+              "gas_cheaper": "Heizung günstiger",
+              "learning_run": "Lernlauf",
+              "quick_heat_up": "Schnell aufheizen",
+              "mode_midea_only": "Modus: nur Wärmepumpe",
+              "frost_reserve": "Frostschutz: Zentralheizung reicht nicht",
+              "mode_boiler_only": "Modus: nur Therme",
+              "manual_takeover": "Von Hand geändert",
+              "midea_unavailable": "Wärmepumpe nicht verfügbar",
+              "target_reached": "Ziel erreicht",
+              "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
+              "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
+              "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
+              "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
+              "woken_unit_stands": "Gerät steht weiter, ein Raum ist zu kühl: Sollwert dorthin, wo es anläuft",
+              "boiler_fault_hold": "Störung der Therme: vorerst keine neue Freigabe",
+              "relatched_reading_fell": "Eigene Messung gefallen: Sollwert tiefer, zurück zur kleinsten Leistung",
+              "relatched_reading_rose": "Eigene Messung nah an der Selbstabschaltung: Sollwert höher, damit es nicht selbst abschaltet",
+              "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
+              "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
+              "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "no_demand": "Kein Bedarf",
+              "blocked": "Gesperrt",
+              "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
+              "comfort_time_over": "Kein versorgter Raum soll geheizt werden (abwesend, aus oder Fenster offen)",
+              "outdoor_temperature_unknown": "Außentemperatur unbekannt",
+              "outdoor_too_cold": "Draußen zu kalt",
+              "min_run_time": "Mindestlaufzeit",
+              "room_data": "Raumsensoren",
+              "room_data_missing": "Kein versorgter Raum meldet eine Temperatur: die Wärmepumpe ruht oder wird ausgeschaltet",
+              "not_carried_out": "Gerät hat den Befehl nicht ausgeführt, wird wiederholt",
+              "unit_settling": "Wartet, bis das Gerät folgt",
+              "fan_run_on": "Lüfter läuft vor dem Ausschalten nach",
+              "min_off_time": "Mindeststillstand",
+              "rate_limit": "Wartezeit zwischen Befehlen",
+              "unavailable": "Nicht verfügbar",
+              "cooling_user": "Kühlen (Nutzer)",
+              "fan_only": "Nur Lüfter",
+              "auto": "Auto",
+              "heating_idle": "Heizen bereit",
+              "heating_warming_up": "Heizen (Warmlauf)",
+              "heating_stable": "Heizen",
+              "defrosting": "Abtauen",
+              "nominal_circulation_estimate": "Schätzung aus Nenn-Umlaufmenge (±30 %)",
+              "frequent_defrost_cycles": "Häufige Abtauzyklen",
+              "icing_lockout_active": "Vereisungssperre aktiv",
+              "outdoor_coil_iced": "Außenregister vereist",
+              "sustained_inefficiency": "Wärme zu teuer (COP unter Break-even)",
+              "in_sync": "Stimmt überein",
+              "waiting_for_thermostat": "Wartet auf das Thermostat",
+              "thermostat_own_rule": "Das Thermostat wendet eine eigene Regel an",
+              "no_thermostat": "Kein Thermostat",
+              "thermostat_off": "Thermostat aus",
+              "thermostat_unavailable": "Thermostat nicht verfügbar",
+              "window_open_frost": "Fenster offen: Ventil auf Frostgrenze",
+              "window_open_off": "Fenster offen: Ventil aus",
+              "valve_exercise": "Ventil wird bewegt, damit es nicht festsitzt",
+              "airflow_curve_not_calibrated": "Luftmenge nicht kalibriert",
+              "warming_up": "Warmlauf",
+              "electrical_power_missing": "keine Leistungsmessung",
+              "electrical_power_below_minimum": "Leistung zu gering",
+              "delta_t_below_minimum": "Temperaturhub zu klein",
+              "outlet_temp_not_settled": "Ausblas nicht eingeschwungen",
+              "outlet_temp_silent": "Ausblas seit dem Start ohne Meldung",
+              "fan_rpm_outside_curve": "Lüfterdrehzahl außerhalb der Kennlinie",
+              "raw_cop_out_of_range": "COP unplausibel",
+              "exceeds_carnot_limit": "über der physikalischen Grenze",
+              "setpoint_recently_changed": "Sollwert kürzlich geändert",
+              "boiler_control_not_active": "Thermensteuerung nicht aktiv",
+              "hot_water_recent": "Warmwasser kürzlich",
+              "no_heating_run": "Therme heizt gerade nicht",
+              "rooms_heating_up": "ein Raum heizt mit Zuschlag auf"
+            }
+          },
+          "rest_or_off": {
+            "name": "Ruhen oder aus"
+          },
+          "resting": {
+            "name": "Verdichter ruht"
+          },
+          "latched_setpoint_c": {
+            "name": "Gehaltener Sollwert °C"
+          },
+          "boiler_helps": {
+            "name": "Therme hilft einem Wärmepumpen-Raum"
+          },
+          "decision_cop": {
+            "name": "Verwendeter COP"
+          },
+          "decision_cop_basis": {
+            "name": "COP-Grundlage",
+            "state": {
+              "measured": "Gemessen",
+              "learned": "Gelernt",
+              "legacy": "Alte Tabelle",
+              "prior": "Startkurve",
+              "prior_calibrated": "Startkurve (kalibriert)",
+              "profile": "Gemessen am gleichen Modell"
+            }
+          },
+          "break_even_cop": {
+            "name": "Break-even-COP"
+          },
+          "quick_heat_up_until": {
+            "name": "Schnell aufheizen bis"
+          },
+          "manual_until_ts": {
+            "name": "Von Hand geändert, gilt bis"
+          },
+          "manual_by": {
+            "name": "Von Hand geändert durch",
+            "state": {
+              "person": "Jemand in Home Assistant",
+              "automation": "Eine Automation oder ein Skript",
+              "device": "Am Gerät",
+              "action": "Eine Aktion von Thriftherm"
+            }
+          },
+          "commands_not_carried_out": {
+            "name": "Befehle in Folge, die das Gerät nicht ausgeführt hat"
+          },
+          "unit_key": {
+            "name": "Schlüssel des Geräts"
+          },
+          "unit_name": {
+            "name": "Gerät"
+          },
+          "group": {
+            "name": "Schlüssel des Außengeräts"
+          },
+          "group_name": {
+            "name": "Außengerät"
+          },
+          "rooms": {
+            "name": "Räume"
+          },
+          "heat_cost_eur_kwh": {
+            "name": "Kosten je kWh Wärme (€)"
+          }
+        }
+      },
+      "heat_pump_unit_cop": {
+        "name": "COP für die Entscheidung",
+        "state_attributes": {
+          "basis": {
+            "name": "Grundlage",
+            "state": {
+              "measured": "Gemessen",
+              "learned": "Gelernt",
+              "legacy": "Alte Tabelle",
+              "prior": "Startkurve",
+              "prior_calibrated": "Startkurve (kalibriert)",
+              "profile": "Gemessen am gleichen Modell"
+            }
+          },
+          "raw_sample": {
+            "name": "Rohwert"
+          },
+          "samples": {
+            "name": "Messwerte"
+          },
+          "cycle_cop": {
+            "name": "COP über den letzten Takt"
+          },
+          "gate_reasons": {
+            "name": "Nicht gemessen weil"
+          },
+          "airflow_m3h": {
+            "name": "Luftmenge m³/h"
+          },
+          "duct_factor": {
+            "name": "Schlauchfaktor"
+          },
+          "expected_cop_at_current_outdoor": {
+            "name": "Erwarteter COP bei dieser Außentemperatur"
+          },
+          "expected_cop_basis": {
+            "name": "Grundlage des erwarteten COP",
+            "state": {
+              "measured": "Gemessen",
+              "learned": "Gelernt",
+              "legacy": "Alte Tabelle",
+              "prior": "Startkurve",
+              "prior_calibrated": "Startkurve (kalibriert)",
+              "profile": "Gemessen am gleichen Modell"
+            }
+          },
+          "prior_calibration_factor": {
+            "name": "Kalibrierung der Startkurve"
+          },
+          "cop_map_by_outdoor_temp": {
+            "name": "COP-Kennfeld nach Außentemperatur"
+          },
+          "measured_cop": {
+            "name": "Gemessener COP"
+          }
+        }
+      },
+      "heat_pump_unit_run_state": {
+        "name": "Betriebsstatus",
+        "state": {
+          "unavailable": "Nicht verfügbar",
+          "off": "Aus",
+          "cooling_user": "Kühlen (Nutzer)",
+          "fan_only": "Nur Lüfter",
+          "auto": "Auto",
+          "heating_idle": "Heizen bereit",
+          "heating_warming_up": "Heizen (Warmlauf)",
+          "heating_stable": "Heizen",
+          "defrosting": "Abtauen"
+        },
+        "state_attributes": {
+          "issues": {
+            "name": "Probleme"
           }
         }
       },
@@ -1835,6 +2397,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -1994,6 +2558,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -2213,6 +2779,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -2415,6 +2983,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -2571,6 +3141,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -2786,6 +3358,24 @@
             "name": "Letzte Läufe"
           }
         }
+      },
+      "heat_pump_unit_thermal_power": {
+        "name": "Thermische Leistung"
+      },
+      "heat_pump_unit_electrical_power": {
+        "name": "Elektrische Leistung",
+        "state_attributes": {
+          "source": {
+            "name": "Quelle",
+            "state": {
+              "plug": "Zwischenstecker",
+              "midea_internal": "Eigener Wert der Wärmepumpe"
+            }
+          }
+        }
+      },
+      "heat_pump_unit_measured_cop": {
+        "name": "Gemessener COP"
       }
     },
     "binary_sensor": {
@@ -2904,6 +3494,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -2968,6 +3560,349 @@
             }
           }
         }
+      },
+      "heat_pump_unit_blocked": {
+        "name": "Für Heizen gesperrt",
+        "state_attributes": {
+          "reason": {
+            "name": "Grund",
+            "state": {
+              "cooling_season": "Kühlzeit: Heizung nur Frostschutz",
+              "cooling": "Klimagerät kühlt",
+              "cool_lift": "Raum zu warm: Klimagerät dreht höher",
+              "cool_too_warm_quiet": "Raum zu warm, leise gewählt",
+              "rooms_cool_compressor_rests": "Räume kühl genug, Verdichter ruht",
+              "season_switch_pause": "Umschaltpause Heizen/Kühlen",
+              "season_ended": "Jahreszeit gewechselt: Lauf beendet",
+              "cool_window_open_unit_room": "Fenster im Aufstellraum offen",
+              "cool_floor_reached": "Ein Raum ist an der Kühl-Untergrenze",
+              "cool_no_room": "Kein Raum will Kühle",
+              "cool_schedule_comfort": "Kühlplan: Komfort",
+              "cool_schedule_outside": "Kühlplan: außerhalb",
+              "cool_away": "Abwesend: Kühlen abwesend",
+              "cool_precool": "Vorkühlen",
+              "cool_override": "Kühlziel von Hand",
+              "cool_cheap_power": "Strom ist günstig: tiefer gekühlt",
+              "season_rooms_warm_up": "Räume erwärmen sich ohne Betrieb",
+              "season_rooms_cool_down": "Räume kühlen ohne Betrieb ab",
+              "season_outdoor_mean": "Tagesmittel draußen (zu wenige Räume zeigen etwas)",
+              "season_frost": "Frost in einem Raum: zurück ins Heizen",
+              "season_no_evidence": "Zu wenig Anhaltspunkte: Jahreszeit bleibt",
+              "cool_off": "Wird nicht gekühlt (Betriebsmodus, oder für diesen Raum aus)",
+              "heating_by_hand_in_cooling": "Am Thermostat geheizt: Raum wird nicht gekühlt",
+              "manual_mode_dry": "Entfeuchten von Hand",
+              "frost_in_cooling_season": "Raum meldet Frost in der Kühlzeit",
+              "override": "Übersteuerung von Hand",
+              "mode_off_frost_protection": "Aus (nur Frostschutz)",
+              "mode_away": "Abwesend",
+              "away_preheat": "Vorheizen zur Rückkehr",
+              "away_humidity_guard": "Abwesend, gegen Feuchte angehoben",
+              "schedule_comfort": "Zeitplan: Komfort",
+              "schedule_setback": "Zeitplan: Absenkung",
+              "schedule_preheat": "Vorheizen für den Zeitplan",
+              "bathroom_drying": "Bad trocknen",
+              "joined_boiler_run": "Heizt mit, solange die Therme läuft",
+              "joined_preheat": "Heizt früher vor, solange die Therme läuft",
+              "joined_setback": "Heizt bis zur Absenkung mit, solange die Therme läuft",
+              "heat_pump_cooling": "Wärmepumpe kühlt: Heizkörper auf Absenkung",
+              "drying_active": "Trocknet",
+              "drying_started_humidity_load": "Gestartet: Feuchte nach dem Duschen",
+              "drying_waiting_for_the_shower_to_end": "Wartet: die Feuchte steigt noch (es wird geduscht)",
+              "drying_ended_humidity_normal": "Beendet: Feuchte wieder normal",
+              "drying_ended_timeout": "Beendet: Zeitlimit",
+              "drying_waiting_for_open_window": "Wartet: Fenster öffnen, die Feuchte braucht einen Weg nach draußen",
+              "drying_waiting_for_the_heat_pump": "Wartet: Wärmepumpe nicht verfügbar",
+              "room_demand": "Räume brauchen Wärme",
+              "no_room_needs_boiler": "Kein Raum braucht die Therme",
+              "frost_protection": "Frostschutz",
+              "summer_mode": "Aus (nur Frostschutz)",
+              "safety_fallback": "Sicherheits-Fallback",
+              "boiler_data_unavailable": "Thermendaten fehlen",
+              "waiting_for_room_data": "Warte auf Raumdaten",
+              "hands_off": "Keine Vorgabe",
+              "control_off": "Steuerung aus",
+              "not_configured": "Nicht eingerichtet",
+              "min_state_time": "Mindestzeit im Zustand",
+              "ramp_limit": "Steigt langsam (Anstiegsbegrenzung)",
+              "lockout_hold": "Therme in Sperrzeit: Anstieg wartet",
+              "spread_small": "Spreizung klein",
+              "spread_large": "Spreizung groß",
+              "short_cycling": "Therme taktet",
+              "short_cycling_at_flow_min": "Therme taktet, der Vorlauf steht aber schon am Minimum",
+              "rooms_lagging_at_flow_min": "Ein Raum kommt nicht hin, der Vorlauf steht aber am Minimum: bei Dauer das Minimum anheben",
+              "boiler_limit": "Die Therme taktet auf kleinster Leistung weit unter dem gesendeten Vorlauf: Es wird mehr geschickt, die Heizkurve nicht angehoben",
+              "correction_limit": "Heizkurven-Korrektur an ihrer Grenze (Höhe oder Steigung, je ±10 Grad)",
+              "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
+              "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
+              "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
+              "rooms_slow": "Räume heizen langsam auf",
+              "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
+              "rooms_satisfied": "Räume warm ohne Bedarf",
+              "learning": "Einlernen",
+              "refining": "Verfeinern",
+              "paused": "Wartet auf Heizlauf",
+              "cheaper_than_gas": "Günstiger als die Heizung",
+              "gas_cheaper": "Heizung günstiger",
+              "learning_run": "Lernlauf",
+              "quick_heat_up": "Schnell aufheizen",
+              "mode_midea_only": "Modus: nur Wärmepumpe",
+              "frost_reserve": "Frostschutz: Zentralheizung reicht nicht",
+              "mode_boiler_only": "Modus: nur Therme",
+              "manual_takeover": "Von Hand geändert",
+              "midea_unavailable": "Wärmepumpe nicht verfügbar",
+              "target_reached": "Ziel erreicht",
+              "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
+              "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
+              "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
+              "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
+              "woken_unit_stands": "Gerät steht weiter, ein Raum ist zu kühl: Sollwert dorthin, wo es anläuft",
+              "boiler_fault_hold": "Störung der Therme: vorerst keine neue Freigabe",
+              "relatched_reading_fell": "Eigene Messung gefallen: Sollwert tiefer, zurück zur kleinsten Leistung",
+              "relatched_reading_rose": "Eigene Messung nah an der Selbstabschaltung: Sollwert höher, damit es nicht selbst abschaltet",
+              "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
+              "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
+              "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "no_demand": "Kein Bedarf",
+              "blocked": "Gesperrt",
+              "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
+              "comfort_time_over": "Kein versorgter Raum soll geheizt werden (abwesend, aus oder Fenster offen)",
+              "outdoor_temperature_unknown": "Außentemperatur unbekannt",
+              "outdoor_too_cold": "Draußen zu kalt",
+              "min_run_time": "Mindestlaufzeit",
+              "room_data": "Raumsensoren",
+              "room_data_missing": "Kein versorgter Raum meldet eine Temperatur: die Wärmepumpe ruht oder wird ausgeschaltet",
+              "not_carried_out": "Gerät hat den Befehl nicht ausgeführt, wird wiederholt",
+              "unit_settling": "Wartet, bis das Gerät folgt",
+              "fan_run_on": "Lüfter läuft vor dem Ausschalten nach",
+              "min_off_time": "Mindeststillstand",
+              "rate_limit": "Wartezeit zwischen Befehlen",
+              "unavailable": "Nicht verfügbar",
+              "cooling_user": "Kühlen (Nutzer)",
+              "fan_only": "Nur Lüfter",
+              "auto": "Auto",
+              "heating_idle": "Heizen bereit",
+              "heating_warming_up": "Heizen (Warmlauf)",
+              "heating_stable": "Heizen",
+              "defrosting": "Abtauen",
+              "nominal_circulation_estimate": "Schätzung aus Nenn-Umlaufmenge (±30 %)",
+              "frequent_defrost_cycles": "Häufige Abtauzyklen",
+              "icing_lockout_active": "Vereisungssperre aktiv",
+              "outdoor_coil_iced": "Außenregister vereist",
+              "sustained_inefficiency": "Wärme zu teuer (COP unter Break-even)",
+              "in_sync": "Stimmt überein",
+              "waiting_for_thermostat": "Wartet auf das Thermostat",
+              "thermostat_own_rule": "Das Thermostat wendet eine eigene Regel an",
+              "no_thermostat": "Kein Thermostat",
+              "thermostat_off": "Thermostat aus",
+              "thermostat_unavailable": "Thermostat nicht verfügbar",
+              "window_open_frost": "Fenster offen: Ventil auf Frostgrenze",
+              "window_open_off": "Fenster offen: Ventil aus",
+              "valve_exercise": "Ventil wird bewegt, damit es nicht festsitzt",
+              "airflow_curve_not_calibrated": "Luftmenge nicht kalibriert",
+              "warming_up": "Warmlauf",
+              "electrical_power_missing": "keine Leistungsmessung",
+              "electrical_power_below_minimum": "Leistung zu gering",
+              "delta_t_below_minimum": "Temperaturhub zu klein",
+              "outlet_temp_not_settled": "Ausblas nicht eingeschwungen",
+              "outlet_temp_silent": "Ausblas seit dem Start ohne Meldung",
+              "fan_rpm_outside_curve": "Lüfterdrehzahl außerhalb der Kennlinie",
+              "raw_cop_out_of_range": "COP unplausibel",
+              "exceeds_carnot_limit": "über der physikalischen Grenze",
+              "setpoint_recently_changed": "Sollwert kürzlich geändert",
+              "boiler_control_not_active": "Thermensteuerung nicht aktiv",
+              "hot_water_recent": "Warmwasser kürzlich",
+              "no_heating_run": "Therme heizt gerade nicht",
+              "rooms_heating_up": "ein Raum heizt mit Zuschlag auf"
+            }
+          }
+        }
+      },
+      "heat_pump_unit_defrost_suspected": {
+        "name": "Abtauen oder Vereisung vermutet",
+        "state_attributes": {
+          "kind": {
+            "name": "Art",
+            "state": {
+              "none": "Keine",
+              "persistent": "Vereisung",
+              "cycle": "Abtauzyklus"
+            }
+          },
+          "indicators": {
+            "name": "Anzeichen"
+          },
+          "cycles_last_90min": {
+            "name": "Abtauzyklen in 90 min"
+          },
+          "block_reason": {
+            "name": "Sperre weil",
+            "state": {
+              "cooling_season": "Kühlzeit: Heizung nur Frostschutz",
+              "cooling": "Klimagerät kühlt",
+              "cool_lift": "Raum zu warm: Klimagerät dreht höher",
+              "cool_too_warm_quiet": "Raum zu warm, leise gewählt",
+              "rooms_cool_compressor_rests": "Räume kühl genug, Verdichter ruht",
+              "season_switch_pause": "Umschaltpause Heizen/Kühlen",
+              "season_ended": "Jahreszeit gewechselt: Lauf beendet",
+              "cool_window_open_unit_room": "Fenster im Aufstellraum offen",
+              "cool_floor_reached": "Ein Raum ist an der Kühl-Untergrenze",
+              "cool_no_room": "Kein Raum will Kühle",
+              "cool_schedule_comfort": "Kühlplan: Komfort",
+              "cool_schedule_outside": "Kühlplan: außerhalb",
+              "cool_away": "Abwesend: Kühlen abwesend",
+              "cool_precool": "Vorkühlen",
+              "cool_override": "Kühlziel von Hand",
+              "cool_cheap_power": "Strom ist günstig: tiefer gekühlt",
+              "season_rooms_warm_up": "Räume erwärmen sich ohne Betrieb",
+              "season_rooms_cool_down": "Räume kühlen ohne Betrieb ab",
+              "season_outdoor_mean": "Tagesmittel draußen (zu wenige Räume zeigen etwas)",
+              "season_frost": "Frost in einem Raum: zurück ins Heizen",
+              "season_no_evidence": "Zu wenig Anhaltspunkte: Jahreszeit bleibt",
+              "cool_off": "Wird nicht gekühlt (Betriebsmodus, oder für diesen Raum aus)",
+              "heating_by_hand_in_cooling": "Am Thermostat geheizt: Raum wird nicht gekühlt",
+              "manual_mode_dry": "Entfeuchten von Hand",
+              "frost_in_cooling_season": "Raum meldet Frost in der Kühlzeit",
+              "override": "Übersteuerung von Hand",
+              "mode_off_frost_protection": "Aus (nur Frostschutz)",
+              "mode_away": "Abwesend",
+              "away_preheat": "Vorheizen zur Rückkehr",
+              "away_humidity_guard": "Abwesend, gegen Feuchte angehoben",
+              "schedule_comfort": "Zeitplan: Komfort",
+              "schedule_setback": "Zeitplan: Absenkung",
+              "schedule_preheat": "Vorheizen für den Zeitplan",
+              "bathroom_drying": "Bad trocknen",
+              "joined_boiler_run": "Heizt mit, solange die Therme läuft",
+              "joined_preheat": "Heizt früher vor, solange die Therme läuft",
+              "joined_setback": "Heizt bis zur Absenkung mit, solange die Therme läuft",
+              "heat_pump_cooling": "Wärmepumpe kühlt: Heizkörper auf Absenkung",
+              "drying_active": "Trocknet",
+              "drying_started_humidity_load": "Gestartet: Feuchte nach dem Duschen",
+              "drying_waiting_for_the_shower_to_end": "Wartet: die Feuchte steigt noch (es wird geduscht)",
+              "drying_ended_humidity_normal": "Beendet: Feuchte wieder normal",
+              "drying_ended_timeout": "Beendet: Zeitlimit",
+              "drying_waiting_for_open_window": "Wartet: Fenster öffnen, die Feuchte braucht einen Weg nach draußen",
+              "drying_waiting_for_the_heat_pump": "Wartet: Wärmepumpe nicht verfügbar",
+              "room_demand": "Räume brauchen Wärme",
+              "no_room_needs_boiler": "Kein Raum braucht die Therme",
+              "frost_protection": "Frostschutz",
+              "summer_mode": "Aus (nur Frostschutz)",
+              "safety_fallback": "Sicherheits-Fallback",
+              "boiler_data_unavailable": "Thermendaten fehlen",
+              "waiting_for_room_data": "Warte auf Raumdaten",
+              "hands_off": "Keine Vorgabe",
+              "control_off": "Steuerung aus",
+              "not_configured": "Nicht eingerichtet",
+              "min_state_time": "Mindestzeit im Zustand",
+              "ramp_limit": "Steigt langsam (Anstiegsbegrenzung)",
+              "lockout_hold": "Therme in Sperrzeit: Anstieg wartet",
+              "spread_small": "Spreizung klein",
+              "spread_large": "Spreizung groß",
+              "short_cycling": "Therme taktet",
+              "short_cycling_at_flow_min": "Therme taktet, der Vorlauf steht aber schon am Minimum",
+              "rooms_lagging_at_flow_min": "Ein Raum kommt nicht hin, der Vorlauf steht aber am Minimum: bei Dauer das Minimum anheben",
+              "boiler_limit": "Die Therme taktet auf kleinster Leistung weit unter dem gesendeten Vorlauf: Es wird mehr geschickt, die Heizkurve nicht angehoben",
+              "correction_limit": "Heizkurven-Korrektur an ihrer Grenze (Höhe oder Steigung, je ±10 Grad)",
+              "flow_no_help": "Mehr Vorlauf hat diesem Raum nicht geholfen (Heizkörper, Ventil oder kurze Brennerläufe): Schritt zurückgenommen, einen Tag lang kein weiterer",
+              "flow_less_trial": "Mehr Vorlauf hat diesem Raum nicht geholfen: Versuch mit weniger",
+              "flow_less_hurt": "Weniger Vorlauf hat diesem Raum geschadet: Schritt zurückgenommen, einen Tag lang keiner nach unten",
+              "brisk_calls": "Räume kamen zügig ans Ziel: die Heizkurve geht einen Schritt herunter",
+              "probe": "Der Raum hat sein Ziel einen Tag lang gehalten: etwas weniger Vorlauf wird versucht",
+              "probe_hold_slope": "Wo der Raum bei zwei Wetterlagen gerade noch hielt, bestimmt die Steigung seiner Heizkurve",
+              "balancing_run": "Abgleich-Lauf",
+              "rooms_lagging_at_flow_max": "Ein Raum kommt nicht hin, obwohl der Vorlauf am Höchstwert steht: sein Heizkörper ist zu klein oder etwas bremst ihn",
+              "rooms_slow": "Räume heizen langsam auf",
+              "rooms_lagging": "Therme taktet und ein Raum erreicht sein Soll nicht",
+              "rooms_satisfied": "Räume warm ohne Bedarf",
+              "learning": "Einlernen",
+              "refining": "Verfeinern",
+              "paused": "Wartet auf Heizlauf",
+              "cheaper_than_gas": "Günstiger als die Heizung",
+              "gas_cheaper": "Heizung günstiger",
+              "learning_run": "Lernlauf",
+              "quick_heat_up": "Schnell aufheizen",
+              "mode_midea_only": "Modus: nur Wärmepumpe",
+              "frost_reserve": "Frostschutz: Zentralheizung reicht nicht",
+              "mode_boiler_only": "Modus: nur Therme",
+              "manual_takeover": "Von Hand geändert",
+              "midea_unavailable": "Wärmepumpe nicht verfügbar",
+              "target_reached": "Ziel erreicht",
+              "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
+              "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
+              "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
+              "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
+              "woken_unit_stands": "Gerät steht weiter, ein Raum ist zu kühl: Sollwert dorthin, wo es anläuft",
+              "boiler_fault_hold": "Störung der Therme: vorerst keine neue Freigabe",
+              "relatched_reading_fell": "Eigene Messung gefallen: Sollwert tiefer, zurück zur kleinsten Leistung",
+              "relatched_reading_rose": "Eigene Messung nah an der Selbstabschaltung: Sollwert höher, damit es nicht selbst abschaltet",
+              "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
+              "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
+              "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "no_demand": "Kein Bedarf",
+              "blocked": "Gesperrt",
+              "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
+              "comfort_time_over": "Kein versorgter Raum soll geheizt werden (abwesend, aus oder Fenster offen)",
+              "outdoor_temperature_unknown": "Außentemperatur unbekannt",
+              "outdoor_too_cold": "Draußen zu kalt",
+              "min_run_time": "Mindestlaufzeit",
+              "room_data": "Raumsensoren",
+              "room_data_missing": "Kein versorgter Raum meldet eine Temperatur: die Wärmepumpe ruht oder wird ausgeschaltet",
+              "not_carried_out": "Gerät hat den Befehl nicht ausgeführt, wird wiederholt",
+              "unit_settling": "Wartet, bis das Gerät folgt",
+              "fan_run_on": "Lüfter läuft vor dem Ausschalten nach",
+              "min_off_time": "Mindeststillstand",
+              "rate_limit": "Wartezeit zwischen Befehlen",
+              "unavailable": "Nicht verfügbar",
+              "cooling_user": "Kühlen (Nutzer)",
+              "fan_only": "Nur Lüfter",
+              "auto": "Auto",
+              "heating_idle": "Heizen bereit",
+              "heating_warming_up": "Heizen (Warmlauf)",
+              "heating_stable": "Heizen",
+              "defrosting": "Abtauen",
+              "nominal_circulation_estimate": "Schätzung aus Nenn-Umlaufmenge (±30 %)",
+              "frequent_defrost_cycles": "Häufige Abtauzyklen",
+              "icing_lockout_active": "Vereisungssperre aktiv",
+              "outdoor_coil_iced": "Außenregister vereist",
+              "sustained_inefficiency": "Wärme zu teuer (COP unter Break-even)",
+              "in_sync": "Stimmt überein",
+              "waiting_for_thermostat": "Wartet auf das Thermostat",
+              "thermostat_own_rule": "Das Thermostat wendet eine eigene Regel an",
+              "no_thermostat": "Kein Thermostat",
+              "thermostat_off": "Thermostat aus",
+              "thermostat_unavailable": "Thermostat nicht verfügbar",
+              "window_open_frost": "Fenster offen: Ventil auf Frostgrenze",
+              "window_open_off": "Fenster offen: Ventil aus",
+              "valve_exercise": "Ventil wird bewegt, damit es nicht festsitzt",
+              "airflow_curve_not_calibrated": "Luftmenge nicht kalibriert",
+              "warming_up": "Warmlauf",
+              "electrical_power_missing": "keine Leistungsmessung",
+              "electrical_power_below_minimum": "Leistung zu gering",
+              "delta_t_below_minimum": "Temperaturhub zu klein",
+              "outlet_temp_not_settled": "Ausblas nicht eingeschwungen",
+              "outlet_temp_silent": "Ausblas seit dem Start ohne Meldung",
+              "fan_rpm_outside_curve": "Lüfterdrehzahl außerhalb der Kennlinie",
+              "raw_cop_out_of_range": "COP unplausibel",
+              "exceeds_carnot_limit": "über der physikalischen Grenze",
+              "setpoint_recently_changed": "Sollwert kürzlich geändert",
+              "boiler_control_not_active": "Thermensteuerung nicht aktiv",
+              "hot_water_recent": "Warmwasser kürzlich",
+              "no_heating_run": "Therme heizt gerade nicht",
+              "rooms_heating_up": "ein Raum heizt mit Zuschlag auf"
+            }
+          }
+        }
+      },
+      "heat_pump_unit_heating_available": {
+        "name": "Für Heizen verfügbar"
       },
       "midea_heating_available": {
         "name": "Wärmepumpe für Heizen verfügbar"
@@ -3098,6 +4033,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -3273,6 +4210,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -3526,6 +4465,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -3733,6 +4674,8 @@
               "midea_unavailable": "Wärmepumpe nicht verfügbar",
               "target_reached": "Ziel erreicht",
               "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+              "off_long_pause": "Lange Pause: aus statt ruhen",
+              "cannot_heat": "Kann nicht heizen",
               "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
               "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
               "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -3905,7 +4848,11 @@
     },
     "airflow_not_calibrated": {
       "title": "Luftmenge der Wärmepumpe nicht kalibriert",
-      "description": "Ohne die Kennlinie Drehzahl → m³/h lässt sich keine Wärmeleistung und damit kein COP berechnen. Der Kostenvergleich läuft solange auf den Werten aus dem Datenblatt. Die Kennlinie steht in den Optionen unter Wärmepumpe."
+      "description": "Ohne die Kennlinie Drehzahl → m³/h lässt sich keine Wärmeleistung und damit kein COP berechnen. Der Kostenvergleich läuft solange auf den Werten aus dem Datenblatt. Die Kennlinie steht in den Optionen unter Klimageräte."
+    },
+    "airflow_not_calibrated_unit": {
+      "title": "{unit}: Luftmenge nicht kalibriert",
+      "description": "Ohne die Kennlinie Drehzahl → m³/h von {unit} lässt sich keine Wärmeleistung und damit kein COP berechnen. Der Kostenvergleich läuft solange auf den Werten aus dem Datenblatt. Die Kennlinie steht in den Optionen unter Klimageräte."
     },
     "boiler_overheated": {
       "title": "Vorlauf der Therme über 100 °C",
@@ -3926,6 +4873,10 @@
     "heat_stays_in_the_room": {
       "title": "Wärmepumpe versorgt Räume ohne Schläuche",
       "description": "Eingetragen ist, dass die Wärmepumpe {rooms} versorgt. Ein Schlauchfaktor ist aber nicht gesetzt (1,0 = ohne Schläuche), also bleibt die warme Luft im Aufstellraum. Solange das so ist, heizt ein Lauf für diese Räume den falschen Raum. Entweder Schläuche montieren und den Faktor in den Optionen eintragen, oder das Häkchen bei diesen Räumen entfernen."
+    },
+    "heat_stays_in_the_room_unit": {
+      "title": "{unit} versorgt Räume ohne Schläuche",
+      "description": "Eingetragen ist, dass {unit} {rooms} versorgt. Ein Schlauchfaktor ist aber nicht gesetzt (1,0 = ohne Schläuche), also bleibt die warme Luft im Aufstellraum. Solange das so ist, heizt ein Lauf für diese Räume den falschen Raum. Entweder Schläuche montieren und den Faktor in den Optionen eintragen, oder das Häkchen bei diesen Räumen entfernen."
     },
     "thermostat_silent": {
       "title": "{room}: Heizkörperthermostat antwortet nicht",
@@ -3978,6 +4929,10 @@
     "heat_pump_unavailable_only_source": {
       "title": "Die Wärmepumpe ist weg, und sonst heizt nichts",
       "description": "Die Wärmepumpe ist seit einer halben Stunde in Home Assistant nicht erreichbar, und sonst heizt nichts: Der Betriebsmodus lässt die Therme gesperrt, oder es gibt keine andere Wärmequelle. Die Räume kühlen aus. Prüfe das Gerät und seine Integration oder wähle einen Betriebsmodus, in dem Therme oder Zentralheizung helfen."
+    },
+    "heat_pump_unit_unavailable_only_source": {
+      "title": "{unit} ist weg, und sonst heizt nichts",
+      "description": "{unit} ist seit einer halben Stunde in Home Assistant nicht erreichbar, und sonst heizt nichts in seinen Räumen: Der Betriebsmodus lässt die Therme gesperrt, oder es gibt keine andere Wärmequelle. Die Räume kühlen aus. Prüfe das Gerät und seine Integration oder wähle einen Betriebsmodus, in dem Therme oder Zentralheizung helfen."
     },
     "evaluation_failing": {
       "title": "Thriftherm kann nicht auswerten: nichts wird gesteuert",

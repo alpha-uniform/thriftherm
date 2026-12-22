@@ -47,7 +47,7 @@ from .coordinator import ThrifthermConfigEntry, ThrifthermCoordinator
 from .engines import gas_split, heat_call
 from .engines import balancing_run
 from .engines.boiler_learning import PHASE_LEARNING, PHASE_PAUSED, PHASE_REFINING
-from .entity import DescribedEntity, ThrifthermEntity, is_wanted
+from .entity import DescribedEntity, ThrifthermEntity, UnitEntity, is_wanted
 
 Data = dict[str, Any]
 
@@ -112,7 +112,7 @@ def _boiler_attrs(d: Data) -> dict[str, Any]:
 
 def _command_attrs(d: Data) -> dict[str, Any]:
     c = d["midea_command"]
-    return {
+    attrs = {
         "control_mode": d.get("control_mode"),
         "commands_sent": d.get("control_mode") == CTRL_ACTIVE,
         # which rooms this heat pump is supposed to serve, and where it stands
@@ -133,9 +133,42 @@ def _command_attrs(d: Data) -> dict[str, Any]:
         "boiler_helps": not c.delivers,  # a served room lags: the boiler adds the peak, the unit stays at its least speed
         "decision_cop": d.get("decision_cop"),
         "decision_cop_basis": d.get("decision_cop_basis"),
-        "break_even_cop": d["econ"].break_even_cop,
+        "break_even_cop": getattr(d.get("econ"), "break_even_cop", None),
         "quick_heat_up_until": d.get("boosts"),
         "recent_commands": d.get("command_log"),
+    }
+    if d.get("midea_rest_or_off"):  # preview "off instead of resting": only while it is switched on
+        attrs["rest_or_off"] = d["midea_rest_or_off"]
+    if d.get("midea_unit_name"):  # named only beside further units: with one the attributes are as ever
+        attrs["unit_name"] = d["midea_unit_name"]
+    return attrs
+
+
+def _unit_command_attrs(d: Data, unit: dict[str, Any]) -> dict[str, Any]:
+    """A further unit's command as the first one's sensor tells it, with what names the unit and its group."""
+    attrs = _command_attrs(
+        {
+            "control_mode": d.get("control_mode"),
+            "midea_command": unit["command"],
+            "midea_rooms": unit["rooms"],
+            "resting": unit["resting"],
+            "latched_setpoint_c": unit["latched_setpoint_c"],
+            "decision_cop": unit["decision_cop"],
+            "decision_cop_basis": unit["decision_cop_basis"],
+            "econ": unit["econ"],
+            "boosts": d.get("boosts"),
+            "midea_rest_or_off": unit.get("rest_or_off"),
+        }
+    )
+    del attrs["installed_in_room"], attrs["recent_commands"]  # the first unit's: where it stands, what was sent to it
+    return {
+        **attrs,
+        "unit_name": unit["name"],
+        # what the card names its cost line with: the first one's is a sensor of its own
+        "heat_cost_eur_kwh": getattr(unit["econ"], "heat_pump_cost_per_kwh_thermal", None),
+        "group": unit["group"],
+        "group_name": unit["group_name"],
+        "rooms": list(unit["rooms"]),
     }
 
 
@@ -649,6 +682,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ThrifthermConfigEntry, a
         entities.extend(DescribedSensor(coordinator, d, room.key) for d in ROOM_SENSORS if is_wanted(coordinator, d, room))
         if room.climate_entity:
             entities.append(ThermostatPlanSensor(coordinator, room.key))
+    for unit in coordinator.builder.heat_pump_units[1:]:  # the further air conditioners: each its own device
+        entities.extend((HeatPumpUnitCommandSensor(coordinator, unit.key), HeatPumpUnitCopSensor(coordinator, unit.key)))
+        entities.append(HeatPumpUnitRunStateSensor(coordinator, unit.key))
+        entities.extend(HeatPumpUnitValueSensor(coordinator, unit.key, kind) for kind in UNIT_VALUES)
     async_add_entities(entities)
 
 
@@ -663,6 +700,118 @@ class DescribedSensor(DescribedEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         return self._value()
+
+
+class HeatPumpUnitCommandSensor(UnitEntity, SensorEntity):
+    """What the integration hands to a further air conditioner (an indoor unit after the first)."""
+
+    _attr_translation_key = "heat_pump_unit_command"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = HEAT_PUMP_PLANS
+    _attr_icon = "mdi:heat-pump-outline"
+    _unrecorded_attributes = frozenset({"reasons"})
+
+    def __init__(self, coordinator: ThrifthermCoordinator, unit_key: str) -> None:
+        super().__init__(coordinator, "command", unit_key)
+
+    @property
+    def native_value(self) -> Any:
+        unit = self.unit
+        return None if unit is None or unit["command"] is None else unit["command"].plan
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        unit = self.unit
+        if unit is None or unit["command"] is None:
+            return None
+        return {"unit_key": self._unit_key, **_unit_command_attrs(self.coordinator.data, unit)}
+
+
+class HeatPumpUnitRunStateSensor(UnitEntity, SensorEntity):
+    """What a further unit is doing, as the first one's run state sensor tells it."""
+
+    _attr_translation_key = "heat_pump_unit_run_state"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = HEAT_PUMP_RUN_STATES
+    _attr_icon = "mdi:air-conditioner"
+
+    def __init__(self, coordinator: ThrifthermCoordinator, unit_key: str) -> None:
+        super().__init__(coordinator, "run_state", unit_key)
+
+    @property
+    def native_value(self) -> Any:
+        unit = self.unit
+        return None if unit is None else unit["result"].run_state
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        unit = self.unit
+        return None if unit is None else {"issues": list(unit["result"].issues)}
+
+
+class HeatPumpUnitCopSensor(UnitEntity, SensorEntity):
+    """The COP the decision of a further unit's group goes by (its curve with the correction, or measured)."""
+
+    _attr_translation_key = "heat_pump_unit_cop"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 2
+    _attr_icon = "mdi:heat-pump"
+    _unrecorded_attributes = frozenset({"cop_map_by_outdoor_temp"})
+
+    def __init__(self, coordinator: ThrifthermCoordinator, unit_key: str) -> None:
+        super().__init__(coordinator, "cop", unit_key)
+
+    @property
+    def native_value(self) -> Any:
+        unit = self.unit
+        return None if unit is None else unit["decision_cop"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        unit = self.unit
+        if unit is None:
+            return None
+        power = {"group_power_w": unit["group_power_w"]} if "group_power_w" in unit else {}
+        # where it is measured: what the first one's sensor tells, and the measurement of this moment
+        measured = {**_cop_attrs(unit), "measured_cop": unit["cop"].value} if unit["measured"] else {}
+        return {"basis": unit["decision_cop_basis"], **measured, **power}
+
+
+# What the first air conditioner has sensors for, for each further one: kind -> (device class, unit, value)
+UNIT_VALUES: dict[str, tuple[SensorDeviceClass | None, str | None, Callable[[dict[str, Any]], float | None]]] = {
+    "thermal_power": (SensorDeviceClass.POWER, UnitOfPower.WATT, lambda unit: unit["cop"].thermal_power_w),
+    "electrical_power": (SensorDeviceClass.POWER, UnitOfPower.WATT, lambda unit: unit["result"].electrical_power_w),
+    "measured_cop": (None, None, lambda unit: unit["cop"].value),
+}
+
+
+class HeatPumpUnitValueSensor(UnitEntity, SensorEntity):
+    """Thermal power, electrical power or measured COP of a further air conditioner; unknown where it is not measured."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: ThrifthermCoordinator, unit_key: str, kind: str) -> None:
+        self._kind = kind  # before the entity id is made of the translation key
+        self._attr_translation_key = f"heat_pump_unit_{kind}"
+        device_class, unit_of_measurement, _ = UNIT_VALUES[kind]
+        self._attr_device_class = device_class
+        self._attr_native_unit_of_measurement = unit_of_measurement
+        if kind == "measured_cop":
+            self._attr_suggested_display_precision = 2
+            self._attr_icon = "mdi:heat-pump"
+        super().__init__(coordinator, kind, unit_key)
+
+    @property
+    def native_value(self) -> Any:
+        unit = self.unit
+        return None if unit is None else UNIT_VALUES[self._kind][2](unit)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        unit = self.unit
+        if unit is None or self._kind != "electrical_power":
+            return None
+        return {"source": unit["result"].electrical_power_source}
 
 
 class ThermostatPlanSensor(ThrifthermEntity, SensorEntity):

@@ -181,6 +181,14 @@ CONF_HEAT_PUMP_INTAKE_TEMP: Final = "midea_intake_temp"
 CONF_HEAT_PUMP_INTAKE_RH: Final = "midea_intake_rh"
 CONF_HEAT_PUMP_OUTLET_TEMP: Final = "midea_outlet_temp"
 CONF_HEAT_PUMP_AIRFLOW_CURVE: Final = "midea_airflow_curve"
+# Further heat pumps (docs/PHASE14_HEAT_PUMP_GROUPS.md): the first group (outdoor unit) and the first unit (indoor unit) are
+# "1" and come from the flat midea_* keys above; these lists hold the FURTHER ones, read by adapters/config.heat_pump_layout.
+# A unit row: key, name, climate, group (the key of the group it belongs to). A group row: key, name, and the COP profile,
+# the COP correction and the least outdoor temperature of the group (the same keys as the flat ones; a missing value is
+# the default, and for the least outdoor temperature the first group's).
+CONF_HEAT_PUMP_UNITS: Final = "heat_pump_units"
+CONF_HEAT_PUMP_GROUPS: Final = "heat_pump_groups"
+FIRST_HEAT_PUMP_KEY: Final = "1"  # the key of the first group and of the first unit
 
 # ---------------------------------------------------------------------------
 # Config keys – outdoor
@@ -215,6 +223,7 @@ VALVE_CONTROL_SETPOINT: Final = "setpoint"
 CONF_ROOM_LEAD_K: Final = "thermostat_lead_k"
 CONF_ROOM_SLOW_HEAT_UP: Final = "slow_heat_up"  # it may heat up slowly, never driving the flow (plan Abgleich §6a)
 CONF_ROOM_HEAT_PUMP: Final = "served_by_midea"
+CONF_ROOM_HEAT_PUMP_UNIT: Final = "heat_pump_unit"  # the key of the unit that serves the room; missing: the first
 CONF_ROOM_GAIN_SENSORS: Final = "internal_gain_sensors"
 CONF_ROOM_COMFORT_TEMP: Final = "comfort_temp"
 CONF_ROOM_SETBACK_TEMP: Final = "setback_temp"
@@ -266,7 +275,11 @@ CONF_COP_OUTLET_MAX_AGE_MIN: Final = "cop_outlet_max_age_min"
 CONF_COP_INTAKE_MAX_AGE_MIN: Final = "cop_intake_max_age_min"
 CONF_HEAT_PUMP_DUCT_FACTOR: Final = "midea_duct_factor"
 CONF_HEAT_PUMP_COP_PROFILE: Final = "heat_pump_cop_profile"  # engines/cop_profiles.py
+CONF_HEAT_PUMP_COP_CORRECTION: Final = "heat_pump_cop_correction_pct"  # shifts the estimate, never what the unit measured
 CONF_HEAT_PUMP_ROOM: Final = "midea_room"  # room the unit itself stands in
+# what the user calls the first indoor unit and the first outdoor unit; empty: the friendly name of the climate entity
+CONF_HEAT_PUMP_NAME: Final = "midea_name"
+CONF_HEAT_PUMP_GROUP_NAME: Final = "midea_group_name"
 CONF_COP_SETTLE_MAX_K_PER_MIN: Final = "cop_settle_max_k_per_min"
 CONF_ICING_BLOCK_MIN: Final = "icing_block_min"
 CONF_DEFROST_COIL_RISE_K: Final = "defrost_coil_rise_k"
@@ -313,6 +326,9 @@ DEFAULT_HEATING_SEASON_FROM_C: Final = 14.0
 DEFAULT_COOLING_SEASON_VETO_C: Final = 12.0
 CHEAP_POWER_DOMAINS: Final = ["binary_sensor", "input_boolean", "switch"]
 CONF_HEAT_PUMP_FAN_STAGE: Final = "heat_pump_fan_stage"  # its fan stage in normal operation
+# preview (#17): switch off instead of resting when the pause will be long, and what a rest draws (empty: learned)
+CONF_HEAT_PUMP_OFF_BY_FORECAST: Final = "heat_pump_off_by_forecast"
+CONF_HEAT_PUMP_REST_DRAW: Final = "heat_pump_rest_draw_w"
 CONF_ROOM_ALLOW_ACTIVE: Final = "room_allow_active_control"
 CONF_ROOM_ECHO_FILTER: Final = "room_echo_filter"  # ignore late radio echoes of Better Thermostat
 
@@ -342,6 +358,8 @@ DEFAULT_COP_OUTLET_MAX_AGE_MIN: Final = 60
 DEFAULT_COP_INTAKE_MAX_AGE_MIN: Final = 180
 DEFAULT_HEAT_PUMP_DUCT_FACTOR: Final = 1.0
 DEFAULT_HEAT_PUMP_COP_PROFILE: Final = "none"
+DEFAULT_HEAT_PUMP_COP_CORRECTION: Final = 0
+HEAT_PUMP_COP_CORRECTION_MAX: Final = 40.0  # percent, either way
 DEFAULT_COP_SETTLE_MAX_K_PER_MIN: Final = 0.5
 DEFAULT_ICING_BLOCK_MIN: Final = 120
 DEFAULT_DEFROST_COIL_RISE_K: Final = 5.0

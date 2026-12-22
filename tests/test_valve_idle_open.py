@@ -643,3 +643,114 @@ def test_the_controllers_opening_after_a_restart_goes_out_once():
     mem = _stop(shown, mem)
     plan, mem = vp.plan(view(**shown), mem, room_c=21.0, room_fresh=True, now_ts=NOW + 10 * MIN, opening=100.0)
     assert [(w.entity_id, w.value) for w in plan.writes] == [(CLOSING, 100.0), (OPENING, 100.0)]
+
+
+# --- a valve left fully closed (issue #18): opening 0 and closing 100 are a pair as well ------------------------------
+
+
+@pytest.mark.parametrize(("opening", "closing"), [(30.0, 70.0), (1.0, 99.0), (0.0, 100.0)])
+def test_a_pair_is_opened_fully_however_far_it_was_left_closed(opening, closing):
+    shown = {"opening_shown": opening, "closing_shown": closing}
+    _, mem = _run(shown, ValveMemory(), NOW)
+    assert shown == {"opening_shown": 100.0, "closing_shown": 100.0}
+    assert mem.opening_left == opening and mem.opening_before is None and mem.pair_checked
+    sent, mem = _run(shown, mem, NOW + MIN)
+    assert sent == {} and ValveMemory.from_storage(mem.to_storage()) == mem
+
+
+def test_a_trvzbt_left_fully_closed_is_opened():
+    """Its position at rest 0 (shut) with an opening of 0."""
+    caps = replace(_caps("idle_valve_position"), opening="number.ventil_heating_valve_position")
+    sent, mem = _plan(view(caps=caps, opening_shown=0.0, closing_shown=0.0), ValveMemory())
+    assert sent == {caps.opening: 100.0} and mem.opening_left == 0.0
+
+
+def test_a_valve_left_fully_closed_is_opened_once_and_the_write_goes_out_again_if_lost():
+    left = view(opening_shown=0.0, closing_shown=100.0)
+    sent, mem = _plan(left, ValveMemory())
+    assert sent == {OPENING: 100.0}
+    sent, mem = _plan(left, mem, NOW + MIN)
+    assert sent == {}
+    sent, mem = _plan(left, mem, NOW + 6 * MIN)
+    assert sent == {OPENING: 100.0}
+
+
+def test_only_a_known_valve_left_fully_closed_is_opened():
+    sent, mem = _plan(view(quirks=valve_caps.ValveQuirks(), opening_shown=0.0, closing_shown=100.0), ValveMemory())
+    assert sent == {} and not mem.pair_checked
+
+
+def test_an_opening_not_known_yet_is_looked_at_once_it_is():
+    sent, mem = _plan(view(opening_shown=None, closing_shown=100.0), ValveMemory())
+    assert sent == {} and not mem.pair_checked
+    sent, mem = _plan(view(opening_shown=0.0, closing_shown=100.0), mem, NOW + MIN)
+    assert sent == {OPENING: 100.0}
+
+
+@pytest.mark.parametrize("opening", [100.0, 60.0])
+def test_a_zero_set_after_the_valve_was_looked_at_is_the_persons(opening):
+    shown = {"opening_shown": opening, "closing_shown": 100.0}
+    sent, mem = _run(shown, ValveMemory(), NOW)
+    assert sent == {} and mem.pair_checked
+    shown.update(opening_shown=0.0)
+    mem = ValveMemory.from_storage(mem.to_storage())
+    sent, mem = _run(shown, mem, NOW + 10 * MIN)
+    assert sent == {} and shown["opening_shown"] == 0.0
+
+
+def test_a_zero_set_after_a_valve_was_taken_over_not_shutting_is_the_persons():
+    shown, mem = _taken_over()
+    shown.update(opening_shown=0.0)
+    sent, mem = _run(shown, mem, NOW + 10 * MIN)
+    assert sent == {} and shown["opening_shown"] == 0.0
+
+
+# what 0.9.7 had stored for a valve left at 0 / 100: seen shut, the opening never looked at
+STUCK = {"closing_ts": NOW - 60 * MIN, "closing_seen": True, "given_back": []}
+
+
+def test_a_memory_of_before_opens_a_valve_left_fully_closed_once():
+    shown = {"opening_shown": 0.0, "closing_shown": 100.0}
+    sent, mem = _run(shown, ValveMemory.from_storage(dict(STUCK)), NOW)
+    assert sent == {OPENING: 100.0} and mem.opening_left == 0.0 and mem.pair_checked
+    sent, mem = _run(shown, mem, NOW + MIN)
+    assert sent == {}
+    shown.update(opening_shown=0.0)  # by hand
+    mem = ValveMemory.from_storage(mem.to_storage())
+    sent, mem = _run(shown, mem, NOW + 10 * MIN)
+    assert sent == {} and shown["opening_shown"] == 0.0
+
+
+def test_a_memory_of_before_whose_opening_was_reset_already_leaves_a_zero_alone():
+    shown = {"opening_shown": 0.0, "closing_shown": 100.0}
+    sent, _ = _run(shown, ValveMemory.from_storage({**STUCK, "opening_left": 30.0}), NOW)
+    assert sent == {}
+
+
+def test_going_thriftherm_gives_a_valve_its_zero_back_and_opens_it_again_after():
+    shown = {"opening_shown": 0.0, "closing_shown": 100.0}
+    _, mem = _run(shown, ValveMemory(), NOW)
+    _, mem = _run(shown, mem, NOW + MIN)
+    assert _given_back(shown, mem) == {OPENING: 0.0}
+    mem = _stop(shown, mem)
+    assert shown == {"opening_shown": 0.0, "closing_shown": 100.0}
+    sent, mem = _run(shown, mem, NOW + 10 * MIN)
+    assert sent == {OPENING: 100.0}
+
+
+def test_a_memory_of_before_that_set_the_closing_itself_leaves_a_zero_alone():
+    """0.9.7 looked for the pair when it set the closing: a 0 on the valve since is a person's."""
+    shown = {"opening_shown": 0.0, "closing_shown": 100.0}
+    older = {**STUCK, "closing_before": 70.0}
+    sent, mem = _run(shown, ValveMemory.from_storage(older), NOW)
+    assert sent == {} and shown["opening_shown"] == 0.0 and mem.opening_left is None
+
+
+def test_a_reset_lost_is_still_pending_after_the_opening_was_unknown():
+    left = view(opening_shown=0.0, closing_shown=100.0)
+    sent, mem = _plan(left, ValveMemory())
+    assert sent == {OPENING: 100.0}  # lost
+    sent, mem = _plan(view(opening_shown=None, closing_shown=100.0), mem, NOW + 6 * MIN)
+    assert sent == {} and mem.opening_reset_ts == NOW
+    sent, mem = _plan(left, ValveMemory.from_storage(mem.to_storage()), NOW + 7 * MIN)
+    assert sent == {OPENING: 100.0}

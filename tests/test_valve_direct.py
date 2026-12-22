@@ -1349,3 +1349,50 @@ async def test_leaving_active_room_control_hands_the_valves_back_after_the_cycle
     await cycle
     await hass.async_block_till_done()
     assert [c.data["option"] for c in calls["select"]] == ["local_temperature"]
+
+
+async def test_a_valve_left_fully_closed_is_opened_once_after_the_update(hass, freezer) -> None:
+    """Issue #18: opening 0 / closing 100 as Better Thermostat left it, the memory of 0.9.7 having seen it shut."""
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.thriftherm.engines.valve_plan import ValveMemory
+
+    from .test_hand import _cycle
+
+    coordinator, _, calls = await _direct(hass, freezer)
+    registry = er.async_get(hass)
+    device_id = registry.async_get("climate.bath").device_id
+    for key, state in (("valve_opening_degree", "0"), ("valve_closing_degree", "100")):
+        registry.async_get_or_create("number", "mqtt", f"trv_bath_{key}", suggested_object_id=f"bath_{key}",
+                                     device_id=device_id)
+        hass.states.async_set(f"number.bath_{key}", state, {"unit_of_measurement": "%"})
+    coordinator.valve_ctrl_memory["climate.bath"] = ValveMemory(closing_ts=1.0, closing_seen=True)
+
+    def openings():
+        return [c.data["value"] for c in calls["number"] if c.data["entity_id"] == "number.bath_valve_opening_degree"]
+
+    await _cycle(hass, coordinator, freezer, 60)
+    assert openings() == [100.0]
+    hass.states.async_set("number.bath_valve_opening_degree", "100", {"unit_of_measurement": "%"})
+    await _cycle(hass, coordinator, freezer, 60)
+    mem = coordinator.valve_ctrl_memory["climate.bath"]
+    assert openings() == [100.0] and mem.pair_checked and mem.opening_left == 0.0
+
+
+async def test_a_valve_off_for_the_window_beside_two_air_conditioners_does_not_end_the_cycle(hass, freezer) -> None:
+    """A second air conditioner is named in the cycle's result: the loop over the valves must not take the run's name."""
+    from homeassistant.components.climate import HVACMode
+
+    from .test_hand import _cycle
+
+    units = [{"key": "2", "name": "Second", "climate": "climate.second", "group": "1"}]
+    hass.states.async_set("climate.second", "off", {"temperature": 18, "hvac_modes": ["off", "heat"]})
+    coordinator, bath, _ = await _direct(hass, freezer, heat_pump_units=units)
+    hass.states.async_set("binary_sensor.bath_window", "on")
+    await _cycle(hass, coordinator, freezer, 60)
+    await _cycle(hass, coordinator, freezer, 15 * 60)
+    assert bath.hvac_mode == HVACMode.OFF
+    hass.states.async_set("binary_sensor.bath_window", "off")
+    await _cycle(hass, coordinator, freezer, 60)
+
+    assert coordinator.last_update_success and coordinator.data["midea_unit_name"]

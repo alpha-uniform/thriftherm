@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, Final
 
 import voluptuous as vol
@@ -20,6 +20,7 @@ from .const import (
     CONF_AWAY_TEMP,
     CONF_BOILER_ALLOW_ACTIVE,
     CONF_BOILER_CIRCULATION_L_H,
+    CONF_BOILER_CONDENSING,
     CONF_BOILER_CURVE_COLD,
     CONF_BOILER_CURVE_WARM,
     CONF_BOILER_EBUS_CIRCUIT,
@@ -34,15 +35,14 @@ from .const import (
     CONF_BOILER_HEAT_UP_RATE,
     CONF_BOILER_HEATING_ENABLE_ENTITY,
     CONF_BOILER_HOT_WATER_STANDBY,
-    CONF_BOILER_MAKES_HOT_WATER,
-    CONF_BOILER_REPEAT_FLOW,
-    CONF_BOILER_CONDENSING,
     CONF_BOILER_HWC_MODE,
+    CONF_BOILER_MAKES_HOT_WATER,
     CONF_BOILER_NOMINAL_INPUT_KW,
     CONF_BOILER_PROFILE,
     CONF_BOILER_PUMP_POWER_W,
     CONF_BOILER_PUMP_RUNNING,
     CONF_BOILER_PUMP_STATE,
+    CONF_BOILER_REPEAT_FLOW,
     CONF_BOILER_RETURN_TEMP,
     CONF_BOILER_SIGNAL,
     CONF_BOILER_SPREAD_MIN_ROOM_SHARE,
@@ -91,20 +91,27 @@ from .const import (
     CONF_HEAT_PUMP_COOL_FAN_STAGE,
     CONF_HEAT_PUMP_COOL_SHORTFALL,
     CONF_HEAT_PUMP_COOLING_ALLOWED,
+    CONF_HEAT_PUMP_COP_CORRECTION,
     CONF_HEAT_PUMP_COP_PROFILE,
     CONF_HEAT_PUMP_DUCT_FACTOR,
     CONF_HEAT_PUMP_FAN_RUN_ON_MIN,
     CONF_HEAT_PUMP_FAN_STAGE,
+    CONF_HEAT_PUMP_GROUP_NAME,
+    CONF_HEAT_PUMP_GROUPS,
     CONF_HEAT_PUMP_INTAKE_RH,
     CONF_HEAT_PUMP_INTAKE_TEMP,
     CONF_HEAT_PUMP_LEARNING_RUNS,
     CONF_HEAT_PUMP_MIN_OFF_MIN,
     CONF_HEAT_PUMP_MIN_OUTDOOR_TEMP,
     CONF_HEAT_PUMP_MIN_RUN_MIN,
+    CONF_HEAT_PUMP_NAME,
+    CONF_HEAT_PUMP_OFF_BY_FORECAST,
     CONF_HEAT_PUMP_OUTLET_TEMP,
     CONF_HEAT_PUMP_POWER,
+    CONF_HEAT_PUMP_REST_DRAW,
     CONF_HEAT_PUMP_ROOM,
     CONF_HEAT_PUMP_SHORTFALL,
+    CONF_HEAT_PUMP_UNITS,
     CONF_HEATING_SEASON_FROM_C,
     CONF_ICING_BLOCK_MIN,
     CONF_ICING_COIL_DEPRESSION_K,
@@ -116,24 +123,25 @@ from .const import (
     CONF_ROOM_CLIMATE,
     CONF_ROOM_COMFORT_TEMP,
     CONF_ROOM_COOLING_SCHEDULE_ENTITY,
-    CONF_ROOM_SECOND_SCHEDULE_ENTITY,
     CONF_ROOM_DRYING,
     CONF_ROOM_DRYING_AUTO,
     CONF_ROOM_ECHO_FILTER,
     CONF_ROOM_GAIN_SENSORS,
     CONF_ROOM_HEAT_PUMP,
+    CONF_ROOM_HEAT_PUMP_UNIT,
     CONF_ROOM_HUMIDITY,
     CONF_ROOM_KEY,
     CONF_ROOM_LEAD_K,
     CONF_ROOM_NAME,
     CONF_ROOM_PREHEAT_MAX_MIN,
     CONF_ROOM_PRIORITY,
-    CONF_ROOM_SLOW_HEAT_UP,
     CONF_ROOM_SCHEDULE_ENTITY,
     CONF_ROOM_SCHEDULE_WEEKDAY,
     CONF_ROOM_SCHEDULE_WEEKEND,
+    CONF_ROOM_SECOND_SCHEDULE_ENTITY,
     CONF_ROOM_SENSORS_ON_CHANGE,
     CONF_ROOM_SETBACK_TEMP,
+    CONF_ROOM_SLOW_HEAT_UP,
     CONF_ROOM_TEMP,
     CONF_ROOM_VALVE_CONTROL,
     CONF_ROOM_VALVES,
@@ -141,11 +149,11 @@ from .const import (
     CONF_ROOMS,
     CONF_SENSOR_MAX_AGE_MIN,
     CONF_SYSTEM_TYPE,
+    CONF_TOLERANCE_ABOVE_K,
+    CONF_TOLERANCE_BELOW_K,
     CONF_TREND_WEIGHT_H,
     CONF_WEATHER_ENTITY,
     CONF_WINDOW_GRACE_S,
-    CONF_TOLERANCE_ABOVE_K,
-    CONF_TOLERANCE_BELOW_K,
     CONF_WINDOW_VALVE_ACTION,
     COOL_FAN_STAGE_CHOICES,
     COOL_SHORTFALL_CHOICES,
@@ -154,6 +162,7 @@ from .const import (
     DEFAULT_AWAY_TEMP,
     DEFAULT_BOILER_ALLOW_ACTIVE,
     DEFAULT_BOILER_CIRCULATION_L_H,
+    DEFAULT_BOILER_CONDENSING,
     DEFAULT_BOILER_CURVE_COLD,
     DEFAULT_BOILER_CURVE_WARM,
     DEFAULT_BOILER_EBUS_CIRCUIT,
@@ -165,7 +174,6 @@ from .const import (
     DEFAULT_BOILER_HOT_WATER_STANDBY,
     DEFAULT_BOILER_MAKES_HOT_WATER,
     DEFAULT_BOILER_REPEAT_FLOW,
-    DEFAULT_BOILER_CONDENSING,
     DEFAULT_BOILER_SPREAD_MIN_ROOM_SHARE,
     DEFAULT_BOOST_DURATION_MIN,
     DEFAULT_BREAK_EVEN_MARGIN_OFF,
@@ -201,6 +209,7 @@ from .const import (
     DEFAULT_HEAT_OWNERSHIP_SHARE,
     DEFAULT_HEAT_PRICE,
     DEFAULT_HEAT_PUMP_ALLOW_ACTIVE,
+    DEFAULT_HEAT_PUMP_COP_CORRECTION,
     DEFAULT_HEAT_PUMP_COP_PROFILE,
     DEFAULT_HEAT_PUMP_DUCT_FACTOR,
     DEFAULT_HEAT_PUMP_FAN_RUN_ON_MIN,
@@ -228,17 +237,19 @@ from .const import (
     DEFAULT_TREND_WEIGHT_H,
     DEFAULT_WINDOW_GRACE_S,
     FAN_STAGE_CHOICES,
+    FIRST_HEAT_PUMP_KEY,
+    HEAT_PUMP_COP_CORRECTION_MAX,
     ROOM_LEAD_MAX_K,
     ROOM_TEMP_RANGES,
     SHORTFALL_CHOICES,
     SYSTEM_DISTRICT,
     SYSTEM_GAS,
     SYSTEM_TYPES,
-    WINDOW_VALVE_FROST,
-    WINDOW_VALVE_OFF,
     VALVE_CONTROL_AUTO,
     VALVE_CONTROL_OFFSET,
     VALVE_CONTROL_SETPOINT,
+    WINDOW_VALVE_FROST,
+    WINDOW_VALVE_OFF,
 )
 from .engines import cop_profiles
 from .engines.cop import parse_airflow_curve
@@ -263,6 +274,23 @@ def _number(min_: float, max_: float, step: float | str, unit: str | None = None
 
 def _text() -> selector.TextSelector:
     return selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.TEXT))
+
+
+def _cop_profile() -> selector.SelectSelector:
+    """The COP curve of a heat pump (the first one's form and a further outdoor unit's)."""
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=list(cop_profiles.PROFILE_KEYS), translation_key="cop_profile", mode=selector.SelectSelectorMode.DROPDOWN
+        )
+    )
+
+
+def _cop_correction() -> selector.NumberSelector:
+    return _number(-HEAT_PUMP_COP_CORRECTION_MAX, HEAT_PUMP_COP_CORRECTION_MAX, 5, "%")
+
+
+def _min_outdoor_temp() -> selector.NumberSelector:
+    return _number(-20, 10, 0.5, "°C")
 
 
 def _opt(key: str, current: Mapping[str, Any], default: Any = None) -> vol.Optional:
@@ -424,8 +452,28 @@ def schema_boiler(cur: Mapping[str, Any]) -> vol.Schema:
 BOILER_KEYS = keys_of(schema_boiler)
 
 
+def _airflow_fields(cur: Mapping[str, Any]) -> dict[Any, Any]:
+    """The sensors and the airflow at one indoor unit: the same fields for every one."""
+    return {
+        _opt(CONF_HEAT_PUMP_INTAKE_TEMP, cur): _entity("sensor"),
+        _opt(CONF_HEAT_PUMP_INTAKE_RH, cur): _entity("sensor"),
+        _opt(CONF_HEAT_PUMP_OUTLET_TEMP, cur): _entity("sensor"),
+        _opt(CONF_HEAT_PUMP_AIRFLOW_CURVE, cur): _text(),
+        _req(CONF_HEAT_PUMP_DUCT_FACTOR, cur, DEFAULT_HEAT_PUMP_DUCT_FACTOR): _number(0.3, 1.2, 0.01),
+    }
+
+
+def _installation_room(cur: Mapping[str, Any], rooms: Sequence[selector.SelectOptionDict]) -> dict[Any, Any]:
+    """The room a unit stands in; asked for only once rooms exist."""
+    if not rooms:
+        return {}
+    return {_opt(CONF_HEAT_PUMP_ROOM, cur): selector.SelectSelector(
+        selector.SelectSelectorConfig(options=list(rooms), mode=selector.SelectSelectorMode.DROPDOWN)
+    )}
+
+
 def schema_heat_pump(cur: Mapping[str, Any]) -> vol.Schema:
-    """Heat pump entities, airflow calibration and where the unit stands.
+    """The setup's one step for the first air conditioner: its entities, airflow calibration and where it stands.
 
     The installation room matters: without ducts the warm air stays there, no
     matter which rooms the unit is meant to serve.
@@ -435,25 +483,10 @@ def schema_heat_pump(cur: Mapping[str, Any]) -> vol.Schema:
         {
             _opt(CONF_HEAT_PUMP_CLIMATE, cur): _entity("climate"),
             _opt(CONF_HEAT_PUMP_POWER, cur): _entity("sensor"),
-            _opt(CONF_HEAT_PUMP_INTAKE_TEMP, cur): _entity("sensor"),
-            _opt(CONF_HEAT_PUMP_INTAKE_RH, cur): _entity("sensor"),
-            _opt(CONF_HEAT_PUMP_OUTLET_TEMP, cur): _entity("sensor"),
-            _opt(CONF_HEAT_PUMP_AIRFLOW_CURVE, cur): _text(),
-            _req(CONF_HEAT_PUMP_DUCT_FACTOR, cur, DEFAULT_HEAT_PUMP_DUCT_FACTOR): _number(0.3, 1.2, 0.01),
-            _req(CONF_HEAT_PUMP_COP_PROFILE, cur, DEFAULT_HEAT_PUMP_COP_PROFILE): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=list(cop_profiles.PROFILE_KEYS),
-                    translation_key="cop_profile",
-                    mode=selector.SelectSelectorMode.DROPDOWN,
-                )
-            ),
-            **(
-                {_opt(CONF_HEAT_PUMP_ROOM, cur): selector.SelectSelector(
-                    selector.SelectSelectorConfig(options=rooms, mode=selector.SelectSelectorMode.DROPDOWN)
-                )}
-                if rooms
-                else {}
-            ),
+            **_airflow_fields(cur),
+            _req(CONF_HEAT_PUMP_COP_PROFILE, cur, DEFAULT_HEAT_PUMP_COP_PROFILE): _cop_profile(),
+            _req(CONF_HEAT_PUMP_COP_CORRECTION, cur, DEFAULT_HEAT_PUMP_COP_CORRECTION): _cop_correction(),
+            **_installation_room(cur, rooms),
         }
     )
 
@@ -468,6 +501,7 @@ HEAT_PUMP_KEYS = (
     CONF_HEAT_PUMP_AIRFLOW_CURVE,
     CONF_HEAT_PUMP_DUCT_FACTOR,
     CONF_HEAT_PUMP_COP_PROFILE,
+    CONF_HEAT_PUMP_COP_CORRECTION,
     CONF_HEAT_PUMP_ROOM,
 )
 
@@ -546,7 +580,7 @@ def schema_parameters(cur: Mapping[str, Any]) -> vol.Schema:
 
 
 def schema_heat_pump_tuning(cur: Mapping[str, Any], cooling: bool | None = None) -> vol.Schema:
-    """How the heat pump is run: only offered once a heat pump is configured.
+    """How the air conditioners are run, the fine tuning they share: only offered once there is one.
 
     The cooling section shows while cooling is no preview any more (`cooling` None) or when asked for.
     """
@@ -554,7 +588,6 @@ def schema_heat_pump_tuning(cur: Mapping[str, Any], cooling: bool | None = None)
     return vol.Schema(
         {
             _req(CONF_HEAT_PUMP_ALLOW_ACTIVE, cur, DEFAULT_HEAT_PUMP_ALLOW_ACTIVE): selector.BooleanSelector(),
-            _req(CONF_HEAT_PUMP_MIN_OUTDOOR_TEMP, cur, DEFAULT_HEAT_PUMP_MIN_OUTDOOR_TEMP): _number(-20, 10, 0.5, "°C"),
             _req(CONF_DEFAULT_HEAT_RATE_HEAT_PUMP, cur, DEFAULT_DEFAULT_HEAT_RATE_HEAT_PUMP): _number(0.1, 5, 0.1, "°C/h"),
             # without a central heat source the unit is always set higher, whatever is chosen here
             _req(CONF_HEAT_PUMP_SHORTFALL, cur, DEFAULT_HEAT_PUMP_SHORTFALL): selector.SelectSelector(
@@ -569,6 +602,8 @@ def schema_heat_pump_tuning(cur: Mapping[str, Any], cooling: bool | None = None)
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),
+            _req(CONF_HEAT_PUMP_OFF_BY_FORECAST, cur, False): selector.BooleanSelector(),
+            _opt(CONF_HEAT_PUMP_REST_DRAW, cur): _number(0, 200, 1, "W"),
             vol.Required(SECTION_SWITCHING): _section(
                 {
                     _req(CONF_BREAK_EVEN_MARGIN_ON, cur, DEFAULT_BREAK_EVEN_MARGIN_ON): _number(0, 0.5, 0.01),
@@ -651,6 +686,11 @@ CONFIG_KEYS = frozenset(
     (
         *SYSTEM_KEYS, *PRICE_KEYS, *BOILER_KEYS, CONF_BOILER_PROFILE, *HEAT_PUMP_KEYS, *HEAT_PUMP_TUNING_KEYS, *OUTDOOR_KEYS,
         *PARAMETER_KEYS, CONF_ROOMS,
+        # the further heat pumps (adapters/config.heat_pump_layout), asked for in the step heat_pump_units.
+        # CONF_ROOM_HEAT_PUMP_UNIT lives in a room; the room form shows it only with further units (tests/test_config_flow.py)
+        CONF_HEAT_PUMP_UNITS, CONF_HEAT_PUMP_GROUPS, CONF_ROOM_HEAT_PUMP_UNIT,
+        # the first indoor and outdoor unit's forms in the same step
+        CONF_HEAT_PUMP_NAME, CONF_HEAT_PUMP_GROUP_NAME, CONF_HEAT_PUMP_MIN_OUTDOOR_TEMP,
         CONF_BOILER_FILL_DECLINED,  # kept by the boiler step itself, never asked for
     )
 )
@@ -664,6 +704,161 @@ def known_keys(config: Mapping[str, Any]) -> dict[str, Any]:
 def room_options(rooms: Iterable[Mapping[str, Any]]) -> list[selector.SelectOptionDict]:
     """Dropdown entries for rooms: the key is stored, the name is shown."""
     return [selector.SelectOptionDict(value=str(r[CONF_ROOM_KEY]), label=str(r.get(CONF_ROOM_NAME, r[CONF_ROOM_KEY]))) for r in rooms]
+
+
+# Air conditioners: indoor units and outdoor units (docs/PHASE14_HEAT_PUMP_GROUPS.md)
+# ---------------------------------------------------------------------------
+HEAT_PUMP_ACTION_ADD_UNIT = "add-unit"
+HEAT_PUMP_ACTION_ADD_GROUP = "add-group"
+HEAT_PUMP_UNIT_PREFIX = "unit:"
+HEAT_PUMP_GROUP_PREFIX = "group:"
+# The indoor unit form's fields that the first unit stores under another key; the others are stored as they are named.
+FIRST_UNIT_KEYS: Final = {"name": CONF_HEAT_PUMP_NAME, "climate": CONF_HEAT_PUMP_CLIMATE}
+# The fields an indoor unit has besides its name, climate entity and outdoor unit, under the same names in a further
+# unit's row as in the flat keys of the first.
+UNIT_EXTRA_KEYS: Final = (
+    CONF_HEAT_PUMP_ROOM, CONF_HEAT_PUMP_INTAKE_TEMP, CONF_HEAT_PUMP_INTAKE_RH, CONF_HEAT_PUMP_OUTLET_TEMP,
+    CONF_HEAT_PUMP_AIRFLOW_CURVE, CONF_HEAT_PUMP_DUCT_FACTOR,
+)
+# What goes with the first indoor unit when it is deleted: cleared, or the default where the engines expect a value.
+FIRST_UNIT_CLEARED: Final = {
+    **dict.fromkeys((*HEAT_PUMP_KEYS, CONF_HEAT_PUMP_NAME, CONF_HEAT_PUMP_GROUP_NAME)),
+    CONF_HEAT_PUMP_DUCT_FACTOR: DEFAULT_HEAT_PUMP_DUCT_FACTOR,
+    CONF_HEAT_PUMP_COP_PROFILE: DEFAULT_HEAT_PUMP_COP_PROFILE,
+    CONF_HEAT_PUMP_COP_CORRECTION: DEFAULT_HEAT_PUMP_COP_CORRECTION,
+    CONF_HEAT_PUMP_MIN_OUTDOOR_TEMP: DEFAULT_HEAT_PUMP_MIN_OUTDOOR_TEMP,
+}
+
+
+def next_free_key(rows: Iterable[Mapping[str, Any]]) -> str:
+    """The lowest whole number from 2 on that no row has as its key; "1" is the first unit's, never given again."""
+    taken = {str(r.get("key")) for r in rows}
+    number = 2
+    while str(number) in taken:
+        number += 1
+    return str(number)
+
+
+def schema_heat_pump_unit(
+    cur: Mapping[str, Any],
+    groups: Sequence[selector.SelectOptionDict],
+    rooms: Sequence[selector.SelectOptionDict] = (),
+    first: bool = False,
+) -> vol.Schema:
+    """One indoor unit: its name, its climate entity, its outdoor unit, its room, its sensors and airflow.
+
+    The first one may go without a name and is on the first outdoor unit, so that is not asked.
+    """
+    group = str(cur.get("group") or FIRST_HEAT_PUMP_KEY)
+    if group not in {str(g["value"]) for g in groups}:
+        group = FIRST_HEAT_PUMP_KEY
+    outdoor_unit: dict[Any, Any] = {} if first else {
+        vol.Required("group", default=group): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=list(groups), mode=selector.SelectSelectorMode.DROPDOWN)
+        )
+    }
+    return vol.Schema(
+        {
+            (_opt if first else _req)("name", cur): _text(),
+            _req("climate", cur): _entity("climate"),
+            **outdoor_unit,
+            **_installation_room(cur, rooms),
+            **_airflow_fields(cur),
+        }
+    )
+
+
+def schema_heat_pump_group(
+    cur: Mapping[str, Any], default_min_outdoor_temp: float = DEFAULT_HEAT_PUMP_MIN_OUTDOOR_TEMP, first: bool = False
+) -> vol.Schema:
+    """One outdoor unit: its name, its power meter, the COP curve with its correction and the least outdoor temperature.
+
+    The first one may go without a name."""
+    return vol.Schema(
+        {
+            (_opt if first else _req)("name", cur): _text(),
+            _opt(CONF_HEAT_PUMP_POWER, cur): _entity("sensor"),
+            _req(CONF_HEAT_PUMP_COP_PROFILE, cur, DEFAULT_HEAT_PUMP_COP_PROFILE): _cop_profile(),
+            _req(CONF_HEAT_PUMP_COP_CORRECTION, cur, DEFAULT_HEAT_PUMP_COP_CORRECTION): _cop_correction(),
+            _req(CONF_HEAT_PUMP_MIN_OUTDOOR_TEMP, cur, default_min_outdoor_temp): _min_outdoor_temp(),
+        }
+    )
+
+
+def heat_pump_unit_choices(
+    units: Iterable[tuple[str, str]], groups: Iterable[tuple[str, str]], add_group: bool
+) -> list[selector.SelectOptionDict]:
+    """The list of the step: each indoor unit and each outdoor unit as (key, label), and the additions."""
+    return [
+        *(selector.SelectOptionDict(value=HEAT_PUMP_UNIT_PREFIX + key, label=label) for key, label in units),
+        *(selector.SelectOptionDict(value=HEAT_PUMP_GROUP_PREFIX + key, label=label) for key, label in groups),
+        selector.SelectOptionDict(value=HEAT_PUMP_ACTION_ADD_UNIT, label="+"),
+        *([selector.SelectOptionDict(value=HEAT_PUMP_ACTION_ADD_GROUP, label="+")] if add_group else []),
+    ]
+
+
+def validate_heat_pump_unit(
+    user_input: Mapping[str, Any],
+    first_climate: str | None,
+    others: Iterable[Mapping[str, Any]] = (),
+    rooms: Iterable[Mapping[str, Any]] = (),
+    drives: Callable[[str], Iterable[str]] = lambda _: (),
+    *,
+    first_name: str = "",
+    name_if_empty: str = "",
+    stored_climate: str | None = None,
+) -> dict[str, str]:
+    """An indoor unit: named like no other, a climate entity that nothing else controls, and a readable airflow curve.
+
+    `others`: the other further units; `first_climate` and `first_name`: the first unit's, when this is a further one;
+    `name_if_empty`: what the first unit goes by without a name of its own (a further one needs a name).
+    `rooms`: the rooms, whose thermostats and valves it must not be (see validate_room).
+    `stored_climate`: the first unit's climate entity as stored. What it drives was never looked at: kept, it stays valid.
+    """
+    errors: dict[str, str] = {}
+    others = list(others)
+    name = str(user_input.get("name") or "").strip() or name_if_empty
+    if not name:
+        errors["name"] = "name_required"
+    elif _name_taken(name, [*others, {"name": first_name}]):
+        errors["name"] = "name_used_twice"
+    climate = user_input.get("climate")
+    if climate:
+        thermostats = [t for r in rooms for t in (r.get(CONF_ROOM_CLIMATE), *_valves(r)) if t]
+        # what the new climate itself drives counts too: a room thermostat in front of a unit writes it all the same
+        driven = set() if climate == stored_climate else set(drives(climate))
+        taken = {t for t in (first_climate, *(u.get("climate") for u in others), *thermostats) if t}
+        if any(t == climate or climate in drives(t) for t in thermostats) or driven & taken:
+            errors["climate"] = "climate_is_heat_pump"
+        elif climate == first_climate or any(climate == u.get("climate") for u in others):
+            errors["climate"] = "unit_climate_used_twice"
+    if not _airflow_curve_usable(user_input.get(CONF_HEAT_PUMP_AIRFLOW_CURVE)):
+        errors[CONF_HEAT_PUMP_AIRFLOW_CURVE] = "invalid_airflow_curve"
+    return errors
+
+
+def _name_taken(name: Any, others: Iterable[Mapping[str, Any]]) -> bool:
+    """Whether another row has this name (case and outer spaces ignored): two would look the same in the lists."""
+    wanted = str(name or "").strip().casefold()
+    return bool(wanted) and any(str(o.get("name") or "").strip().casefold() == wanted for o in others)
+
+
+def validate_heat_pump_group(
+    user_input: Mapping[str, Any], others: Iterable[Mapping[str, Any]] = (), *, name_required: bool = True
+) -> dict[str, str]:
+    """An outdoor unit: named like no other one, with a meter of its own.
+
+    `others`: the other outdoor units, each with its `name` and its meter."""
+    others = list(others)
+    errors: dict[str, str] = {}
+    if name_required and not str(user_input.get("name") or "").strip():
+        errors["name"] = "name_required"
+    elif _name_taken(user_input.get("name"), others):
+        errors["name"] = "name_used_twice"
+    meter = user_input.get(CONF_HEAT_PUMP_POWER)
+    if meter and any(meter == o.get(CONF_HEAT_PUMP_POWER) for o in others):
+        errors[CONF_HEAT_PUMP_POWER] = "meter_used_twice"
+    return errors
 
 
 def has_heat_pump(cur: Mapping[str, Any]) -> bool:
@@ -686,12 +881,19 @@ SECTION_ROOM_ADVANCED = "advanced"
 ROOM_SECTIONS: Final = (SECTION_ROOM_HEAT_PUMP, SECTION_ROOM_TIMES, SECTION_ROOM_ADVANCED)
 
 
-def schema_room(cur: Mapping[str, Any], allow_add_another: bool, heat_pump: bool = True) -> vol.Schema:
+def schema_room(
+    cur: Mapping[str, Any],
+    allow_add_another: bool,
+    heat_pump: bool = True,
+    units: Sequence[selector.SelectOptionDict] = (),
+    drying: bool = True,
+) -> vol.Schema:
     """Fields for one room: what every room needs open, the rest under folded headings.
 
     Stored flat as before (`flatten_sections`). "Served by the heat pump" and bathroom drying only make sense once a
     heat pump exists (drying runs on the heat pump); offering the ticks without one invites settings that can never
-    do anything. Their heading opens for a room the heat pump serves.
+    do anything. Their heading opens for a room the heat pump serves. `units`: the indoor units to choose from, given only
+    when further ones exist; without them the form is as it always was. `drying` False: the room's unit cannot heat.
     """
     fields: dict[Any, Any] = {
         _req(CONF_ROOM_NAME, cur): _text(),
@@ -710,8 +912,23 @@ def schema_room(cur: Mapping[str, Any], allow_add_another: bool, heat_pump: bool
         fields[vol.Required(SECTION_ROOM_HEAT_PUMP)] = _section(
             {
                 _req(CONF_ROOM_HEAT_PUMP, cur, False): selector.BooleanSelector(),
-                _req(CONF_ROOM_DRYING, cur, False): selector.BooleanSelector(),
-                _req(CONF_ROOM_DRYING_AUTO, cur, True): selector.BooleanSelector(),
+                **(
+                    {
+                        vol.Required(CONF_ROOM_HEAT_PUMP_UNIT, default=_unit_of(cur, units)): selector.SelectSelector(
+                            selector.SelectSelectorConfig(options=list(units), mode=selector.SelectSelectorMode.DROPDOWN)
+                        )
+                    }
+                    if units
+                    else {}
+                ),
+                **(
+                    {
+                        _req(CONF_ROOM_DRYING, cur, False): selector.BooleanSelector(),
+                        _req(CONF_ROOM_DRYING_AUTO, cur, True): selector.BooleanSelector(),
+                    }
+                    if drying
+                    else {}
+                ),
                 **({_opt(CONF_ROOM_COOLING_SCHEDULE_ENTITY, cur): _entity("schedule")} if const.COOLING_PREVIEW else {}),
             },
             collapsed=not cur.get(CONF_ROOM_HEAT_PUMP),
@@ -747,6 +964,12 @@ def schema_room(cur: Mapping[str, Any], allow_add_another: bool, heat_pump: bool
     if allow_add_another:
         fields[vol.Required("add_another", default=False)] = selector.BooleanSelector()
     return vol.Schema(fields)
+
+
+def _unit_of(cur: Mapping[str, Any], units: Sequence[selector.SelectOptionDict]) -> str:
+    """The indoor unit a room shows: its own while there is one, else the first heat pump."""
+    unit = str(cur.get(CONF_ROOM_HEAT_PUMP_UNIT) or FIRST_HEAT_PUMP_KEY)
+    return unit if unit in {str(u["value"]) for u in units} else FIRST_HEAT_PUMP_KEY
 
 
 def thermostat_or_valves(room: Mapping[str, Any]) -> list[str]:
@@ -812,15 +1035,18 @@ def validate_room(
     drives: Callable[[str], Iterable[str]] = lambda _: (),
     room_key: str | None = None,
     driver: Callable[[str], str | None] = lambda _: None,
+    heat_pump_climates: Iterable[str] = (),
 ) -> dict[str, str]:
     """Check one room; pass the other rooms, so its name stays unique (also when one is renamed).
 
     `drives` names the entities a room thermostat drives besides itself (Better Thermostat, Versatile
     Thermostat: adapters.inputs.driven_by). `room_key` is the key of a room that exists already, None for a new one.
     `driver` names the room thermostat of an active Better or Versatile Thermostat entry driving a valve, None if
-    none does (adapters.inputs.valve_driver).
+    none does (adapters.inputs.valve_driver). `heat_pump_climates`: the climate entities of the further heat pumps, which
+    count like the first one's.
     """
     existing = list(existing)
+    units = tuple(c for c in (heat_pump_climate, *heat_pump_climates) if c)
     errors: dict[str, str] = {}
     for key in (CONF_ROOM_SCHEDULE_WEEKDAY, CONF_ROOM_SCHEDULE_WEEKEND):
         try:
@@ -852,7 +1078,7 @@ def validate_room(
     # or one thermostat in two rooms, got two setpoints a minute, each taken for a hand at the device.
     # A room thermostat in front of the unit (Better Thermostat around it) writes it all the same.
     climate = user_input.get(CONF_ROOM_CLIMATE)
-    if climate and heat_pump_climate and (climate == heat_pump_climate or heat_pump_climate in drives(climate)):
+    if climate and units and (climate in units or set(units) & set(drives(climate))):
         errors[CONF_ROOM_CLIMATE] = "climate_is_heat_pump"
     elif climate and any(
         climate == r.get(CONF_ROOM_CLIMATE) or climate in _valves(r) or set(drives(climate)) & set(_valves(r))
@@ -867,7 +1093,7 @@ def validate_room(
     taken = {e for r in existing for e in (r.get(CONF_ROOM_CLIMATE), *_valves(r)) if e}
     if valves and climate:
         errors[CONF_ROOM_VALVES] = "valves_and_thermostat"
-    elif heat_pump_climate and heat_pump_climate in valves:
+    elif set(units) & set(valves):
         errors[CONF_ROOM_VALVES] = "climate_is_heat_pump"
     elif any(v in taken for v in valves):
         errors[CONF_ROOM_VALVES] = "valve_used_twice"
@@ -924,22 +1150,31 @@ def validate_boiler(user_input: Mapping[str, Any]) -> dict[str, str]:
 
 
 def validate_heat_pump(
-    user_input: Mapping[str, Any], rooms: Iterable[Mapping[str, Any]] = (), drives: Callable[[str], Iterable[str]] = lambda _: ()
+    user_input: Mapping[str, Any],
+    rooms: Iterable[Mapping[str, Any]] = (),
+    drives: Callable[[str], Iterable[str]] = lambda _: (),
 ) -> dict[str, str]:
+    """The setup's step for the first air conditioner."""
     climate = user_input.get(CONF_HEAT_PUMP_CLIMATE)
     thermostats = [t for r in rooms if (t := r.get(CONF_ROOM_CLIMATE))]
     if climate and any(t == climate or climate in drives(t) for t in thermostats):
         return {CONF_HEAT_PUMP_CLIMATE: "climate_is_heat_pump"}  # see validate_room
-    try:
-        curve = parse_airflow_curve(user_input.get(CONF_HEAT_PUMP_AIRFLOW_CURVE))
-    except (ValueError, TypeError):
-        return {CONF_HEAT_PUMP_AIRFLOW_CURVE: "invalid_airflow_curve"}
-    # One point draws no line, the engine divides by the lowest speed, and a speed given twice
-    # leaves the flow open. An empty curve is allowed: the COP is then not measured.
-    speeds = [rpm for rpm, _ in curve]
-    if curve and (len(curve) < 2 or len(set(speeds)) < len(speeds) or min(speeds) <= 0 or min(flow for _, flow in curve) <= 0):
+    if not _airflow_curve_usable(user_input.get(CONF_HEAT_PUMP_AIRFLOW_CURVE)):
         return {CONF_HEAT_PUMP_AIRFLOW_CURVE: "invalid_airflow_curve"}
     return {}
+
+
+def _airflow_curve_usable(value: Any) -> bool:
+    """Empty (the COP is then not measured), or a curve the engine can use."""
+    try:
+        curve = parse_airflow_curve(value)
+    except (ValueError, TypeError):
+        return False
+    # One point draws no line, the engine divides by the lowest speed, and a speed given twice leaves the flow open.
+    speeds = [rpm for rpm, _ in curve]
+    return not curve or (
+        len(curve) >= 2 and len(set(speeds)) == len(speeds) and min(speeds) > 0 and min(flow for _, flow in curve) > 0
+    )
 
 
 def merge_step(target: dict[str, Any], keys: tuple[str, ...], user_input: Mapping[str, Any]) -> None:

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from ..const import SAFETY_DEGRADED, SAFETY_FALLBACK, SAFETY_OK, SYSTEM_NONE
+from ..const import FIRST_HEAT_PUMP_KEY, SAFETY_DEGRADED, SAFETY_FALLBACK, SAFETY_OK, SYSTEM_NONE
 from ..models import HeatingSnapshot, RoomResult, SafetyResult
 
 # Issues of the heat pump add-on start with this; they never concern the boiler.
@@ -40,6 +40,11 @@ NOT_ARRIVED = frozenset({"unavailable", "unknown", "empty", "none", "None", "ent
 HEAT_PUMP_DROPOUT_S = 10.0
 
 
+def _power_name(group_key: str) -> str:
+    """The meter of an outdoor unit, as `arrived` knows it; the first one's as where it is its single unit's reading."""
+    return "heat_pump_power" if group_key == FIRST_HEAT_PUMP_KEY else f"heat_pump_power:{group_key}"
+
+
 def arrivals(snapshot: HeatingSnapshot, rooms: dict[str, RoomResult]) -> set[str]:
     """The inputs that report now, by the names `evaluate` asks `arrived` for."""
     found = {f"room:{key}" for key, state in snapshot.rooms.items() if state.temperature.valid}
@@ -52,6 +57,8 @@ def arrivals(snapshot: HeatingSnapshot, rooms: dict[str, RoomResult]) -> set[str
         found.add("heat_pump")
     if snapshot.heat_pump.plug_power.valid:
         found.add("heat_pump_power")
+    found |= {f"heat_pump:{key}" for key, unit in snapshot.further_heat_pumps.items() if unit.available}
+    found |= {_power_name(key) for key, reading in snapshot.group_power.items() if reading.valid}
     return found
 
 
@@ -76,6 +83,8 @@ def evaluate(
     arrived: frozenset[str] | None = None,
     heat_pump_gone_s: float | None = None,
     brief: frozenset[str] = frozenset(),
+    further_gone_s: Mapping[str, float | None] | None = None,
+    meter_units: Mapping[str, str] | None = None,
 ) -> SafetyResult:
     """`celsius` False: Home Assistant shows temperatures in another unit, which every limit here would misread.
 
@@ -83,7 +92,8 @@ def evaluate(
     that has not yet is neither listed nor a degradation: after every restart the state was "degraded" for
     50-60 s with 9-10 issues, and a warning went to the log (2026-11-08). One that is there but wrong, or
     went away again, counts as ever, and no room temperature at all is still hands off. None: the start is
-    over. `heat_pump_gone_s`: how long the heat pump has been away.
+    over. `heat_pump_gone_s`: how long the heat pump has been away; `further_gone_s` the same for each further unit, by key.
+    `meter_units`: for each further outdoor unit, by key, the indoor unit its meter is named after.
     """
     issues: list[str] = []
     frost_rooms: list[str] = []
@@ -135,26 +145,64 @@ def evaluate(
     if boiler_overheated:
         issues.append("boiler_overheated")
 
+    # what a unit that cannot heat reports is listed, but no heat is missing for it
+    heats_nothing: set[str] = set()
     heat_pump = snapshot.heat_pump
+    before = len(issues)
+    # the first outdoor unit's meter: its single unit's reading, or the group's where several share it
+    meter = snapshot.group_power.get(FIRST_HEAT_PUMP_KEY, heat_pump.plug_power)
     if heat_pump.configured and not heat_pump.available:
         issues.append("midea_unavailable")  # with or without a plug that measures its power
         if not_arrived("heat_pump", None) or (heat_pump_gone_s is not None and heat_pump_gone_s <= HEAT_PUMP_DROPOUT_S):
             pending.add(issues[-1])
     if heat_pump.configured and heat_pump.error_code not in (None, 0):
         issues.append(f"midea_error_code:{heat_pump.error_code}")
-    if heat_pump.configured and heat_pump.plug_power.entity_id and not heat_pump.plug_power.valid:
+    if heat_pump.configured and meter.entity_id and not meter.valid:
         # refused for its unit, the unit is named: "power reading missing" did not say why (review 2026-11-08)
-        unit = heat_pump.plug_power.unit
-        issues.append(f"midea_power_sensor_invalid:{heat_pump.plug_power.reason}" + ("" if unit is None else f":{unit}"))
-        if not_arrived("heat_pump_power", heat_pump.plug_power):
+        unit = meter.unit
+        issues.append(f"midea_power_sensor_invalid:{meter.reason}" + ("" if unit is None else f":{unit}"))
+        if not_arrived("heat_pump_power", meter):
             pending.add(issues[-1])
+
+    if not heat_pump.can_heat:
+        heats_nothing.update(issues[before:])
+
+    # A further outdoor unit's meter, as the first one's above, named after an indoor unit on it
+    for key, reading in snapshot.group_power.items():
+        name = (meter_units or {}).get(key)
+        if key == FIRST_HEAT_PUMP_KEY or name is None or not reading.entity_id or reading.valid:
+            continue
+        if reading.reason == "wrong_unit":
+            issues.append(f"midea_unit_power_sensor_wrong_unit:{name}:{reading.unit}")
+        else:
+            issues.append(f"midea_unit_power_sensor_invalid:{name}:{reading.reason}")
+        if not_arrived(f"heat_pump_power:{key}", reading):
+            pending.add(issues[-1])
+
+    # A further unit's faults, by its key (docs/PHASE14_HEAT_PUMP_GROUPS.md): not while a start or a dropout of its bridge
+    # runs, and degrading like the first one's (below).
+    for key, unit in snapshot.further_heat_pumps.items():
+        if not unit.configured:
+            continue
+        before = len(issues)
+        if not unit.available:
+            issues.append(f"midea_unit_unavailable:{key}")
+            gone_s = (further_gone_s or {}).get(key)
+            if not_arrived(f"heat_pump:{key}", None) or (gone_s is not None and gone_s <= HEAT_PUMP_DROPOUT_S):
+                pending.add(issues[-1])
+        if unit.error_code not in (None, 0):
+            issues.append(f"midea_unit_error_code:{key}:{unit.error_code}")
+        if not unit.can_heat:
+            heats_nothing.update(issues[before:])
 
     # Heat pump faults are listed but degrade the state only where the heat pump is the only
     # heat source: a switched-off add-on otherwise kept "degraded" on for days and hid the
     # faults that matter (measured 2026-09-26 to 2026-10-03).
     counted = [
         i for i in issues
-        if i not in pending and (not i.startswith(HEAT_PUMP_ISSUE_PREFIX) or snapshot.prices.system_type == SYSTEM_NONE)
+        if i not in pending
+        and (not i.startswith(HEAT_PUMP_ISSUE_PREFIX) or snapshot.prices.system_type == SYSTEM_NONE)
+        and i not in heats_nothing
     ]
     if not celsius:
         # Switched to US customary after the setup: 44 °F (6.7 °C) passed as 44 °C and hid a cold room,

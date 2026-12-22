@@ -101,6 +101,8 @@ class ValveMemory:
     # the opening it was left with as a pair with its position at rest, opened fully with it (`_shut_at_rest`, §7)
     opening_left: float | None = None
     opening_reset_ts: float | None = None  # when that was last sent, until the valve shows it
+    # whether it was looked for such a pair; only once, an opening of 0 set later is a person's (issue #18)
+    pair_checked: bool = False
     # the entities `hand_back` wrote as Thriftherm went, until it is back: what they show of that is no person's
     # (`_back_again`); GIVEN_BACK_ALL for a memory of a version that did not record them
     given_back: tuple[str, ...] = ()
@@ -124,6 +126,7 @@ class ValveMemory:
                 "closing_ts": self.closing_ts, "closing_before": self.closing_before,
                 "closing_seen": self.closing_seen, "closing_by_hand": self.closing_by_hand,
                 "opening_left": self.opening_left, "opening_reset_ts": self.opening_reset_ts,
+                "pair_checked": self.pair_checked,
                 "given_back": list(self.given_back), "given_back_ts": self.given_back_ts}
 
     @classmethod
@@ -175,6 +178,7 @@ class ValveMemory:
             closing_by_hand=data.get("closing_by_hand") is True and not older,
             opening_left=number("opening_left"),
             opening_reset_ts=number("opening_reset_ts"),
+            pair_checked=data.get("pair_checked") is True,
             given_back=(GIVEN_BACK_ALL,) if older else given,
             given_back_ts=number("given_back_ts"),
         )
@@ -443,7 +447,8 @@ def _opening_limit(
     return [write], replace(mem, opening_pct=back, opening_ts=now_ts, opening_prev=prev)
 
 
-CLOSING_MEMO = ("closing_ts", "closing_before", "closing_seen", "closing_by_hand", "opening_left", "opening_reset_ts")
+CLOSING_MEMO = ("closing_ts", "closing_before", "closing_seen", "closing_by_hand", "opening_left", "opening_reset_ts",
+                "pair_checked")
 CLOSING_RESEND_S = 300.0  # a position at rest the valve did not take goes out again after this
 
 
@@ -459,10 +464,11 @@ def _shut_at_rest(view: ValveView, mem: ValveMemory, now_ts: float) -> tuple[lis
     if left is None:
         return [], mem
     if left < 0.5:
-        if mem.closing_ts is None or not mem.closing_seen or mem.closing_by_hand:
-            ts = mem.closing_ts if mem.closing_ts is not None else now_ts
+        first = mem.closing_ts is None
+        if first or not mem.closing_seen or mem.closing_by_hand:
+            ts = now_ts if first else mem.closing_ts
             mem = replace(mem, closing_ts=ts, closing_seen=True, closing_by_hand=False)
-        return [], mem
+        return _left_shut(view, mem, left, first, now_ts)
     if mem.closing_by_hand:
         return [], mem
     write = Write(view.caps.closing, "number", "set_value", view.caps.closing_shut_pct, CLOSING_MEMO)
@@ -471,6 +477,7 @@ def _shut_at_rest(view: ValveView, mem: ValveMemory, now_ts: float) -> tuple[lis
             return [], mem
         mem = replace(mem, closing_ts=now_ts, closing_before=view.closing_shown, closing_seen=False)
         ours = mem.opening_ts is not None and mem.opening_before is not None
+        mem = replace(mem, pair_checked=True)  # looked for here, and only here
         if _left_as_a_pair(view.caps, mem.opening_before if ours else view.opening_shown, left):
             if ours:
                 # taken for the person's top when Thriftherm first limited the valve: the top is fully open now
@@ -483,6 +490,31 @@ def _shut_at_rest(view: ValveView, mem: ValveMemory, now_ts: float) -> tuple[lis
     if now_ts - mem.closing_ts < CLOSING_RESEND_S:
         return [], mem
     return [write], replace(mem, closing_ts=now_ts)  # still what it had: our write did not arrive
+
+
+def _left_shut(
+    view: ValveView, mem: ValveMemory, left: float, first: bool, now_ts: float
+) -> tuple[list[Write], ValveMemory]:
+    """A valve that shuts, looked for an opening left as a pair with that once: fully closed, 0 / 100, is a pair as well,
+    and the valve never opened (issue #18). `first`: seen for the first time. A memory of a version that did not look
+    (up to 0.9.7) is looked at once too, while no opening of Thriftherm's is on the valve; not one that had set the
+    closing itself (`closing_before`), which looked for the pair then."""
+    if mem.pair_checked or mem.closing_before is not None or not view.quirks.opening_is_limit:
+        return [], mem
+    if mem.opening_ts is not None:
+        if not first or mem.opening_before is None:
+            return [], mem  # looked at once the opening is off it
+        mem = replace(mem, pair_checked=True)
+        if _left_as_a_pair(view.caps, mem.opening_before, left):
+            mem = replace(mem, opening_left=mem.opening_before, opening_before=100.0)
+        return [], mem
+    if view.opening_shown is None:
+        return [], mem  # not known yet
+    mem = replace(mem, pair_checked=True)
+    if mem.opening_left is not None or not _left_as_a_pair(view.caps, view.opening_shown, left):
+        return [], mem  # opened before, or a person's limit
+    full = Write(view.caps.opening, "number", "set_value", 100.0, CLOSING_MEMO)
+    return [full], replace(mem, opening_left=view.opening_shown, opening_reset_ts=now_ts)
 
 
 def _back_again(
@@ -552,11 +584,16 @@ def _left_as_a_pair(caps: ValveCaps, opening: float | None, left_open_pct: float
 def _opening_reset(view: ValveView, mem: ValveMemory, now_ts: float) -> tuple[list[Write], ValveView, ValveMemory]:
     """While the valve still shows the opening it was left with (`_shut_at_rest` opened it fully): the view as fully
     open, so the opening left is no person's top for a limit, and the write once more after CLOSING_RESEND_S. Over
-    once it shows anything else (it arrived, or a person set theirs) or Thriftherm set a limit since."""
+    once it shows anything else (it arrived, or a person set theirs) or Thriftherm set a limit since. An opening not
+    known is no answer: the reset stays pending."""
     if mem.opening_reset_ts is None:
         return [], view, mem
     shown = view.opening_shown
-    if mem.opening_ts is not None or shown is None or mem.opening_left is None or abs(shown - mem.opening_left) >= 0.5:
+    if mem.opening_ts is not None or mem.opening_left is None:
+        return [], view, replace(mem, opening_reset_ts=None)
+    if shown is None:
+        return [], view, mem
+    if abs(shown - mem.opening_left) >= 0.5:
         return [], view, replace(mem, opening_reset_ts=None)
     view = replace(view, opening_shown=100.0)
     if now_ts - mem.opening_reset_ts < CLOSING_RESEND_S:

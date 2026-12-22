@@ -6,7 +6,7 @@ import asyncio
 import logging
 import time
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Collection, Callable, Iterable, Mapping
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -21,7 +21,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from . import boiler_profiles, const, executors, issues, learning_reset, persistence
-from .adapters.config import system_type_from_config
+from .adapters.config import group_parameters, system_type_from_config
 from .adapters.inputs import SnapshotBuilder, valve_driver, valve_view, whole_number
 from .const import (
     CONF_COOL_AWAY_TEMP,
@@ -31,6 +31,9 @@ from .const import (
     CONF_COOLING_SEASON_FROM_C,
     CONF_COOLING_SEASON_VETO_C,
     CONF_HEATING_SEASON_FROM_C,
+    CONF_HEAT_PUMP_INTAKE_RH,
+    CONF_HEAT_PUMP_INTAKE_TEMP,
+    CONF_HEAT_PUMP_OUTLET_TEMP,
     CONF_HEAT_PUMP_COOL_FAN_STAGE,
     CONF_HEAT_PUMP_COOL_SHORTFALL,
     CONF_HEAT_PUMP_COOLING_ALLOWED,
@@ -70,6 +73,8 @@ from .const import (
     CONF_GAS_VOLUME,
     CONF_HEAT_PUMP_ALLOW_ACTIVE,
     CONF_HEAT_PUMP_CLIMATE,
+    CONF_HEAT_PUMP_GROUP_NAME,
+    CONF_HEAT_PUMP_NAME,
     CONF_HEAT_PUMP_ROOM,
     CONF_HEAT_PUMP_SHORTFALL,
     CONF_OVERRIDE_DEFAULT_MIN,
@@ -143,7 +148,8 @@ from .engines import (
     valve_tpi,
 )
 from .engines import season as season_engine
-from .engines.heat_pump_tracking import HeatPumpTracker
+from . import heat_pumps
+from .heat_pumps import FIRST_KEY, HeatPumpGroup, HeatPumpUnit, UnitRun, first_of, offers_heat
 from .engines.safety import HEAT_PUMP_DROPOUT_S, HEAT_PUMP_ISSUE_PREFIX
 from .engines import cop_profiles
 from .engines.learning import (
@@ -162,19 +168,22 @@ from .engines.boiler_memory import BoilerInputs, BoilerMemory, correction, curve
 from .engines.common import as_float, round_half
 from .models import SettingChange
 from .engines.heat_pump_control import ControlInputs, ControlMemory
-from .engines import heat_pump_cooling, room_cooling
+from .engines import heat_pump_cooling, rest_or_off, room_cooling
 from .engines.room_control import RoomCtrlMemory
 from .models import (
     ROOM_OFF_UNTIL_TS,
     Advice,
     BoilerCommand,
     BoilerResult,
+    CopResult,
+    DefrostResult,
     DryingState,
     EconomicsResult,
     HeatingSnapshot,
     HeatPumpCommand,
     HeatPumpResult,
     Override,
+    Parameters,
     Reason,
     RoomCommand,
     RoomConfig,
@@ -297,11 +306,11 @@ def balancing_hints(coordinator, boiler_cmd, outdoor: float | None) -> dict | No
             cool_k=cool_k,
             cool_episodes=len(coordinator.cool_rates.rates.get(key, [])),
             # a room only the heat pump heats has no line of its own: it would count as "another room" in the median
-            line_k=None if room.served_by_heat_pump and boiler_load.room_cell(cls, key) not in mem.lines
+            line_k=None if coordinator.heated_by_unit(room) and boiler_load.room_cell(cls, key) not in mem.lines
             else round(correction(mem, outdoor, boiler_load.room_cell(cls, key)), 2),
             direct=room.direct,
             valve_full_share=driver.get("valve_full_share") if driver.get("room") == key else None,
-            heat_pump=room.served_by_heat_pump,
+            heat_pump=coordinator.heated_by_unit(room),
             lag_share=line.lag_share if (line := mem.lines.get(boiler_load.room_cell(cls, key))) and line.hours > 0 else None,
             at_max=(getattr(boiler_cmd, "room_flows", None) or {}).get(key, -1e9) >= coordinator.builder.params.boiler_flow_max - 0.5,
         ))
@@ -420,9 +429,11 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.mode: str = MODE_AUTO
         self.schedule_choice: str = SCHEDULE_NORMAL  # normal or the rooms' second schedule (select.schedule)
         self.plan_log = PlanLog()
-        self.heat_pump_tracker = HeatPumpTracker()
-        self._last_cheaper: str | None = None
-        self._source_hold = economics.SourceHold()  # a switch by a price from a sensor, waiting (in memory only)
+        # the heat pumps: groups (outdoor units) and units (indoor units), the first of each from the flat keys
+        # (docs/PHASE14_HEAT_PUMP_GROUPS.md); the old names (heat_pump_tracker, control_memory ...) are properties onto the
+        # first of each, see below
+        built = heat_pumps.build(self.builder.heat_pump_groups, self.builder.heat_pump_units)
+        self.heat_pump_groups, self.heat_pump_units = built
         self._prices_unusable = False  # warned once until the prices work again
         self._last_drying: dict[str, bool] = {}
         # room engine state
@@ -441,7 +452,6 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._store: Store = persistence.ThrifthermStore(
             hass, STORAGE_VERSION, f"{STORAGE_KEY}.{entry.entry_id}", minor_version=STORAGE_MINOR_VERSION
         )
-        self.cop_map = CopMap()
         self.heat_rates = HeatRateStats()
         self.cool_rates = CoolRateStats()
         self.ac_cool_rates = AcCoolRateStats()  # how fast the unit cools each room it serves (docs/PHASE12_COOLING.md §20.3)
@@ -449,8 +459,6 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._store_dirty = False
         # heat pump control
         self.control_mode: str = CTRL_SHADOW
-        self.control_memory = ControlMemory()
-        self._control_memory_before = ControlMemory()  # as it was before this cycle's plan, see _forget
         self.boosts: dict[str, float] = {}
         # boiler control
         self.boiler_control_mode: str = CTRL_SHADOW
@@ -458,6 +466,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # what the boiler learning by load will be judged on: one compact row per cycle, half a day of them
         self.load_log: deque[list] = deque(maxlen=LOAD_LOG_ROWS)
         self.last_learning_reset: dict[str, Any] | None = None
+        self.stored_basis: Any = None  # the settings the learned values were stored with (learning_reset.basis)
         # gas for heating and gas for hot water, counted apart (engines/gas_split.py)
         self.gas_split = gas_split.GasSplit()
         # the boiler pump's electricity per kWh of boiler heat, while its power is set (engines/pump_share.py)
@@ -502,7 +511,6 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_settings: dict[str, tuple[str, Any]] = {}  # entity -> (mode, setpoint) when last reachable
         self._setting_changes: dict[str, SettingChange] = {}
         self._settings_watched_since_ts: float | None = None
-        self._stored_heat_pump_watch: dict[str, Any] = {}  # from the store, until the watch is taken up again
         self._room_memory_before: dict[str, RoomCtrlMemory] = {}  # as it was before this cycle's plan
         # Knobs turned at the valves behind a room thermostat (room_control.knob_turn)
         self._valve_room: dict[str, str] = {}  # valve -> room
@@ -520,8 +528,6 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._ebus_priority_ts: float | None = None
         self._boiler_send_failed = False  # the last write to a boiler through entities did not go through
         self._boiler_flow_sent_ts = 0.0  # when a flow last went to the boiler's number (repeated every minute where asked)
-        self._heat_pump_call_failures = 0  # starts or adjustments in a row whose call failed
-        self._heat_pump_retry_ts = 0.0  # no further try before then
         self._ebus_signal_lost_since: float | None = None
         self._last_outdoor: tuple[float, float] | None = None  # (°C, timestamp) for sensor outages
         self._ebus_read_ts = 0.0
@@ -532,7 +538,6 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._unloading = False  # the entry is being unloaded: a cycle under way sends nothing more
         self._boiler_lock = asyncio.Lock()  # one write to the boiler's entities at a time
         self._started_ts = time.time()
-        self._heat_pump_gone_since: float | None = None  # when the heat pump last went away, while it is
         self._arrived: set[str] = set()  # the inputs that have reported since the start (engines/safety.arrivals)
         self._sensor_out_since: dict[str, float] = {}  # room sensors out, since when (engines/safety.outages)
         self._frost_rooms: tuple[str, ...] = ()
@@ -549,13 +554,25 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.season_reason: str | None = None
         self.free_run = season_engine.FreeRunDays()
         self.outdoor_hours = season_engine.OutdoorHours()
-        self.unit_modes_seen: tuple[str, ...] = ()  # the unit's modes as last seen: unreachable is no reason to heat
         self._season_evaluated_ts: float | None = None
         self.cool_overrides: dict[str, Override] = {}
         self._cool_precool_latch: dict[str, float] = {}  # room -> the block start or return a begun pre-cool is for
         self._failed_cycles = 0  # cycles in a row whose evaluation raised
         self._bookkeeping_failed = False  # the store or the repairs raised after the last cycle's commands
-        self._run_on_after_cooling = False  # the fan runs on after a cooling run: no heat, whatever the season says now
+
+    # the heat pump's state under its old names: the first group and the first unit
+    heat_pump_tracker = first_of("heat_pump_units", "tracker")
+    cop_map = first_of("heat_pump_groups", "cop_map")
+    _last_cheaper = first_of("heat_pump_groups", "last_cheaper")
+    _source_hold = first_of("heat_pump_groups", "source_hold")  # a switch by a price from a sensor, waiting (in memory only)
+    control_memory = first_of("heat_pump_units", "memory")
+    _control_memory_before = first_of("heat_pump_units", "memory_before")  # as it was before this cycle's plan, see _forget
+    _heat_pump_call_failures = first_of("heat_pump_units", "call_failures")  # starts or adjustments in a row whose call failed
+    _heat_pump_retry_ts = first_of("heat_pump_units", "retry_ts")  # no further try before then
+    _heat_pump_gone_since = first_of("heat_pump_units", "gone_since")  # when the heat pump last went away, while it is
+    unit_modes_seen = first_of("heat_pump_units", "modes_seen")  # the unit's modes as last seen: unreachable is no reason to heat
+    _run_on_after_cooling = first_of("heat_pump_units", "run_on_after_cooling")  # the fan runs on after a cooling run
+    _stored_heat_pump_watch = first_of("heat_pump_units", "stored_watch")  # from the store, until the watch is taken up again
 
     @property
     def room_climate_rooms(self) -> tuple[str, ...]:
@@ -582,10 +599,31 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         modes = self._unit_modes_now()
         return "cool" in (self.unit_modes_seen if modes is None else modes)
 
-    def _unit_modes_now(self) -> tuple[str, ...] | None:
-        state = self.hass.states.get(self.config.get(CONF_HEAT_PUMP_CLIMATE) or "")
+    def _unit_modes_now(self, unit: HeatPumpUnit | None = None) -> tuple[str, ...] | None:
+        """The modes a unit's entity names now, the first unit's without one; None where it names none but "off"."""
+        entity_id = self._entity_of(unit or self.heat_pump_units[0])
+        state = self.hass.states.get(entity_id or "")
         modes = None if state is None else state.attributes.get("hvac_modes")
-        return tuple(str(m) for m in modes) if modes else None
+        return tuple(str(m) for m in modes) if set(modes or ()) - {"off"} else None
+
+    def unit_can_heat(self, unit: HeatPumpUnit) -> bool:
+        """Whether a unit can heat (heat_pumps.offers_heat), by its modes now or as it showed them last."""
+        if not self.has_heat_pump:
+            return True
+        modes = self._unit_modes_now(unit)
+        return offers_heat(unit.modes_seen if modes is None else modes)
+
+    def heated_by_unit(self, room: RoomConfig) -> bool:
+        """Whether an indoor unit heats the room: it serves it and can heat."""
+        unit = self._unit_of_room(room)
+        return unit is not None and self.unit_can_heat(unit)
+
+    def _note_unit_modes(self) -> None:
+        for unit in self.heat_pump_units:
+            modes = self._unit_modes_now(unit)
+            if modes is not None and modes != unit.modes_seen:
+                unit.modes_seen = modes
+                self._store_dirty = True
 
     @property
     def cooling_season(self) -> bool:
@@ -810,17 +848,24 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ) from err
         if isinstance(data, dict):
             persistence.restore(self, data)
-            scopes, rooms = learning_reset.invalidated(data.get("learning_basis"), learning_reset.basis(self.config))
+            stored_basis = self.stored_basis = data.get("learning_basis")
+            basis = learning_reset.basis(self.config, stored_basis)
+            scopes, rooms = learning_reset.invalidated(stored_basis, basis)
+            groups = learning_reset.invalidated_groups(stored_basis, basis)
+            if learning_reset.SCOPE_HEAT_PUMP in scopes:
+                groups.add(heat_pumps.FIRST_KEY)
+            if groups:
+                scopes.add(learning_reset.SCOPE_HEAT_PUMP)
             if scopes:
                 _LOGGER.warning("thriftherm: settings changed, forgetting learned %s %s", sorted(scopes), sorted(rooms))
-                self._forget(scopes, rooms or None, learning_reset.REASON_CONFIGURATION)
-            if data.get("learning_basis") != learning_reset.basis(self.config):
+                self._forget(scopes, rooms or None, learning_reset.REASON_CONFIGURATION, groups=groups)
+            if stored_basis != basis:
                 self._store_dirty = True
         # the release in the options is the one step: observe only goes active (forum, 26.11.2026)
         persistence.apply_release(self, data if isinstance(data, dict) else None)
-        if self._bind_cop_map():
+        if changed := self._bind_cop_map():
             _LOGGER.warning("thriftherm: fan stage or airflow curve changed, the COP table starts anew")
-            self._forget({learning_reset.SCOPE_HEAT_PUMP}, None, learning_reset.REASON_CONFIGURATION)
+            self._forget({learning_reset.SCOPE_HEAT_PUMP}, None, learning_reset.REASON_CONFIGURATION, groups=changed)
         if not self.has_boiler:
             # no own boiler: never plan or send a SetMode, whatever was stored
             self.boiler_control_mode = CTRL_OFF
@@ -869,8 +914,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         commanded = {room.climate_entity for room in self.builder.rooms if room.climate_entity}
         # the further valves of a room driven directly: a change asked meanwhile is not written over (review 2026-11-15)
         commanded.update(v for room in self.builder.rooms for v in room.valve_entities)
-        if self.has_heat_pump and self.config.get(CONF_HEAT_PUMP_CLIMATE):
-            commanded.add(self.config[CONF_HEAT_PUMP_CLIMATE])
+        if self.has_heat_pump:
+            commanded.update(entity for unit in self.heat_pump_units if (entity := self._entity_of(unit)))
         if not commanded:
             return
         self._commanded = frozenset(commanded)
@@ -883,18 +928,33 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._settings_watched_since_ts = time.time()
         self._resume_heat_pump_watch()
 
+    def _entity_of(self, unit: HeatPumpUnit) -> str | None:
+        """The climate entity of a unit: the first one's is read from the options as ever, a further one's from its config."""
+        if unit is self.heat_pump_units[0]:
+            return self.config.get(CONF_HEAT_PUMP_CLIMATE)
+        return None if unit.cfg is None else unit.cfg.climate
+
+    @property
+    def heat_pump_entities(self) -> tuple[tuple[str, str | None], ...]:
+        """Every unit's key with its climate entity, the first one's first: what a unit is, for a reload that goes on with it."""
+        return tuple((unit.key, self._entity_of(unit)) for unit in self.heat_pump_units)
+
     def _resume_heat_pump_watch(self) -> None:
-        """Take up the watch over the heat pump's settings where the last run of Home Assistant left it.
+        """Take up the watch over the heat pumps' settings where the last run of Home Assistant left it, unit by unit.
 
         Whether a unit that differs from our last command was touched by somebody is told by
         what was seen since that command. A restart broke that off: an "off" after the fan
         run-on that the unit had not taken read, two minutes and a restart later, as somebody's
         fan-only mode, for good. If the unit stands as it was last seen, nothing happened in
         between and the watch goes on from when it began; if it does not, somebody changed it
-        while nobody watched.
+        while nobody watched. The time the watch began is one for all of them: the first unit's.
         """
-        stored, self._stored_heat_pump_watch = self._stored_heat_pump_watch, {}
-        entity_id = self.config.get(CONF_HEAT_PUMP_CLIMATE)
+        for unit in self.heat_pump_units:
+            self._resume_unit_watch(unit, first=unit is self.heat_pump_units[0])
+
+    def _resume_unit_watch(self, unit: HeatPumpUnit, first: bool) -> None:
+        stored, unit.stored_watch = unit.stored_watch, {}
+        entity_id = self._entity_of(unit)
         last, since = stored.get("last"), stored.get("since")
         if not entity_id or stored.get("entity") != entity_id or not isinstance(since, (int, float)):
             return
@@ -907,16 +967,17 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             change = SettingChange(time.time(), hand.DEVICE, setpoint=before[1] != now[1], mode=before[0] != now[0])
             self._setting_changes[entity_id] = change
             return
-        self._settings_watched_since_ts = float(since)
+        if first:
+            self._settings_watched_since_ts = float(since)
         kept = stored.get("change")
         if isinstance(kept, dict) and isinstance(kept.get("ts"), (int, float)) and kept.get("origin") in (hand.OURS, *hand.SHOWN):
             self._setting_changes[entity_id] = SettingChange(
                 float(kept["ts"]), kept["origin"], setpoint=kept.get("setpoint") is True, mode=kept.get("mode") is True
             )
 
-    def heat_pump_watch(self) -> dict[str, Any]:
-        """What the store keeps of the watch over the heat pump's settings."""
-        entity_id = self.config.get(CONF_HEAT_PUMP_CLIMATE)
+    def heat_pump_watch(self, unit: HeatPumpUnit | None = None) -> dict[str, Any]:
+        """What the store keeps of the watch over a unit's settings (the first one's by default)."""
+        entity_id = self._entity_of(unit or self.heat_pump_units[0])
         last = self._last_settings.get(entity_id) if entity_id else None
         if last is None or self._settings_watched_since_ts is None:
             return {}
@@ -1104,10 +1165,46 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         valve_history = tuple(sorted(item for valve in valves for item in self._setpoints.get(valve, ())))
         return room_control.is_echo(value, valve_history, changed_ts)
 
-    def _bind_cop_map(self) -> bool:
-        """Tell the COP table what it measures with. True: its data was measured with something else."""
-        params = self.builder.params
-        return self.cop_map.bind(params.heat_pump_fan_stage, params.airflow_curve, params.duct_factor)
+    def _bind_cop_map(self, keys: Collection[str] | None = None) -> set[str]:
+        """Tell each outdoor unit's COP table (of `keys`, or all) what it measures with: the airflow at its indoor unit.
+        The keys of those whose data was measured with something else. A further outdoor unit with several indoor units
+        keeps its table as it is: it is not measured there, and none of them is the one it was measured on."""
+        changed = set()
+        for group in self.heat_pump_groups:
+            members = [u for u in self.heat_pump_units if u.group is group]
+            if not members or (keys is not None and group.key not in keys):
+                continue
+            if len(members) > 1 and group is not self.heat_pump_groups[0]:  # the first one's lead is always unit 1
+                continue
+            lead = members[0]
+            params = self._unit_params(self.builder.params, lead)
+            if group.cop_map.bind(params.heat_pump_fan_stage, params.airflow_curve, params.duct_factor):
+                changed.add(group.key)
+        return changed
+
+    def _unit_params(self, params: Parameters, unit: HeatPumpUnit) -> Parameters:
+        """The parameters with the airflow at this unit: the first one's are the very ones given."""
+        if unit is self.heat_pump_units[0] or unit.cfg is None:
+            return params
+        return replace(params, airflow_curve=unit.cfg.airflow_curve, duct_factor=unit.cfg.duct_factor)
+
+    def _measurable(self, unit: HeatPumpUnit) -> bool:
+        """Whether an indoor unit alone on its outdoor unit has what its COP is measured with. The first one: as ever,
+        the gates say what is missing. The power is the meter's, else the unit's own reading, as for the first."""
+        if unit is self.heat_pump_units[0]:
+            return True
+        return self._has_sensors(unit, self._unit_params(self.builder.params, unit))
+
+    def _has_sensors(self, unit: HeatPumpUnit, params: Parameters) -> bool:
+        """Whether an indoor unit has the sensors and the airflow curve its COP is measured with."""
+        if unit is self.heat_pump_units[0]:
+            sensors = [
+                self.config.get(key) for key in (CONF_HEAT_PUMP_INTAKE_TEMP, CONF_HEAT_PUMP_INTAKE_RH, CONF_HEAT_PUMP_OUTLET_TEMP)
+            ]
+        else:
+            cfg = unit.cfg
+            sensors = [cfg.intake_temp, cfg.intake_rh, cfg.outlet_temp] if cfg else [None]
+        return all(sensors) and len(params.airflow_curve) >= 2
 
     async def async_save_store(self, force: bool = False) -> None:
         now = time.time()
@@ -1320,14 +1417,18 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def set_control_mode(self, mode: str) -> None:
         if self._switch_mode("midea", self.control_mode, mode, self.control_modes):
-            was_active, left = self.control_mode == CTRL_ACTIVE, self.control_memory
+            was_active = self.control_mode == CTRL_ACTIVE
             self.control_mode = mode
-            # a planned run never touched the unit; carrying it over looked like a manual change
-            self.control_memory = self.control_memory.fresh_run_state()
-            if was_active:
-                self.hass.async_create_task(self._async_let_go_after_the_cycle(left, self._control_memory_before))
+            for unit in self.heat_pump_units:  # the control mode is one for all units
+                left = unit.memory
+                # a planned run never touched the unit; carrying it over looked like a manual change
+                unit.memory = unit.memory.fresh_run_state()
+                if was_active:
+                    self.hass.async_create_task(self._async_let_go_after_the_cycle(left, unit.memory_before, unit))
 
-    async def _async_let_go_after_the_cycle(self, mem: ControlMemory, before: ControlMemory) -> None:
+    async def _async_let_go_after_the_cycle(
+        self, mem: ControlMemory, before: ControlMemory, unit: HeatPumpUnit | None = None
+    ) -> None:
         """Let go once the cycle under way has sent what it was sending.
 
         Review 2026-11-13: Observe only chosen while a quick heat-up's start went out found the unit not yet at 30 °C
@@ -1337,11 +1438,11 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         says. Each let-go acts only on a unit that still stands as its memory left it, so at most one does.
         """
         async with self._debounced_refresh.async_lock():
-            await self.async_let_go_of_heat_pump(mem)
+            await self.async_let_go_of_heat_pump(mem, unit=unit)
             if before is not mem:
-                await self.async_let_go_of_heat_pump(before)
+                await self.async_let_go_of_heat_pump(before, unit=unit)
 
-    async def _async_let_go_of_cooling(self, mem: ControlMemory, entity_id: str) -> None:
+    async def _async_let_go_of_cooling(self, mem: ControlMemory, entity_id: str, unit: HeatPumpUnit) -> None:
         """A cooling run of ours is switched off as the control lets go: left as it is, it would cool on for good, turned
         up perhaps, and below the floor (docs/PHASE12_COOLING.md §4.1). One somebody set meanwhile stays."""
         if mem.manual_until_ts is not None and mem.manual_until_ts > time.time():
@@ -1354,10 +1455,10 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         command = HeatPumpCommand("off", "stop", "off", None, None, None, "control_let_go")
         if await executors.async_execute_heat_pump(self.hass, entity_id, command, self._own_context()):
             _LOGGER.info("thriftherm heat pump: cooling at %s °C as the control lets go, switched off", mem.last_target)
-            if mem is self.control_memory:
-                self.control_memory = replace(mem, running_since_ts=None, last_hvac_mode="off", stopped_since_ts=time.time())
+            if mem is unit.memory:
+                unit.memory = replace(mem, running_since_ts=None, last_hvac_mode="off", stopped_since_ts=time.time())
 
-    async def _async_let_go_of_run_on(self, mem: ControlMemory, entity_id: str) -> None:
+    async def _async_let_go_of_run_on(self, mem: ControlMemory, entity_id: str, unit: HeatPumpUnit) -> None:
         """A fan run-on of ours is ended as the control lets go: its "off" is sent by an active control only, and the
         fan ran until the control was active again, for good after a disable or a delete (review 2026-11-13). A unit
         somebody set meanwhile stays."""
@@ -1367,9 +1468,9 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         command = HeatPumpCommand("off", "stop", "off", None, None, None, "control_let_go")
         if await executors.async_execute_heat_pump(self.hass, entity_id, command, self._own_context()):
             _LOGGER.info("thriftherm heat pump: fan running on as the control lets go, switched off")
-            if self.control_memory.fan_until_ts == mem.fan_until_ts:
+            if unit.memory.fan_until_ts == mem.fan_until_ts:
                 # also the memory a switch of the control began anew with: it kept the run-on on record
-                self.control_memory = replace(self.control_memory, fan_until_ts=None, last_hvac_mode="off")
+                unit.memory = replace(unit.memory, fan_until_ts=None, last_hvac_mode="off")
 
     async def async_hand_back_valves(
         self, only: set[str] | None = None, leaving: bool = False, sent: Mapping[str, float | None] | None = None
@@ -1411,13 +1512,37 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """The valves this configuration drives directly."""
         return {v for cfg in self.builder.rooms if cfg.direct for v in cfg.valve_entities}
 
-    def _rooms_target(self) -> float | None:
+    def _unit_of_room(self, room: RoomConfig) -> HeatPumpUnit | None:
+        """The unit that serves a room: none for a room of the radiators. A room that names no unit, or one that is not
+        there, is the first unit's."""
+        if not room.served_by_heat_pump or not self.heat_pump_units:
+            return None
+        return next((u for u in self.heat_pump_units if u.key == room.heat_pump_unit), self.heat_pump_units[0])
+
+    def _rooms_of(self, unit: HeatPumpUnit) -> list[RoomConfig]:
+        """The rooms a unit serves."""
+        return [r for r in self.builder.rooms if self._unit_of_room(r) is unit]
+
+    def _rooms_target(self, unit: HeatPumpUnit | None = None) -> float | None:
         """The normal target of the rooms the unit serves: the highest of their own (heating along not counted)."""
-        served = [r.key for r in self.builder.rooms if r.served_by_heat_pump]
+        served = [r.key for r in self._rooms_of(unit or self.heat_pump_units[0])]
         targets = [t for key in served if (t := self.own_target(key)) is not None]
         return max(targets) if targets else None
 
-    async def async_let_go_of_heat_pump(self, mem: ControlMemory | None = None, to_rooms_target: bool = False) -> None:
+    async def async_let_go_of_heat_pump(
+        self, mem: ControlMemory | None = None, to_rooms_target: bool = False, unit: HeatPumpUnit | None = None
+    ) -> None:
+        """Let go of the heat pump units, or of one: `unit` with the memory `mem` of it (the first unit's by default).
+
+        Without either, every unit is let go of, side by side: one that does not answer must not hold up the others.
+        """
+        if mem is None and unit is None:
+            await asyncio.gather(*(self._async_let_go_of_unit(u, u.memory, to_rooms_target) for u in self.heat_pump_units))
+            return
+        unit = unit or self.heat_pump_units[0]
+        await self._async_let_go_of_unit(unit, unit.memory if mem is None else mem, to_rooms_target)
+
+    async def _async_let_go_of_unit(self, unit: HeatPumpUnit, mem: ControlMemory, to_rooms_target: bool) -> None:
         """Set a unit our last command left above its least speed down to its floor, as the control lets go of it.
 
         Review 2026-11-08: switched to Observe only or Off, or unloaded, mid-way through a quick heat-up (30 °C, the
@@ -1425,14 +1550,13 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         As the boiler is handed back on the same transitions, the unit gets one last setpoint, the lowest, where
         it rests. A unit held at its least speed is left as it is, and so is one somebody set meanwhile.
         """
-        mem = self.control_memory if mem is None else mem
-        entity_id = self.config.get(CONF_HEAT_PUMP_CLIMATE)
+        entity_id = self._entity_of(unit)
         boosted = mem.last_target is not None and mem.last_target >= heat_pump_control.BOOST_C
         if self.has_heat_pump and entity_id and mem.fan_until_ts is not None and mem.last_hvac_mode == "fan_only":
-            await self._async_let_go_of_run_on(mem, entity_id)
+            await self._async_let_go_of_run_on(mem, entity_id, unit)
             return
         if self.has_heat_pump and entity_id and mem.running_since_ts is not None and mem.last_hvac_mode == "cool":
-            await self._async_let_go_of_cooling(mem, entity_id)
+            await self._async_let_go_of_cooling(mem, entity_id, unit)
             return
         if not (self.has_heat_pump and entity_id and mem.running_since_ts is not None and mem.last_hvac_mode == "heat"):
             return
@@ -1445,7 +1569,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         step = step if isinstance(step, (int, float)) else None
         floor = heat_pump_control.to_step(heat_pump_control.SETPOINT_MIN, step)
         # Home Assistant stopping (decided 19.11.): the rooms' normal target, not the floor, and remembered
-        if to_rooms_target and (aim := self._rooms_target()) is not None:
+        if to_rooms_target and (aim := self._rooms_target(unit)) is not None:
             floor = max(heat_pump_control.to_step(aim, step), floor)
         command = HeatPumpCommand("off", "adjust", None, floor, None, None, "control_let_go")
         # ... and its fan back to where the quick heat-up or the drying turned it up from, while it still shows their
@@ -1457,10 +1581,10 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 back = HeatPumpCommand("off", "adjust", None, None, fan, None, "control_let_go")
                 await executors.async_execute_heat_pump(self.hass, entity_id, back, self._own_context())
             _LOGGER.info("thriftherm heat pump: left at %.1f °C as the control lets go, set down to %.1f °C", mem.last_target, floor)
-            if mem is self.control_memory:
+            if mem is unit.memory:
                 # What the store keeps, and a new run finds: a drying still held at 17 °C stood on it until the unit
-                # had stopped itself and stood five minutes, then started hard. Not held, it gets its setpoint at once.
-                self.control_memory = replace(mem, last_target=floor, drying_held=False)
+                # had stopped and stood five minutes, then started hard. Not held, it gets its setpoint at once.
+                unit.memory = replace(mem, last_target=floor, drying_held=False)
 
     def set_boiler_control_mode(self, mode: str) -> None:
         if self._switch_mode("boiler", self.boiler_control_mode, mode, self.boiler_control_modes):
@@ -1558,7 +1682,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         now = time.time()
         return tuple(
             r.key for r in self.builder.rooms
-            if not (self.has_heat_pump and r.served_by_heat_pump)
+            if not (self.has_heat_pump and self.heated_by_unit(r))
             and not ((ov := self.overrides.get(r.key)) is not None and ov.by != balancing_run.TARGET_REASON and ov.until_ts > now)
             and not self.boosts.get(r.key, 0.0) > now
         )
@@ -1661,9 +1785,10 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.overrides.clear()
             self.cool_overrides.clear()
             self.boosts.clear()
-            if self.control_memory.manual_until_ts is not None:
-                # back to automatic: a unit left heating is taken over by the next cycle
-                self.control_memory = replace(self.control_memory, manual_until_ts=None, manual_by=None)
+            for unit in self.heat_pump_units:
+                if unit.memory.manual_until_ts is not None:
+                    # back to automatic: a unit left heating is taken over by the next cycle
+                    unit.memory = replace(unit.memory, manual_until_ts=None, manual_by=None)
         else:
             self.overrides.pop(room, None)
             self.cool_overrides.pop(room, None)
@@ -1736,9 +1861,11 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.async_refresh()
 
     def _forget(
-        self, scopes: Iterable[str], rooms: Iterable[str] | None, reason: str, boiler_rooms: Iterable[str] | None = None
+        self, scopes: Iterable[str], rooms: Iterable[str] | None, reason: str, boiler_rooms: Iterable[str] | None = None,
+        groups: Collection[str] | None = None,
     ) -> None:
-        """`rooms` narrows the room area; `boiler_rooms` the boiler's curve to these rooms' lines (a reset by hand)."""
+        """`rooms` narrows the room area; `boiler_rooms` the boiler's curve to these rooms' lines (a reset by hand);
+        `groups` the heat pump area to these outdoor units."""
         # Only learned values go. Run state, lockout timers of the controllers and
         # manual-change holds stay, so a reset can never make a unit cycle.
         scopes = set(scopes)
@@ -1752,14 +1879,18 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 key: replace(mem, last=None) if gone is None or key in gone else mem for key, mem in self.call_memory.items()
             }
         if learning_reset.SCOPE_HEAT_PUMP in scopes:
-            self.cop_map = CopMap()
-            self._bind_cop_map()
-            self.heat_pump_tracker.reset()
+            chosen = [g for g in self.heat_pump_groups if groups is None or g.key in groups]
+            for group in chosen:
+                group.meter = rest_or_off.GroupMeter(group.meter.meter)  # what it showed (preview, engines/rest_or_off.py)
+                group.cop_map = CopMap()
+            self._bind_cop_map({g.key for g in chosen})
             forgotten = {"learning_bins": (), "learning_until_ts": None}
-            self.control_memory = replace(self.control_memory, **forgotten)
-            # A cycle that waits for the unit's answer puts the memory from before its plan back when
-            # the command fails: the learned values must not come back with it.
-            self._control_memory_before = replace(self._control_memory_before, **forgotten)
+            for unit in (u for u in self.heat_pump_units if u.group in chosen):
+                unit.tracker.reset()
+                unit.memory = replace(unit.memory, **forgotten)
+                # A cycle that waits for the unit's answer puts the memory from before its plan back when
+                # the command fails: the learned values must not come back with it.
+                unit.memory_before = replace(unit.memory_before, **forgotten)
         if learning_reset.SCOPE_ROOMS in scopes:
             self.heat_rates.forget(None if rooms is None else list(rooms))
             self.cool_rates.forget(None if rooms is None else list(rooms))
@@ -1776,7 +1907,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     # ------------------------------------------------------------------ cycle
     async def _async_update_data(self) -> dict[str, Any]:
-        memory_before = self.control_memory
+        memories_before = [(unit, unit.memory) for unit in self.heat_pump_units]
         try:
             now = time.time()
             self.overrides = {k: o for k, o in self.overrides.items() if o.until_ts > now}
@@ -1802,14 +1933,16 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 second_schedule=self.schedule_choice == SCHEDULE_SECOND,
             )
             self._track_setpoints()  # the build looked the valves up anew
-            self._control_memory_before = self.control_memory  # the heat pump decision moves it on as if its command went through
+            for unit in self.heat_pump_units:
+                unit.memory_before = unit.memory  # the heat pump decision moves it on as if its command went through
             result = self._evaluate(snapshot)
         except Exception as err:  # surface to HA as UpdateFailed
             if self.last_update_success:
                 # Home Assistant logs the message only, the traceback on debug: once per series here
                 _LOGGER.exception("thriftherm: evaluation failed")
-            # what the heat pump decision planned did not go out
-            self.control_memory = memory_before
+            # what the heat pump decisions planned did not go out
+            for unit, memory in memories_before:
+                unit.memory = memory
             self._failed_cycles += 1
             # nothing below runs: a boiler addressed through entities must not keep a block meanwhile
             await self.async_release_boiler()
@@ -1839,49 +1972,21 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # Not carried out, as on the entity path: due again next cycle, and no block counts as in force,
                 # or a changed telegram waited for the keep-alive (review 2026-11-08).
                 self.boiler_memory = replace(self.boiler_memory, last_payload=None, last_send_ts=None, block_since_ts=None)
-        command: HeatPumpCommand = result["midea_command"]
-        heat_pump_entity = self.config.get(CONF_HEAT_PUMP_CLIMATE)
         cycle_ts = snapshot.now.timestamp()
-        if self.control_mode == CTRL_ACTIVE and self.has_heat_pump and heat_pump_entity and command.action != "none":
-            stop = command.action == "stop"
-            if self._writes_held(command.target_temp) or self._asked_meanwhile(heat_pump_entity, cycle_ts):
-                # planned without what somebody just asked for, or nothing may be written now: not sent,
-                # and not on record as sent
-                self.control_memory = self._control_memory_before
-                self.plan_log.not_sent()
-            elif not stop and cycle_ts < self._heat_pump_retry_ts:
-                # a call failed lately: the next try waits, see below
-                self.control_memory = replace(self._control_memory_before, last_hvac_mode=None)
-                self.plan_log.not_sent()
-            elif (
-                calls := await executors.async_execute_heat_pump(self.hass, heat_pump_entity, command, self._own_context())
-            ) is not None:
-                self._heat_pump_call_failures = 0
-                if not calls:
-                    # The unit had all of it already: nothing went out, and the record of commands says
-                    # so. The memory keeps the command as carried out, the unit shows it.
-                    self.plan_log.nothing_sent()
-                    result["command_log"] = list(self.plan_log.command_log)
-                else:
-                    self.plan_log.went_out(cycle_ts)
-            elif stop:
-                # A stop reported as failed may have gone through all the same (the answer was lost,
-                # the call timed out). The memory stays as decided, and it covers both: a unit
-                # that did switch runs its fan on and is switched off, one that still heats is
-                # asked again as not carried out. Rolled back, a unit that had switched stayed in
-                # fan only for good, taken for a mode somebody had chosen.
-                self.plan_log.not_sent()
+        if self.control_mode == CTRL_ACTIVE and self.has_heat_pump:
+            # every unit's command, the first one's from the result as ever; side by side, so that a unit that does not
+            # answer holds up none of the others (each has its own memory, retry wait and failures)
+            planned = [(self.heat_pump_units[0], result["midea_command"])] + [
+                (unit, result["further_units"][unit.key]["command"])
+                for unit in self.heat_pump_units[1:] if unit.key in result["further_units"]
+            ]
+            due = [(unit, entity, c) for unit, c in planned if (entity := self._entity_of(unit)) and c.action != "none"]
+            if len(due) == 1:
+                had_it_all = [await self._async_send_unit_command(*due[0], cycle_ts)]
             else:
-                # A start or an adjustment that failed did not happen: the memory goes back, or
-                # the control would count the unit as running. A call that went through before
-                # the failure leaves the unit's mode open, so no judgement about a change by hand
-                # until a command goes through. The next try waits 2, 4, 8 ... minutes, an hour
-                # at most: sent again every cycle, each try held the cycle up for its timeout.
-                self.control_memory = replace(self._control_memory_before, last_hvac_mode=None)
-                self.plan_log.not_sent()
-                wait = heat_pump_control.MANUAL_DETECT_GRACE_S * 2 ** min(self._heat_pump_call_failures, 8)
-                self._heat_pump_retry_ts = cycle_ts + min(wait, heat_pump_control.RETRY_MAX_S)
-                self._heat_pump_call_failures += 1
+                had_it_all = await asyncio.gather(*(self._async_send_unit_command(*item, cycle_ts) for item in due))
+            if any(had_it_all):
+                result["command_log"] = list(self.plan_log.command_log)  # nothing went out: the unit had it all
         if self.has_boiler and not self.boiler_entities and not self._unloading:
             await self._async_keep_boiler_readings_fresh(result["boiler"].gas_power_w, now)
         if self.room_control_mode == CTRL_ACTIVE:
@@ -1914,6 +2019,54 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         else:
             self._bookkeeping_failed = False
         return result
+
+    async def _async_send_unit_command(
+        self, unit: HeatPumpUnit, entity_id: str, command: HeatPumpCommand, cycle_ts: float
+    ) -> bool:
+        """Send one unit's command, with the rollback and the retry wait of a call that fails; only `unit` changes.
+
+        True when the unit had all of it already: nothing went out, and the record of commands says so.
+        """
+        nothing_sent = False
+        stop = command.action == "stop"
+        logged = None if unit.key == FIRST_KEY else unit.key  # the key its entries of the record carry
+        if self._writes_held(command.target_temp) or self._asked_meanwhile(entity_id, cycle_ts):
+            # planned without what somebody just asked for, or nothing may be written now: not sent,
+            # and not on record as sent
+            unit.memory = unit.memory_before
+            self.plan_log.not_sent(logged)
+        elif not stop and cycle_ts < unit.retry_ts:
+            # a call failed lately: the next try waits, see below
+            unit.memory = replace(unit.memory_before, last_hvac_mode=None)
+            self.plan_log.not_sent(logged)
+        elif (calls := await executors.async_execute_heat_pump(self.hass, entity_id, command, self._own_context())) is not None:
+            unit.call_failures = 0
+            if not calls:
+                # The unit had all of it already: nothing went out, and the record of commands says
+                # so. The memory keeps the command as carried out, the unit shows it.
+                self.plan_log.nothing_sent(logged)
+                nothing_sent = True
+            else:
+                self.plan_log.went_out(cycle_ts, logged)
+        elif stop:
+            # A stop reported as failed may have gone through all the same (the answer was lost,
+            # the call timed out). The memory stays as decided, and it covers both: a unit
+            # that did switch runs its fan on and is switched off, one that still heats is
+            # asked again as not carried out. Rolled back, a unit that had switched stayed in
+            # fan only for good, taken for a mode somebody had chosen.
+            self.plan_log.not_sent(logged)
+        else:
+            # A start or an adjustment that failed did not happen: the memory goes back, or
+            # the control would count the unit as running. A call that went through before
+            # the failure leaves the unit's mode open, so no judgement about a change by hand
+            # until a command goes through. The next try waits 2, 4, 8 ... minutes, an hour
+            # at most: sent again every cycle, each try held the cycle up for its timeout.
+            unit.memory = replace(unit.memory_before, last_hvac_mode=None)
+            self.plan_log.not_sent(logged)
+            wait = heat_pump_control.MANUAL_DETECT_GRACE_S * 2 ** min(unit.call_failures, 8)
+            unit.retry_ts = cycle_ts + min(wait, heat_pump_control.RETRY_MAX_S)
+            unit.call_failures += 1
+        return nothing_sent
 
     def _writes_held(self, temperature: float | None) -> bool:
         """No command to the heat pump or the room thermostats now: the entry is being unloaded, or one with a
@@ -2136,16 +2289,20 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         running = boiler_engine.pump_heating(snapshot.boiler)
         self.pump_share = pump_share.count(self.pump_share, now_ts - last[0], running, power, heat)
 
-    def _with_preheat_rate(self, state: RoomState, mode: str, heat_pump_heat_possible: bool, outdoor: float | None) -> RoomState:
+    def _with_preheat_rate(
+        self, state: RoomState, mode: str, heat_pump_heat_possible: bool, outdoor: float | None,
+        last_cheaper: str | None = None,
+    ) -> RoomState:
         """The room with the heat-up rate its preheat is planned with: that of the source expected to heat it.
 
         That is the heat pump in a room it serves where it may heat now, and where it was the cheaper
         source last cycle or the only one; otherwise the boiler. A heat pump that only plans heats nothing.
+        `heat_pump_heat_possible` and `last_cheaper` are those of the unit and group that serve the room.
         """
         by_heat_pump = (
-            state.config.served_by_heat_pump
+            state.config.heated_by_heat_pump
             and heat_pump_heat_possible
-            and (mode == MODE_HEAT_PUMP_ONLY or not self.has_heat_source or self._last_cheaper == SOURCE_HEAT_PUMP)
+            and (mode == MODE_HEAT_PUMP_ONLY or not self.has_heat_source or last_cheaper == SOURCE_HEAT_PUMP)
         )
         key = state.config.key
         if by_heat_pump:
@@ -2226,7 +2383,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cheap = self._cheap_k > 0.0
         for cfg in self.builder.rooms:
             res = rooms.get(cfg.key)
-            if res is None or not cfg.served_by_heat_pump:
+            # cooling stays with the first unit: the rooms of another are not cooled by what it does
+            if res is None or self._unit_of_room(cfg) is not self.heat_pump_units[0]:
                 continue
             own = res.temperature is not None and _measures_the_room(res.issues)
             learnable = own and ac_cool_learnable(
@@ -2247,10 +2405,6 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         Only where cooling is allowed and automatic is chosen: otherwise nothing is measured and nothing stored.
         """
-        modes = self._unit_modes_now()
-        if modes is not None and modes != self.unit_modes_seen:
-            self.unit_modes_seen = modes
-            self._store_dirty = True
         if not self.cooling_allowed or self.season_choice != SEASON_AUTO:
             return
         unit = snapshot.heat_pump
@@ -2263,7 +2417,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             res = rooms.get(cfg.key)
             if res is None:
                 continue
-            served = cfg.served_by_heat_pump and self.has_heat_pump
+            served = self._unit_of_room(cfg) is self.heat_pump_units[0] and self.has_heat_pump  # cooling: the first unit's
             own = res.temperature is not None and _measures_the_room(res.issues)
             op = season_engine.room_operation(
                 served=served, unit=sample_unit, thermostat_heating=res.thermostat_heating,
@@ -2301,6 +2455,325 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._set_season(decision.season, decision.reason)
         elif decision.reason is not None:
             self.season_reason = decision.reason
+
+    def _evaluate_heat_pump_unit(
+        self, unit: HeatPumpUnit, snapshot: HeatingSnapshot, params: Parameters, now_ts: float
+    ) -> tuple[HeatingSnapshot, HeatPumpResult, DefrostResult]:
+        """One unit's run as the snapshot shows it: taken over, evaluated, in hand or not, defrosting, the state to show.
+
+        The snapshot back has the run taken over; the unit's group keeps the tracking.
+        """
+        tracker = unit.tracker
+        # a run found heating after a restart is no new start (review 2026-11-08)
+        snapshot = replace(snapshot, heat_pump=tracker.taken_over(snapshot.heat_pump, params, now_ts))
+        heat_pump_res: HeatPumpResult = heat_pump_engine.evaluate(snapshot.heat_pump, params)
+        held = unit.memory.manual_until_ts is not None and unit.memory.manual_until_ts > now_ts
+        if held and snapshot.heat_pump.hvac_mode != "heat":
+            # During the time in hand nothing is sent: a unit somebody switched off heats no room.
+            # A drying started on it would raise the target for the radiator (as on 2026-09-25).
+            heat_pump_res = replace(heat_pump_res, heating_available=False)
+
+        # --- defrost / icing -------------------------------------------------
+        defrost_res, lockout_changed = tracker.defrost(
+            snapshot, heat_pump_res.run_state, params, now_ts, boiler_held=self._boiler_held(now_ts)
+        )
+        if lockout_changed:
+            self._store_dirty = True
+        # a defrost shows as one, and the run goes on after it (review 2026-11-08)
+        shown = tracker.run_state(snapshot.heat_pump, heat_pump_res.run_state, defrost_res, params, now_ts)
+        heat_pump_res = replace(heat_pump_res, run_state=shown)
+        return snapshot, heat_pump_res, defrost_res
+
+    def _evaluate_heat_pump_group(
+        self, group: HeatPumpGroup, unit: HeatPumpUnit, snapshot: HeatingSnapshot, heat_pump_res: HeatPumpResult,
+        defrost_res: DefrostResult,
+        params: Parameters, now_ts: float, *, served: tuple[RoomResult, ...], outdoor: float | None, cooling: bool,
+        memory: ControlMemory, run_on_after_cooling: bool, measure: bool = True, heats: bool = True,
+    ) -> tuple[CopResult, EconomicsResult, float | None, str | None, float | None, str | None]:
+        """One group's COP, what the cost decision goes by, the choice between it and the boiler, and what it learns.
+
+        Takes the memory and the run-on of the unit it is run by; what is kept stays in the group. Gives back the COP result,
+        the economics, the estimate and what it is based on, the COP the decision went by and what that was based on.
+        `measure` is False for a group the COP cannot be measured on (more than one unit on its outdoor unit, or one with
+        no sensors): no settled COP, no stretch for the table, no learning run; the estimate decides.
+        `heats` is False for a group none of whose units can heat: no COP to expect, nothing to compare.
+        """
+        # --- COP ---------------------------------------------------------------
+        if measure:
+            cop_res = unit.tracker.cop(
+                snapshot,
+                # in the cooling season, and in a fan run-on after cooling, the unit gives off no heat to measure
+                replace(heat_pump_res, run_state=HEAT_PUMP_OFF) if cooling or run_on_after_cooling else heat_pump_res,
+                defrost_res, params, now_ts,
+                above_minimum=heat_pump_control.why_above_minimum(snapshot.heat_pump, served, memory),
+            )
+        else:
+            cop_res = CopResult(None, None, None, None, None, 0, gate_reasons=("not_measured",))
+
+        # --- economics: settled COP while running, else learned / prior estimate --------
+        if outdoor is not None and heats:
+            shipped = cop_profiles.profile(params.heat_pump_cop_profile)
+            # A table learned while the outdoor unit had one indoor unit is not updated on a multi-split: it is kept, and
+            # decides again once there is one unit. Meanwhile the curve and the correction decide.
+            shared = sum(1 for u in self.heat_pump_units if u.group is group) > 1
+            estimate, estimate_basis = (CopMap() if shared else group.cop_map).estimate(
+                outdoor, params.duct_factor, shipped, correction_pct=params.heat_pump_cop_correction_pct
+            )
+        else:
+            estimate, estimate_basis = None, None
+        # Never the COP of a whole cycle, which the sensor may show (see HeatPumpTracker.cop).
+        settled_cop = cop_res.value if measure and unit.tracker.cop_settled else None
+        decision_cop = settled_cop if settled_cop is not None else estimate
+        decision_basis = "measured" if settled_cop is not None else estimate_basis
+        try:
+            prices = snapshot.prices
+            pump_kwh = pump_share.kwh_per_kwh(self.pump_share) if self._pump_power_w() > 0.0 else None
+            if pump_kwh is not None:
+                prices = replace(prices, boiler_pump_kwh_per_kwh=pump_kwh)
+            econ: EconomicsResult = economics.evaluate(
+                prices, decision_cop, params.break_even_margin_on, params.break_even_margin_off, group.last_cheaper
+            )
+            self._prices_unusable = False
+        except (ValueError, ZeroDivisionError) as err:
+            # A price of 0 (stored before the form refused it) must never stop the control:
+            # no cost decision, while the boiler and the frost protection carry on.
+            if not self._prices_unusable:
+                _LOGGER.warning("thriftherm: prices cannot be used, no cost comparison until they are corrected: %s", err)
+            self._prices_unusable = True
+            econ = EconomicsResult(
+                gas_cost_per_kwh_thermal=None,
+                heat_pump_cost_per_kwh_thermal=None,
+                break_even_cop=None,
+                cheaper_source="unknown",
+                saving_pct=None,
+            )
+        # a spot price moves every quarter hour: a switch it causes waits until it has held (review 14.12.2026)
+        live = snapshot.prices.electricity_from is not None or snapshot.prices.gas_from is not None
+        held, group.source_hold = economics.hold_source(econ.cheaper_source, group.last_cheaper, group.source_hold, now_ts, live)
+        econ = replace(
+            econ, cheaper_source=held, pending_source=group.source_hold.pending, pending_since_ts=group.source_hold.since_ts
+        )
+        if econ.cheaper_source != "unknown":
+            group.last_cheaper = econ.cheaper_source
+
+        if not measure:
+            return cop_res, econ, estimate, estimate_basis, decision_cop, decision_basis
+        learning_until = memory.learning_until_ts
+        learning_run = learning_until is not None and learning_until > now_ts
+        unit.tracker.track_efficiency(settled_cop, econ.break_even_cop, params, now_ts, learning=learning_run)
+
+        # --- learning: COP table ---------------------------------------------------
+        # Goes to the store with the next regular save: a restart loses ten minutes at most, of a sum of hours.
+        interval = unit.tracker.band_interval
+        if outdoor is not None and interval is not None:
+            group.cop_map.add_interval(outdoor, *interval, now_ts, recheck=learning_run)
+        return cop_res, econ, estimate, estimate_basis, decision_cop, decision_basis
+
+    def _observe_meters(
+        self, snapshot: HeatingSnapshot, rooms: dict[str, RoomResult], runs: list[UnitRun], now_ts: float
+    ) -> None:
+        """Preview "off instead of resting": what each outdoor unit's meter shows with its indoor units as the last cycle
+        left them (engines/rest_or_off.GroupMeter). Only in active control: a planned rest is none."""
+        if not snapshot.params.heat_pump_off_by_forecast or self.control_mode != CTRL_ACTIVE or not self.has_heat_pump:
+            return
+        of_unit = {run.unit.key: run for run in runs}
+        for group in self.heat_pump_groups:
+            if group.meter.meter is None:
+                continue
+            # the meter of a single indoor unit is that unit's reading, a shared one the group's
+            reading = snapshot.group_power.get(group.key)
+            if reading is None and group is self.heat_pump_groups[0]:
+                reading = snapshot.heat_pump.plug_power
+            modes: dict[str, str] = {}
+            defrost = compressor = False
+            for unit in self.heat_pump_units:
+                if unit.group is not group:
+                    continue
+                run, mem = of_unit.get(unit.key), unit.memory
+                modes[unit.key] = rest_or_off.OTHER
+                if run is None or not run.state.available:
+                    continue
+                served = tuple(rooms[k] for k in run.room_keys if k in rooms)
+                if run.state.hvac_mode == "off" and mem.fan_until_ts is None:
+                    modes[unit.key] = rest_or_off.OFF
+                elif run.state.hvac_mode == "heat" and mem.resting:
+                    modes[unit.key] = rest_or_off.RESTING
+                    # the outdoor unit's: on a multi-split no single indoor unit shows it (compressor_hz is None)
+                    compressor = compressor or heat_pump_control.runs(run.state) or (run.state.group_compressor_hz or 0) > 0
+                elif (
+                    run.state.hvac_mode == "heat"
+                    and mem.manual_until_ts is None and mem.running_since_ts is not None  # a run by hand is none of its own
+                    and heat_pump_control.why_above_minimum(run.state, served, mem) is None
+                ):
+                    modes[unit.key] = rest_or_off.RUNNING
+                defrost = defrost or run.defrost.suspected or (mem.defrost_until_ts or 0.0) > now_ts
+            watts = None if reading is None else reading.value_or_none
+            group.meter.observe(now_ts, watts, modes, defrost=defrost, compressor=compressor)
+
+    def _rest_or_off(
+        self, run: UnitRun, snapshot: HeatingSnapshot, rooms: dict[str, RoomResult], outdoor: float | None
+    ) -> rest_or_off.RestOrOff | None:
+        """Preview: the pause the unit's rooms promise, what a rest draws and what a start costs; None while it is off."""
+        params = run.params
+        if not params.heat_pump_off_by_forecast or not run.state.can_heat:
+            return None
+        group = run.unit.group
+        units = sum(1 for u in self.heat_pump_units if u.group is group)
+        # rooms nobody wants warm (away, mode off) call for no heat, as in heat_pump_control.wanted_rooms
+        resting = heat_pump_control.RESTING_REASONS if self.has_heat_source else (heat_pump_control.HEAT_PUMP_COOLING_REASON,)
+        outlooks = [
+            rest_or_off.outlook(
+                rooms[key], snapshot.rooms[key], snapshot.now, snapshot.mode, snapshot.away_return_ts, params,
+                heat_pump_control.RESUME_AT_K, self.cool_rates.rate(key), outdoor,
+            )
+            for key in run.room_keys
+            if key in rooms and rooms[key].target_reason not in resting
+        ]
+        draw, draw_basis = rest_or_off.rest_draw(params.heat_pump_rest_draw_w, group.meter, units)
+        cost, cost_basis = rest_or_off.start_cost(group.meter)
+        return rest_or_off.RestOrOff(rest_or_off.pause_h(outlooks), draw, draw_basis, cost, cost_basis)
+
+    def _decide_heat_pump_unit(
+        self, unit: HeatPumpUnit, snapshot: HeatingSnapshot, rooms: dict[str, RoomResult], heat_pump_room_keys: list[str],
+        params: Parameters, advice: Advice, heat_pump_res: HeatPumpResult, defrost_res: DefrostResult,
+        safety_res: SafetyResult, econ: EconomicsResult, decision_cop: float | None, outdoor: float | None, now_ts: float,
+        *, cooling: bool, heat_pump_mode: str, blocked: str | None, boiler_can_help: bool, may_lift: bool, boiler_held: bool,
+        help_at_floor: bool, heat_pump_gone_s: float | None, starting: bool, measured: bool = True,
+        forecast: rest_or_off.RestOrOff | None = None,
+    ) -> HeatPumpCommand:
+        """What one unit is to do now, cooling or heating: its command, and its memory moved on as if the command went out."""
+        if cooling:
+            unit_room = self.config.get(CONF_HEAT_PUMP_ROOM)
+            # cooling stays with the first unit: a further one comes here only to end its heating run (no rooms to cool)
+            cools = unit is self.heat_pump_units[0]
+            command, unit.memory = heat_pump_cooling.decide(
+                heat_pump_cooling.CoolInputs(
+                    now_ts=now_ts, control_mode=heat_pump_mode, heat_pump=snapshot.heat_pump,
+                    rooms=tuple(rooms[k] for k in heat_pump_room_keys if k in rooms) if cools else (), params=params,
+                    floor=self.cool_floor,
+                    shortfall=self._cool_shortfall, fan_stage=str(self.config.get(CONF_HEAT_PUMP_COOL_FAN_STAGE) or "auto"),
+                    unit_window_open=cools and bool(unit_room in rooms and rooms[unit_room].window_open),
+                    safety_state=safety_res.state, frost=bool(safety_res.frost_rooms), started_ts=self._started_ts,
+                    heat_pump_gone_s=heat_pump_gone_s, season_since_ts=self.season_since_ts,
+                    safety_pending=starting and safety_res.state == SAFETY_FALLBACK and bool(rooms)
+                    and all(f"room:{key}" not in self._arrived for key, res in rooms.items() if res.temperature is None),
+                ),
+                unit.memory,
+            )
+        else:
+            command, unit.memory = heat_pump_control.decide(
+                ControlInputs(
+                    now_ts=now_ts,
+                    control_mode=heat_pump_mode,
+                    op_mode=snapshot.mode,
+                    heat_pump=snapshot.heat_pump,
+                    run_state=heat_pump_res.run_state,
+                    rooms=tuple(rooms[k] for k in heat_pump_room_keys if k in rooms),
+                    advice_source=advice.source,
+                    blocked_reason=(
+                        None if blocked in (None, heat_pump_res.run_state, "mode_boiler_only", "outdoor_too_cold") else blocked
+                    ),
+                    safety_state=safety_res.state,
+                    outdoor_c=outdoor,
+                    expected_cop=decision_cop,
+                    break_even_cop=econ.break_even_cop,
+                    outdoor_bin=None if outdoor is None else CopMap.bin_of(outdoor),
+                    # known and run in within a week: a band that says gas is measured again now and then (review 2026-11-08)
+                    # where no COP is measured nothing is learned, and no run of it is begun
+                    bin_learned=not measured
+                    or (outdoor is not None and unit.group.cop_map.learned(outdoor, params.duct_factor, now_ts)),
+                    params=params,
+                    cheaper=econ.cheaper_source == SOURCE_HEAT_PUMP,
+                    started_ts=self._started_ts,
+                    defrosting=defrost_res.suspected,
+                    # the radiators add the peak for a lagging room; without them the unit itself is set higher, or not
+                    boiler_can_help=boiler_can_help,
+                    may_lift=may_lift,
+                    boiler_held=boiler_held,
+                    help_at_floor=help_at_floor,  # "warm up slower": the boiler helps from half a degree below only
+                    # without a central heat source the unit holds frost and away protection itself (review 2026-11-08)
+                    has_heat_source=self.has_heat_source,
+                    frost_rooms=safety_res.frost_rooms,
+                    heat_pump_gone_s=heat_pump_gone_s,  # a dropout of its bridge keeps the run, as the safety bridges it
+                    # also where cooling was taken back in its season: that is a change of season too
+                    season_since_ts=self.season_since_ts,
+                    rest_or_off=forecast,
+                    # every room unknown only because none has reported since the start: the unit is left as it is
+                    safety_pending=starting
+                    and safety_res.state == SAFETY_FALLBACK
+                    and self.celsius
+                    and bool(rooms)
+                    and all(f"room:{key}" not in self._arrived for key, res in rooms.items() if res.temperature is None),
+                ),
+                unit.memory,
+            )
+        if command.action == "stop" and (cooling or command.reason == "season_ended"):
+            # also the run of the cooling season that the heating control ends once the season is heating
+            unit.run_on_after_cooling = True
+        elif unit.memory.fan_until_ts is None:
+            unit.run_on_after_cooling = False
+        return command
+
+    def refresh_unit_names(self) -> None:
+        """The first unit and its group are called by the names the user gave them, else by the friendly name of the climate
+        entity (else the entity), while there are further units: the config names the first one by its entity. With one unit
+        nothing is named."""
+        first = self.heat_pump_units[0]
+        entity = self._entity_of(first)
+        if len(self.heat_pump_units) < 2 or not entity:
+            first.display_name = first.group.display_name = None
+            return
+        state = self.hass.states.get(entity)
+        name = str(self.config.get(CONF_HEAT_PUMP_NAME) or "").strip()
+        first.display_name = name or (state.name if state is not None else entity)
+        first.group.display_name = str(self.config.get(CONF_HEAT_PUMP_GROUP_NAME) or "").strip() or first.display_name
+
+    def _unit_runs(self, snapshot: HeatingSnapshot, params: Parameters) -> list[UnitRun]:
+        """A run for each unit that has a reading this cycle, the first unit's first. Each is decided by the parameters of its
+        group (its COP profile and correction, its least outdoor temperature); the first group's are the very ones given."""
+        self.refresh_unit_names()
+        runs = []
+        for index, unit in enumerate(self.heat_pump_units):
+            state = snapshot.heat_pump if index == 0 else snapshot.further_heat_pumps.get(unit.key)
+            if state is not None:
+                own = params if unit.group.cfg is None else group_parameters(params, unit.group.cfg)
+                own = self._unit_params(own, unit)
+                state = replace(state, can_heat=self.unit_can_heat(unit))
+                runs.append(UnitRun(unit, own, state, self.control_mode if self.has_heat_pump else CTRL_OFF))
+        return runs
+
+    @staticmethod
+    def _with_unit(snapshot: HeatingSnapshot, run: UnitRun, first: UnitRun) -> HeatingSnapshot:
+        """The snapshot with the unit's reading as its heat pump."""
+        return snapshot if run is first else replace(snapshot, heat_pump=run.state)
+
+    @staticmethod
+    def _lockout_by_group(runs: list[UnitRun]) -> None:
+        """An icing or economic lockout of a unit blocks every unit of its group: they share the outdoor unit that ices up
+        and the price of its heat. The reason is passed on."""
+        for run in runs:
+            if run.defrost.block_reason is None:
+                continue
+            for other in runs:
+                if other.unit.group is run.unit.group and other.defrost.block_reason is None:
+                    other.defrost = replace(
+                        other.defrost, block_reason=run.defrost.block_reason, block_until_ts=run.defrost.block_until_ts
+                    )
+
+    def _run_of_room(self, cfg: RoomConfig, runs: list[UnitRun]) -> UnitRun:
+        """The run of the unit that serves a room; the first one's for a room served by none."""
+        owner = self._unit_of_room(cfg)
+        return next((run for run in runs if run.unit is owner), runs[0])
+
+    @staticmethod
+    def _unit_view(snapshot: HeatingSnapshot, run: UnitRun, runs: list[UnitRun]) -> HeatingSnapshot:
+        """The snapshot as one unit sees it: its own reading and its group's parameters, and every room but those another
+        unit serves. With one unit the view is the snapshot itself."""
+        if len(runs) == 1:
+            return snapshot
+        others = {key for other in runs if other is not run for key in other.room_keys}
+        view = snapshot if run is runs[0] else replace(snapshot, heat_pump=run.state)
+        return replace(view, params=run.params, rooms={k: s for k, s in snapshot.rooms.items() if k not in others})
 
     def _evaluate(self, snapshot: HeatingSnapshot) -> dict[str, Any]:
         params = snapshot.params
@@ -2342,24 +2815,34 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 snapshot,
                 rooms={k: replace(s, thermostat_pending_since_ts=pending.get(k)) for k, s in snapshot.rooms.items()},
             )
-        # a run found heating after a restart is no new start (review 2026-11-08)
-        snapshot = replace(snapshot, heat_pump=self.heat_pump_tracker.taken_over(snapshot.heat_pump, params, now_ts))
-        heat_pump_res: HeatPumpResult = heat_pump_engine.evaluate(snapshot.heat_pump, params)
-        held = self.control_memory.manual_until_ts is not None and self.control_memory.manual_until_ts > now_ts
-        if held and snapshot.heat_pump.hvac_mode != "heat":
-            # During the time in hand nothing is sent: a unit somebody switched off heats no room.
-            # A drying started on it would raise the target for the radiator (as on 2026-09-25).
-            heat_pump_res = replace(heat_pump_res, heating_available=False)
-
-        # --- defrost / icing -------------------------------------------------
-        defrost_res, lockout_changed = self.heat_pump_tracker.defrost(
-            snapshot, heat_pump_res.run_state, params, now_ts, boiler_held=self._boiler_held(now_ts)
-        )
-        if lockout_changed:
-            self._store_dirty = True
-        # a defrost shows as one, and the run goes on after it (review 2026-11-08)
-        shown = self.heat_pump_tracker.run_state(snapshot.heat_pump, heat_pump_res.run_state, defrost_res, params, now_ts)
-        heat_pump_res = replace(heat_pump_res, run_state=shown)
+        # Every indoor unit has its run (docs/PHASE14_HEAT_PUMP_GROUPS.md): what it reads, what is decided on it, its command.
+        # The first one is the one the snapshot's heat_pump holds; a unit without a reading this cycle is left out.
+        self._note_unit_modes()
+        runs = self._unit_runs(snapshot, params)
+        snapshot = replace(snapshot, heat_pump=runs[0].state)  # with what the coordinator alone knows of it (can_heat)
+        for run in runs:
+            seen, run.res, run.defrost = self._evaluate_heat_pump_unit(
+                run.unit, self._with_unit(snapshot, run, runs[0]), run.params, now_ts
+            )
+            run.state = seen.heat_pump
+        self._lockout_by_group(runs)
+        first = runs[0]
+        snapshot = replace(snapshot, heat_pump=first.state)
+        if len(runs) > 1:
+            snapshot = replace(snapshot, further_heat_pumps={run.unit.key: run.state for run in runs[1:]})
+        heat_pump_res, defrost_res = first.res, first.defrost
+        for cfg in self.builder.rooms:  # each served room to the unit that serves it
+            if cfg.served_by_heat_pump:
+                self._run_of_room(cfg, runs).room_keys.append(cfg.key)
+        # a room served by none is judged by the first unit's heat, as ever
+        room_run = {cfg.key: self._run_of_room(cfg, runs) for cfg in self.builder.rooms}
+        # the rooms of a unit that cannot heat are heated as if it were not there
+        cold = {key for run in runs if not run.state.can_heat for key in run.room_keys}
+        if cold:
+            snapshot = replace(snapshot, rooms={
+                key: replace(s, config=replace(s.config, unit_cannot_heat=True)) if key in cold else s
+                for key, s in snapshot.rooms.items()
+            })
 
         outdoor = snapshot.outdoor_temp.value_or_none
         if outdoor is not None:
@@ -2368,22 +2851,27 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # neither sensor nor weather service: the weather does not jump, so the last
             # known value beats guessing, and after six hours the curve falls back to its middle
             outdoor = self._last_outdoor[0]
-        outdoor_for_limit = outdoor if outdoor is not None else snapshot.heat_pump.outdoor_temp
-        heat_pump_heat_possible = (
-            self.has_heat_pump
-            and heat_pump_res.heating_available
-            and defrost_res.block_reason is None
-            and snapshot.mode not in (MODE_OFF, MODE_BOILER_ONLY)
-            # only a heat pump that really acts dries the bathroom: while it plans, the raised
-            # target went to the radiator (measured 2026-09-25: 2 hours of gas at 22 °C)
-            and self.control_mode == CTRL_ACTIVE
-            and outdoor_for_limit is not None
-            and outdoor_for_limit >= params.heat_pump_min_outdoor_temp
-        )
+        for run in runs:
+            outdoor_for_limit = outdoor if outdoor is not None else run.state.outdoor_temp
+            run.possible = (
+                self.has_heat_pump
+                and run.res.heating_available
+                and run.defrost.block_reason is None
+                and snapshot.mode not in (MODE_OFF, MODE_BOILER_ONLY)
+                # only a heat pump that really acts dries the bathroom: while it plans, the raised
+                # target went to the radiator (measured 2026-09-25: 2 hours of gas at 22 °C)
+                and self.control_mode == CTRL_ACTIVE
+                and outdoor_for_limit is not None
+                and outdoor_for_limit >= run.params.heat_pump_min_outdoor_temp
+            )
         snapshot = replace(
             snapshot,
             rooms={
-                key: self._while_exercised(self._with_preheat_rate(state, snapshot.mode, heat_pump_heat_possible, outdoor))
+                key: self._while_exercised(
+                    self._with_preheat_rate(
+                        state, snapshot.mode, room_run[key].possible, outdoor, room_run[key].unit.group.last_cheaper
+                    )
+                )
                 for key, state in snapshot.rooms.items()
             },
         )
@@ -2394,8 +2882,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 snapshot.mode,
                 params,
                 snapshot.away_return_ts,
-                heat_pump_heat_possible=heat_pump_heat_possible,
-                heat_pump_cooling=heat_pump_res.run_state == HEAT_PUMP_COOLING_USER,
+                heat_pump_heat_possible=room_run[key].possible,
+                heat_pump_cooling=room_run[key].res.run_state == HEAT_PUMP_COOLING_USER,
                 cooling_season=cooling,
                 frost=key in self._frost_rooms,  # last cycle's list: it is heated to where it leaves it
             )
@@ -2423,9 +2911,11 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         starting = now_ts - self._started_ts < ROOM_DATA_GRACE_S
         if starting:
             self._arrived |= safety.arrivals(snapshot, rooms)
-        gone = snapshot.heat_pump.configured and not snapshot.heat_pump.available
-        self._heat_pump_gone_since = (self._heat_pump_gone_since or now_ts) if gone else None
-        heat_pump_gone_s = None if self._heat_pump_gone_since is None else now_ts - self._heat_pump_gone_since
+        for run in runs:
+            gone = run.state.configured and not run.state.available
+            run.unit.gone_since = (run.unit.gone_since or now_ts) if gone else None
+            run.gone_s = None if run.unit.gone_since is None else now_ts - run.unit.gone_since
+        heat_pump_gone_s = first.gone_s
         # a room sensor out for a moment is no fault yet (safety.SENSOR_BLIP_S): the valve's reading stands in quietly
         self._sensor_out_since, brief = safety.outages(self._sensor_out_since, snapshot, now_ts)
         safety_res: SafetyResult = safety.evaluate(
@@ -2435,71 +2925,36 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             arrived=frozenset(self._arrived) if starting else None,
             heat_pump_gone_s=heat_pump_gone_s,
             brief=brief,
+            further_gone_s={run.unit.key: run.gone_s for run in runs[1:]},
+            # a further outdoor unit's meter is named after its first indoor unit
+            meter_units={run.unit.group.key: run.unit.key for run in reversed(runs[1:])},
         )
         self._frost_rooms = safety_res.frost_rooms
         boiler_res: BoilerResult = boiler_engine.evaluate(snapshot.boiler, snapshot.prices)
 
-        # --- COP ---------------------------------------------------------------
-        heat_pump_room_keys = [r.key for r in self.builder.rooms if r.served_by_heat_pump]
-        served = tuple(rooms[k] for k in heat_pump_room_keys if k in rooms)
-        cop_res = self.heat_pump_tracker.cop(
-            snapshot,
-            # in the cooling season, and in a fan run-on after cooling, the unit gives off no heat to measure
-            replace(heat_pump_res, run_state=HEAT_PUMP_OFF) if cooling or self._run_on_after_cooling else heat_pump_res,
-            defrost_res, params, now_ts,
-            above_minimum=heat_pump_control.why_above_minimum(snapshot.heat_pump, served, self.control_memory),
-        )
-
-        # --- economics: settled COP while running, else learned / prior estimate --------
-        if outdoor is not None:
-            shipped = cop_profiles.profile(params.heat_pump_cop_profile)
-            estimate, estimate_basis = self.cop_map.estimate(outdoor, params.duct_factor, shipped)
-        else:
-            estimate, estimate_basis = None, None
-        # Never the COP of a whole cycle, which the sensor may show (see HeatPumpTracker.cop).
-        settled_cop = cop_res.value if self.heat_pump_tracker.cop_settled else None
-        decision_cop = settled_cop if settled_cop is not None else estimate
-        decision_basis = "measured" if settled_cop is not None else estimate_basis
-        try:
-            prices = snapshot.prices
-            pump_kwh = pump_share.kwh_per_kwh(self.pump_share) if self._pump_power_w() > 0.0 else None
-            if pump_kwh is not None:
-                prices = replace(prices, boiler_pump_kwh_per_kwh=pump_kwh)
-            econ: EconomicsResult = economics.evaluate(
-                prices, decision_cop, params.break_even_margin_on, params.break_even_margin_off, self._last_cheaper
+        # --- COP, economics, learning: COP table (see _evaluate_heat_pump_group) -----------------------
+        # once for each group, whatever its units: the choice between it and the boiler is the group's. The COP is measured
+        # where it has but one unit on its outdoor unit, and that one has the sensors for it (_measurable).
+        heat_pump_room_keys = first.room_keys
+        for group in self.heat_pump_groups:
+            members = [run for run in runs if run.unit.group is group]
+            if not members:
+                continue
+            lead = members[0]
+            alone = sum(1 for u in self.heat_pump_units if u.group is group) == 1
+            heats = any(run.state.can_heat for run in members)
+            measured = alone and heats and self._measurable(lead.unit)
+            made = self._evaluate_heat_pump_group(
+                group, lead.unit, self._with_unit(snapshot, lead, first), lead.res, lead.defrost, lead.params, now_ts,
+                served=tuple(rooms[k] for k in lead.room_keys if k in rooms), outdoor=outdoor, cooling=cooling,
+                memory=lead.unit.memory, run_on_after_cooling=lead.unit.run_on_after_cooling, measure=measured, heats=heats,
             )
-            self._prices_unusable = False
-        except (ValueError, ZeroDivisionError) as err:
-            # A price of 0 (stored before the form refused it) must never stop the control:
-            # no cost decision, while the boiler and the frost protection carry on.
-            if not self._prices_unusable:
-                _LOGGER.warning("thriftherm: prices cannot be used, no cost comparison until they are corrected: %s", err)
-            self._prices_unusable = True
-            econ = EconomicsResult(
-                gas_cost_per_kwh_thermal=None,
-                heat_pump_cost_per_kwh_thermal=None,
-                break_even_cop=None,
-                cheaper_source="unknown",
-                saving_pct=None,
-            )
-        # a spot price moves every quarter hour: a switch it causes waits until it has held (review 14.12.2026)
-        live = snapshot.prices.electricity_from is not None or snapshot.prices.gas_from is not None
-        held, self._source_hold = economics.hold_source(econ.cheaper_source, self._last_cheaper, self._source_hold, now_ts, live)
-        econ = replace(
-            econ, cheaper_source=held, pending_source=self._source_hold.pending, pending_since_ts=self._source_hold.since_ts
+            for run in members:
+                run.measured = measured
+                run.cop, run.econ, run.estimate, run.estimate_basis, run.decision_cop, run.decision_basis = made
+        cop_res, econ, estimate, estimate_basis, decision_cop, decision_basis = (
+            first.cop, first.econ, first.estimate, first.estimate_basis, first.decision_cop, first.decision_basis
         )
-        if econ.cheaper_source != "unknown":
-            self._last_cheaper = econ.cheaper_source
-
-        learning_until = self.control_memory.learning_until_ts
-        learning_run = learning_until is not None and learning_until > now_ts
-        self.heat_pump_tracker.track_efficiency(settled_cop, econ.break_even_cop, params, now_ts, learning=learning_run)
-
-        # --- learning: COP table ---------------------------------------------------
-        # Goes to the store with the next regular save: a restart loses ten minutes at most, of a sum of hours.
-        interval = self.heat_pump_tracker.band_interval
-        if outdoor is not None and interval is not None:
-            self.cop_map.add_interval(outdoor, *interval, now_ts, recheck=learning_run)
 
         # --- boiler calls: hysteresis, stalled rooms, end of the comfort window ------------
         call_states: dict[str, str] = {}
@@ -2508,7 +2963,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # on record from before the option or the mode changed counts no more.
         boiler_can_help, may_lift, help_at_floor = self.shortfall(snapshot.mode)
         boiler_can_help = boiler_can_help and not boiler_held  # no peak to promise from a boiler held back
-        helped = set(heat_pump_room_keys) if self.control_memory.boiler_helps and boiler_can_help else set()
+        # the rooms of each unit whose control said the boiler helps, united
+        helped = {k for run in runs if run.unit.memory.boiler_helps and boiler_can_help for k in run.room_keys}
         for key, res in rooms.items():
             before = self.call_memory.get(key, heat_call.CallMemory())
             up = boiler_load.heating_up(
@@ -2537,98 +2993,67 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         heat_pump_mode = self.control_mode if self.has_heat_pump else CTRL_OFF
         # while the heat pump only plans and the boiler really heats, its cost edge decides nothing
         heat_pump_acts = heat_pump_mode == CTRL_ACTIVE or self.boiler_control_mode != CTRL_ACTIVE
+        # Cooling stays with the first unit: in the cooling season the others are run as in the mode "off" (no command)
+        # A heating run of ours on one of them, or its fan run-on, is ended by the change of season first (as for the first).
+        ending = {
+            id(run) for run in runs[1:]
+            if cooling and heat_pump_mode != CTRL_OFF and (
+                run.unit.memory.fan_until_ts is not None
+                or (run.unit.memory.last_hvac_mode == "heat" and run.state.hvac_mode == "heat")
+            )
+        }
+        for run in runs[1:]:
+            run.mode = CTRL_OFF if cooling else heat_pump_mode
 
-        # --- advice ------------------------------------------------------------
-        advice: Advice = advisor.advise(
-            snapshot,
-            rooms,
-            econ,
-            cop_res,
-            heat_pump_res,
-            boiler_res,
-            safety_res,
-            heat_pump_block_reason=defrost_res.block_reason,
-            decision_cop=decision_cop,
-            decision_cop_basis=decision_basis,
-            boiler_calls=frozenset(k for k, state in call_states.items() if state == heat_call.CALL_CALLING),
-            heat_pump_acts=heat_pump_acts,
-        )
+        # --- advice, for each unit on its own view: its rooms and the rooms of the radiators, its group's economics -----
+        boiler_calls = frozenset(k for k, state in call_states.items() if state == heat_call.CALL_CALLING)
+        for run in runs:
+            view = self._unit_view(snapshot, run, runs)
+            run.advice = advisor.advise(
+                view,
+                rooms if len(runs) == 1 else {k: r for k, r in rooms.items() if k in view.rooms},
+                run.econ,
+                run.cop,
+                run.res,
+                boiler_res,
+                safety_res,
+                heat_pump_block_reason=run.defrost.block_reason,
+                decision_cop=run.decision_cop,
+                decision_cop_basis=run.decision_basis,
+                boiler_calls=boiler_calls,
+                heat_pump_acts=heat_pump_acts,
+            )
 
         # --- midea control (phase 7): shadow or active --------------------------------------
-        blocked = advice.blocked.get("midea")
-        if cooling:
-            unit_room = self.config.get(CONF_HEAT_PUMP_ROOM)
-            command, self.control_memory = heat_pump_cooling.decide(
-                heat_pump_cooling.CoolInputs(
-                    now_ts=now_ts, control_mode=heat_pump_mode, heat_pump=snapshot.heat_pump,
-                    rooms=tuple(rooms[k] for k in heat_pump_room_keys if k in rooms), params=params,
-                    floor=self.cool_floor,
-                    shortfall=self._cool_shortfall, fan_stage=str(self.config.get(CONF_HEAT_PUMP_COOL_FAN_STAGE) or "auto"),
-                    unit_window_open=bool(unit_room in rooms and rooms[unit_room].window_open),
-                    safety_state=safety_res.state, frost=bool(safety_res.frost_rooms), started_ts=self._started_ts,
-                    heat_pump_gone_s=heat_pump_gone_s, season_since_ts=self.season_since_ts,
-                    safety_pending=starting and safety_res.state == SAFETY_FALLBACK and bool(rooms)
-                    and all(f"room:{key}" not in self._arrived for key, res in rooms.items() if res.temperature is None),
-                ),
-                self.control_memory,
+        self._observe_meters(snapshot, rooms, runs, now_ts)
+        for run in runs:
+            run.blocked = run.advice.blocked.get("midea")
+            run.rest_or_off = self._rest_or_off(run, snapshot, rooms, outdoor)
+            run.command = self._decide_heat_pump_unit(
+                run.unit, self._unit_view(snapshot, run, runs), rooms, run.room_keys, run.params, run.advice, run.res,
+                run.defrost, safety_res, run.econ, run.decision_cop, outdoor, now_ts,
+                cooling=cooling and (run is first or id(run) in ending),
+                heat_pump_mode=heat_pump_mode if id(run) in ending else run.mode, blocked=run.blocked, boiler_can_help=boiler_can_help, may_lift=may_lift,
+                boiler_held=boiler_held, help_at_floor=help_at_floor, heat_pump_gone_s=run.gone_s, starting=starting,
+                # no learning run where nothing can be measured, the first unit included
+                measured=run.measured and self._has_sensors(run.unit, run.params), forecast=run.rest_or_off,
             )
-        else:
-            command, self.control_memory = heat_pump_control.decide(
-                ControlInputs(
-                    now_ts=now_ts,
-                    control_mode=heat_pump_mode,
-                    op_mode=snapshot.mode,
-                    heat_pump=snapshot.heat_pump,
-                    run_state=heat_pump_res.run_state,
-                    rooms=tuple(rooms[k] for k in heat_pump_room_keys if k in rooms),
-                    advice_source=advice.source,
-                    blocked_reason=(
-                        None if blocked in (None, heat_pump_res.run_state, "mode_boiler_only", "outdoor_too_cold") else blocked
-                    ),
-                    safety_state=safety_res.state,
-                    outdoor_c=outdoor,
-                    expected_cop=decision_cop,
-                    break_even_cop=econ.break_even_cop,
-                    outdoor_bin=None if outdoor is None else CopMap.bin_of(outdoor),
-                    # known and run in within a week: a band that says gas is measured again now and then (review 2026-11-08)
-                    bin_learned=outdoor is not None and self.cop_map.learned(outdoor, params.duct_factor, now_ts),
-                    params=params,
-                    cheaper=econ.cheaper_source == SOURCE_HEAT_PUMP,
-                    started_ts=self._started_ts,
-                    defrosting=defrost_res.suspected,
-                    # the radiators add the peak for a lagging room; without them the unit itself is set higher, or not
-                    boiler_can_help=boiler_can_help,
-                    may_lift=may_lift,
-                    boiler_held=boiler_held,
-                    help_at_floor=help_at_floor,  # "warm up slower": the boiler helps from half a degree below only
-                    # without a central heat source the unit holds frost and away protection itself (review 2026-11-08)
-                    has_heat_source=self.has_heat_source,
-                    frost_rooms=safety_res.frost_rooms,
-                    heat_pump_gone_s=heat_pump_gone_s,  # a dropout of its bridge keeps the run, as the safety bridges it
-                    # also where cooling was taken back in its season: that is a change of season too
-                    season_since_ts=self.season_since_ts,
-                    # every room unknown only because none has reported since the start: the unit is left as it is
-                    safety_pending=starting
-                    and safety_res.state == SAFETY_FALLBACK
-                    and self.celsius
-                    and bool(rooms)
-                    and all(f"room:{key}" not in self._arrived for key, res in rooms.items() if res.temperature is None),
-                ),
-                self.control_memory,
-            )
-        if command.action == "stop" and (cooling or command.reason == "season_ended"):
-            # also the run of the cooling season that the heating control ends once the season is heating
-            self._run_on_after_cooling = True
-        elif self.control_memory.fan_until_ts is None:
-            self._run_on_after_cooling = False
-        if self.plan_log.heat_pump(command, now_ts, self.control_mode == CTRL_ACTIVE):
-            self._store_dirty = True
-        if command.plan == HEAT_PUMP_PLAN_HEAT and heat_pump_acts and not self.control_memory.resting:
-            # resting at the floor no room needs heat, as it says (review 2026-10-30: "runs through, setpoint 17 °C")
-            advice = _runs_through(advice, command.target_temp)
-        elif command.reason == "gas_cheaper" and heat_pump_acts:
-            # Seen 2026-10-31: "no room needs heat" with the bathroom at 19.9/20, the unit stopped (now: resting) for gas cheaper
-            advice = _instead_of_no_demand(advice, reason("heat_pump_gas_cheaper"))
+            if self.plan_log.heat_pump(
+                run.command, now_ts, self.control_mode == CTRL_ACTIVE, None if run is first else run.unit.key
+            ):
+                self._store_dirty = True
+            if run.command.plan == HEAT_PUMP_PLAN_HEAT and heat_pump_acts and not run.unit.memory.resting:
+                # resting at the floor no room needs heat, as it says (review 2026-10-30: "runs through, setpoint 17 °C")
+                run.advice = _runs_through(run.advice, run.command.target_temp)
+            elif run.command.reason == "off_long_pause" and heat_pump_acts:
+                run.advice = _instead_of_no_demand(run.advice, reason("off_long_pause", hours=run.rest_or_off.pause_h))
+            elif run.command.reason == "gas_cheaper" and heat_pump_acts:
+                # Seen 2026-10-31: "no room needs heat" with the bathroom at 19.9/20, the unit stopped (now: resting)
+                # for gas cheaper
+                run.advice = _instead_of_no_demand(run.advice, reason("heat_pump_gas_cheaper"))
+        command = first.command
+        # the advice of the installation: the units' own, merged (the very one with a single unit)
+        advice: Advice = advisor.merge([(run.name, run.group_name, run.advice) for run in runs])
 
         # --- learning guard: never learn while setpoints move or special modes run ---------------
         changed = [key for key, res in rooms.items() if self._last_targets.get(key) != res.target]
@@ -2689,17 +3114,26 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # name the boiler for the rooms the unit serves, and the boiler would hold that for its
         # minimum time in state once the unit is back (review 2026-10-14). The same for a dropout of
         # its bridge at any time, whose run is kept as well (review 2026-11-08).
-        heat_pump_pending = heat_pump_res.run_state == HEAT_PUMP_UNAVAILABLE and self.control_memory.running_since_ts is not None
+        # (each unit on its own, then united: one unit's run that is away says nothing of another's)
+        pending_runs = [
+            run for run in runs if run.res.run_state == HEAT_PUMP_UNAVAILABLE and run.unit.memory.running_since_ts is not None
+        ]
+        heat_pump_pending = bool(pending_runs)
+        pending_in_dropout = any(run.gone_s is not None and run.gone_s <= HEAT_PUMP_DROPOUT_S for run in pending_runs)
         # After a failed call a start is held back for 2, 4, 8 ... minutes (see _async_update_data)
         # and planned again every cycle: counted as heating, it kept the boiler blocked for the
         # whole wait while nothing heated the rooms the unit serves. It counts once a call went through.
-        start_failing = heat_pump_mode == CTRL_ACTIVE and command.action == "start" and self._heat_pump_call_failures > 0
-        left_to_unit = self.left_to_heat_pump(
-            heat_pump_room_keys,
-            econ.cheaper_source == SOURCE_HEAT_PUMP,
-            blocked is None and command.plan == HEAT_PUMP_PLAN_HEAT and heat_pump_acts and not start_failing,
-            bool(safety_res.frost_rooms),
-        )
+        for run in runs:
+            run.start_failing = run.mode == CTRL_ACTIVE and run.command.action == "start" and run.unit.call_failures > 0
+        left_to_unit = frozenset().union(*(
+            self.left_to_heat_pump(
+                run.room_keys,
+                run.econ.cheaper_source == SOURCE_HEAT_PUMP,
+                run.blocked is None and run.command.plan == HEAT_PUMP_PLAN_HEAT and heat_pump_acts and not run.start_failing,
+                bool(safety_res.frost_rooms),
+            )
+            for run in runs
+        ))
         # how far each room's valves may open: "fully open" for the room that drives the flow (engines/flow_driver.py)
         openings_now = self._valve_openings()
         boiler_cmd, self.boiler_memory = boiler_control.decide(
@@ -2714,7 +3148,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     now_ts - self._started_ts < ROOM_DATA_GRACE_S
                     and (heat_pump_pending or any(r.temperature is None for r in rooms.values()))
                 )
-                or (heat_pump_pending and heat_pump_gone_s is not None and heat_pump_gone_s <= HEAT_PUMP_DROPOUT_S),
+                or pending_in_dropout,
                 rooms=tuple(
                     replace(
                         replace(res, boiler_call=heat_call.CALL_IDLE) if key in left_to_unit
@@ -2726,13 +3160,15 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     for key, res in rooms.items()
                 ),
                 frost_rooms=safety_res.frost_rooms,
-                advice_source=advisor.boiler_source(
-                    advice.source,
-                    command.plan,
-                    heat_pump_mode,
-                    self.boiler_control_mode,
-                    command.delivers and not start_failing,
-                ),
+                # each unit's advice by what it will do; one that does not deliver brings the boiler in for its rooms, and
+                # another that does is not stopped by it
+                advice_source=advisor.merge_sources([
+                    advisor.boiler_source(
+                        run.advice.source, run.command.plan, run.mode, self.boiler_control_mode,
+                        run.command.delivers and not run.start_failing,
+                    )
+                    for run in runs
+                ]),
                 outdoor_c=outdoor,
                 params=params,
                 flow_c=snapshot.boiler.flow_temp.value_or_none,
@@ -2865,8 +3301,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             hvac_mode = state.trv_hvac_mode
             if cfg.direct and not window_off and hvac_mode == "off":
-                first = self.valve_ctrl_memory.get(cfg.valve_entities[0])
-                if first is not None and first.off_by_window:
+                valve_memory = self.valve_ctrl_memory.get(cfg.valve_entities[0])
+                if valve_memory is not None and valve_memory.off_by_window:
                     hvac_mode = "heat"  # its own off of the window: switched on again this cycle (engines/valve_plan.py)
             if cfg.direct and res.window_open and not window_off:
                 hold = params.frost_temp + (safety.FROST_HYSTERESIS_K + room_engine.FROST_TARGET_ABOVE_K if in_frost else 0.0)
@@ -2987,38 +3423,43 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             boiler_heats = boiler_cmd.plan == BOILER_PLAN_HEAT
         else:
             boiler_heats = advice.source in (SOURCE_BOILER, SOURCE_BOTH)
-        heat_pump_heats = advice.source in (SOURCE_HEAT_PUMP, SOURCE_BOTH)
         # Each source's rates apart: the heat pump's only at the least speed a preheat plans with, the
         # boiler's only where the unit's compressor does not run in the room as well (a unit that shows
         # no frequency counts as running in heat mode, unless it rests at the lowest setpoint).
-        unit = snapshot.heat_pump
-        # cool or dry, ours or by hand, and the fan running on after cooling: the unit takes heat out of its rooms
-        # Also where cooling is not allowed: cooled by hand on a summer evening, a room's fall was learned as its heat
-        # loss to outside, several times too large (review 2026-11-13, decided: wherever there is a heat pump).
-        unit_cools = self.has_heat_pump and (
-            unit.hvac_mode in ("cool", "dry") or ((cooling or self._run_on_after_cooling) and unit.hvac_mode == "fan_only")
-        )
-        compressor_heats = self.has_heat_pump and heat_pump_control.compressor_heats(
-            unit, self.control_memory, heat_pump_mode == CTRL_ACTIVE
-        )
-        at_minimum = heat_pump_mode == CTRL_ACTIVE and heat_pump_control.heats_at_minimum(
-            command, self.control_memory, unit, tuple(rooms[k] for k in heat_pump_room_keys if k in rooms), now_ts
-        )
+        # Each room is judged by the unit that serves it.
+        for run in runs:
+            unit_state, memory = run.state, run.unit.memory
+            run.heats = run.advice.source in (SOURCE_HEAT_PUMP, SOURCE_BOTH)
+            # cool or dry, ours or by hand, and the fan running on after cooling: the unit takes heat out of its rooms
+            # Also where cooling is not allowed: cooled by hand on a summer evening, a room's fall was learned as its heat
+            # loss to outside, several times too large (review 2026-11-13, decided: wherever there is a heat pump).
+            run.cools = self.has_heat_pump and (
+                unit_state.hvac_mode in ("cool", "dry")
+                or ((cooling or run.unit.run_on_after_cooling) and unit_state.hvac_mode == "fan_only")
+            )
+            run.compressor_heats = self.has_heat_pump and unit_state.can_heat and heat_pump_control.compressor_heats(
+                unit_state, memory, run.mode == CTRL_ACTIVE
+            )
+            run.at_minimum = run.mode == CTRL_ACTIVE and heat_pump_control.heats_at_minimum(
+                run.command, memory, unit_state, tuple(rooms[k] for k in run.room_keys if k in rooms), now_ts
+            )
         # only where the boiler heats a room in its quick heat-up: one the heat pump alone runs raises no flow
         quick_flow = self.boiler_control_mode == CTRL_ACTIVE and boiler_heats and any(
             r.boost_active and r.heating_allowed and (r.demand or 0.0) > 0.0 for r in rooms.values()
         )
         for key, res in rooms.items():
             by_boiler = boiler_heats and res.heating_allowed
-            reached = by_boiler or (heat_pump_heats and key in heat_pump_room_keys)
+            served_by = room_run[key]
+            in_its_rooms = key in served_by.room_keys
+            reached = by_boiler or (served_by.heats and in_its_rooms)
             # a shower warms the bathroom by itself within minutes; that is not a heat-up rate
             wants = (res.demand or 0.0) > 0.0 and not res.drying.active
             heating = reached and wants
-            by_heat_pump = compressor_heats and key in heat_pump_room_keys
+            by_heat_pump = served_by.compressor_heats and in_its_rooms
             source = None
             if wants and by_boiler and _radiator_can_heat(res):
                 source = HEAT_BY_BOTH if by_heat_pump else HEAT_BY_BOILER
-            elif wants and by_heat_pump and at_minimum:
+            elif wants and by_heat_pump and served_by.at_minimum:
                 source = HEAT_BY_HEAT_PUMP
             # the valve's own reading stands in for a failed room sensor, but it sits at the radiator: rates learned
             # from it would not be the room's. A room set up without a sensor is controlled by it, and learns by it.
@@ -3053,7 +3494,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Held at its least speed the compressor runs for hours with no room calling (2026-10-30): its rooms
             # drift slowly then, and that is no cool-down.
             # A room the air conditioner cools loses no heat to outside, whatever the gradient (docs/PHASE12_COOLING.md §7.1).
-            cooled_by_unit = unit_cools and key in heat_pump_room_keys
+            cooled_by_unit = served_by.cools and in_its_rooms
             cooled = self.cool_rates.observe(
                 key, now_ts, measured, outdoor, heating or by_heat_pump or cooled_by_unit, bool(res.window_open)
             )
@@ -3064,7 +3505,11 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._observe_season(snapshot, rooms, boiler_heats, heat_pump_mode == CTRL_ACTIVE, outdoor, now_ts)
         self._learn_ac_cooling(snapshot, rooms, command, heat_pump_mode == CTRL_ACTIVE, outdoor, now_ts)
 
-        self.plan_log.changes(advice, safety_res, defrost_res)
+        self.plan_log.changes(advice, safety_res)
+        for run in runs:
+            self.plan_log.defrost(
+                run.defrost, None if run is first else run.unit.key, run.name if len(runs) > 1 else None
+            )
         room_names = {r.key: r.name for r in self.builder.rooms}
         reason_state, reason_texts = self.plan_log.reasons(advice, self.hass.config.language, room_names, now_ts)
 
@@ -3122,6 +3567,49 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "decision_cop_basis": decision_basis,
             "prior_calibration_factor": self.cop_map.calibration_factor(params.duct_factor),
             "midea_command": command,
+            "midea_measured": first.measured,
+            **({} if runs[0].rest_or_off is None else {"midea_rest_or_off": runs[0].rest_or_off.shown()}),
+            "midea_unit_name": first.name if len(self.heat_pump_units) > 1 else None,
+            # the further units, each with its group's economics and its own command; empty with one unit
+            "further_units": {
+                run.unit.key: {
+                    "name": run.name,
+                    "group": run.unit.group.key,
+                    "group_name": run.group_name,
+                    "rooms": list(run.room_keys),
+                    "result": run.res,
+                    "defrost": run.defrost,
+                    "command": run.command,
+                    "econ": run.econ,
+                    "decision_cop": run.decision_cop,
+                    "decision_cop_basis": run.decision_basis,
+                    "blocked": run.blocked,
+                    "cop": run.cop,
+                    "measured": run.measured,
+                    # the further words of its COP sensor, as the first one's, where its COP is measured
+                    **(
+                        {
+                            "duct_factor": run.params.duct_factor,
+                            "expected_cop": run.estimate,
+                            "expected_cop_basis": run.estimate_basis,
+                            "prior_calibration_factor": run.unit.group.cop_map.calibration_factor(run.params.duct_factor),
+                            "cop_map": run.unit.group.cop_map.to_dict(run.params.duct_factor),
+                        }
+                        if run.measured
+                        else {}
+                    ),
+                    "resting": run.unit.memory.resting,
+                    "latched_setpoint_c": heat_pump_control.latched_setpoint(run.unit.memory),
+                    **({} if run.rest_or_off is None else {"rest_or_off": run.rest_or_off.shown()}),
+                    # only where the meter is the outdoor unit's: a further one's, or one several indoor units share
+                    **(
+                        {"group_power_w": snapshot.group_power[run.unit.group.key].value_or_none}
+                        if run.unit.group.key in snapshot.group_power
+                        else {}
+                    ),
+                }
+                for run in runs[1:]
+            },
             "control_mode": heat_pump_mode,
             # the hold at its least speed: whether it rests, the setpoint held
             "resting": self.control_memory.resting,

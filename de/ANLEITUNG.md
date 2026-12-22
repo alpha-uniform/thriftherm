@@ -98,7 +98,7 @@ Thriftherm beginnt so früh, dass der Raum zu Beginn eines Komfort-Blocks warm i
 Ändert jemand anderes als Thriftherm einen Sollwert, ist das eine Änderung von Hand: in Home Assistant (Dashboard, App, Sprachassistent), durch eine Automation oder ein Skript, oder am Gerät (Drehknopf am Ventil, Fernbedienung der Klimaanlage, App des Herstellers). Wer es war, sagt Home Assistant selbst ([wie Thriftherm das liest](FUNKTIONSWEISE.md#änderungen-von-hand)).
 
 - **Sie gilt eine feste Zeit** (*Wie lange eine Änderung von Hand gilt*, Standard 120 Minuten). Am Raumthermostat wird sie zur Übersteuerung des Raums; an der Wärmepumpe lässt Thriftherm das Gerät so lange in Ruhe. Eine weitere Änderung in dieser Zeit verlängert sie.
-- **Sie wird sofort angezeigt:** am Sensor *Solltemperatur* des Raums (*Übersteuert bis*, *Übersteuert durch*) und am Steuerbefehl der Wärmepumpe (*Von Hand geändert, gilt bis*, *Von Hand geändert durch*).
+- **Sie wird sofort angezeigt:** am Sensor *Solltemperatur* des Raums (*Übersteuert bis*, *Übersteuert durch*) und am Steuerbefehl des Klimageräts (*Von Hand geändert, gilt bis*, *Von Hand geändert durch*).
 - **Sie endet von selbst** oder mit dem Knopf *Zurück zur Automatik* (Aktion `thriftherm.clear_override` ohne Raum). Das beendet alle Übersteuerungen, jedes Schnell-Aufheizen und die Ruhezeit der Wärmepumpe auf einmal. Den Betriebsmodus lässt es stehen, auch *Aus (nur Frostschutz)*.
 - **Keine Änderung von Hand** sind ein Befehl, den die Wärmepumpe nicht ausgeführt hat (er wird wiederholt), ein Thermostat, das auf ganze Grad rundet, und ein Thermostat, das jemand nur ausschaltet.
 - **Am Drehknopf eines Ventils** hängt es am Raumthermostat davor, ob der Dreh zählt ([Raumthermostate](#raumthermostate)).
@@ -131,7 +131,7 @@ Statt eines Raumthermostats kannst du dem Raum seine Heizkörperventile geben (R
 - **Ventilschutz:** Ein Ventil, das eine Woche nicht geöffnet hat (Sonoff TRVZB/TRVZBT: 84 Stunden), fährt zweimal ganz auf und zu, je etwa zwei Minuten, damit es nicht festsitzt; das beginnt nur zwischen 10 und 18 Uhr, nicht während die Therme heizt, der Raum anfordert oder sein Fenster offen ist.
 - **Apple Home und Siri:** Ohne Better Thermostat fehlt dem Raum sein Thermostat in Apple Home. Thriftherm bringt dafür, wie für jeden Raum, ein eigenes *Raumklima* mit (siehe *Raumklima für Apple Home und Siri*) (`climate.thriftherm_<raum>_room_climate`): Heizen oder Aus, Sollwert ist das Ziel des Raums, Ist der Raumfühler. Ein Sollwert, den du dort (oder per Siri) stellst, gilt als Änderung von Hand; *Aus* hält den Raum auf der Frostgrenze, bis du wieder *Heizen* wählst. In der HomeKit-Bridge dieses Raumklima aufnehmen und die Ventile selbst ausgeschlossen lassen.
 - **Öffnungsschwelle klein stellen:** Viele Ventile öffnen erst eine Spanne unter ihrem Sollwert (Sonoff TRVZB/TRVZBT: *Temperaturgenauigkeit*, ab Werk −1). Thriftherm rechnet sie ein. Je kleiner sie ist, desto weniger schwankt der Raum; −0,4 hat sich bewährt.
-- **Nach dem Wechsel von Better Thermostat:** Das Gelernte des Raums bleibt. Weil das Ventil jetzt anders öffnet als unter Better Thermostat, passen sich die gelernten Linien der Heizkurve in den ersten Tagen an; das ist kein Fehler. Better Thermostat hinterlässt an einem Sonoff TRVZB oft einen Schließgrad unter 100 %, mit dem das Ventil auch „zu“ ein Stück offen bleibt. Thriftherm stellt ihn beim Übernehmen auf ganz zu, und den Öffnungsgrad, den Better Thermostat als Paar dazu hinterlassen hat, auf 100 %. Ein Öffnungsgrad unter 100 % an einem Ventil, das ganz schließt, bleibt deine Obergrenze. Stellst du ihn danach selbst anders, bleibt dein Wert, und eine Reparaturmeldung weist darauf hin.
+- **Nach dem Wechsel von Better Thermostat:** Das Gelernte des Raums bleibt. Weil das Ventil jetzt anders öffnet als unter Better Thermostat, passen sich die gelernten Linien der Heizkurve in den ersten Tagen an; das ist kein Fehler. Better Thermostat hinterlässt an einem Sonoff TRVZB oft einen Schließgrad unter 100 %, mit dem das Ventil auch „zu“ ein Stück offen bleibt. Thriftherm stellt ihn beim Übernehmen auf ganz zu, und den Öffnungsgrad, den Better Thermostat als Paar dazu hinterlassen hat, auf 100 % (auch wenn das Ventil so ganz zu stehen blieb, Öffnungsgrad 0 %). Ein Öffnungsgrad unter 100 % an einem Ventil, das ganz schließt, bleibt deine Obergrenze. Stellst du ihn danach selbst anders, bleibt dein Wert, und eine Reparaturmeldung weist darauf hin.
 - **Weg zum Testen erzwingen:** *Wie die Ventile geregelt werden* steht auf *Automatisch* (der genaueste Weg, den das Ventil kann). Zum Vergleich lässt sich je Raum der Offset oder der korrigierte Sollwert erzwingen; das Ventil geht dann auf seinen eigenen Fühler. Zurück auf *Automatisch* bekommt es wieder die Raumtemperatur.
 - **Wenn Thriftherm geht:** Stellst du den Raum wieder auf Better Thermostat, nimmst ein Ventil heraus, schaltest die Raumsteuerung von *Aktiv* weg, deaktivierst oder löschst Thriftherm oder stoppt Home Assistant, bekommt jedes Ventil zurück, was es hatte: seinen eigenen Fühler, seinen alten Offset, die Öffnung und den Schließgrad, die es vorher hatte. Hält es noch einen Sollwert von Thriftherm (Aufschlag, Frostgrenze, Ventilschutz), bekommt es das Ziel des Raums; hat nur das Fenster es ausgeschaltet, wird es wieder eingeschaltet. Einen Sollwert oder ein „aus“ von dir lässt Thriftherm stehen, die Kindersicherung nie angefasst. Vor einem Wechsel auf eine ältere Version die Räume erst auf Better Thermostat zurückstellen; eine ältere Version kann das nicht.
 
@@ -326,7 +326,8 @@ Nach einer Änderung an der Anlage passen alte Werte nicht mehr.
 | Änderung | Vergessen wird |
 |---|---|
 | Heizkurve | Thermen-Korrektur |
-| Wärmepumpen-Entität, Ansaug-/Ausblassensor, Luftmengen-Kennlinie, Lüfterstufe im Normalbetrieb, Aufstellraum, beheizte Räume | COP-Kennfeld und Lernläufe (der Schlauchfaktor rechnet das Kennfeld nur um) |
+| Wärmepumpen-Entität, Ansaug-/Ausblassensor, Luftmengen-Kennlinie, Lüfterstufe im Normalbetrieb, Aufstellraum, beheizte Räume | COP-Kennfeld, Lernläufe und die aus dem Stromzähler gelernten Werte für Ruheverbrauch und Startkosten (der Schlauchfaktor rechnet das Kennfeld nur um) |
+| Anderer Stromzähler eines Außengeräts | gelernter Ruheverbrauch und gelernte Startkosten dieses Außengeräts |
 | Temperatursensor oder Thermostat eines Raums | Aufheizrate dieses Raums |
 
 Laufzustand, Sperrzeiten und Handbedienung werden nie zurückgesetzt – ein Zurücksetzen kann also kein Takten auslösen.
@@ -335,7 +336,7 @@ Laufzustand, Sperrzeiten und Handbedienung werden nie zurückgesetzt – ein Zur
 
 Erprobt ist sie an einer Midea PortaSplit, auch mit Vereisung und Abtauen; andere Geräte noch nicht.
 
-- **COP:** Thriftherm misst ihn aus der Luft, die die Wärmepumpe ansaugt und ausbläst, und aus ihrem Strom. Taktet sie, zählt der ganze Takt samt Pause (Attribut *COP über den letzten Takt*); dieser Wert wird nur angezeigt. Die Kosten bestimmt der eingeschwungene COP oder das COP-Kennfeld ([COP messen](FUNKTIONSWEISE.md#cop-messen)).
+- **COP:** Thriftherm misst ihn aus der Luft, die die Wärmepumpe ansaugt und ausbläst, und aus ihrem Strom. Taktet sie, zählt der ganze Takt samt Pause (Attribut *COP über den letzten Takt*); dieser Wert wird nur angezeigt. Die Kosten bestimmt der eingeschwungene COP oder das COP-Kennfeld ([COP messen](FUNKTIONSWEISE.md#cop-messen)). Ohne Sensoren am Gerät lässt sich die geschätzte COP-Kurve unter *COP-Korrektur* um bis zu 40 % nach oben oder unten verschieben, wenn deine Wärmepumpe besser oder schlechter ist; was dein Gerät selbst misst, bleibt unverändert.
 - **Kosten:** Die Wärmepumpe läuft langsam mit hohem COP. Verglichen wird mit dem Preis der zentralen Wärme: Zur Wärmepumpe wechselt Thriftherm, wenn ihr COP 10 % über dem *Break-even-COP* liegt, zurück, wenn er 5 % darunter fällt (Feineinstellung, *Wann sie läuft*). Der Abstand verhindert ständiges Hin und Her. Ist die *Leistung der Heizungspumpe* eingetragen, zählt Thriftherm die Laufzeit der Pumpe und die Wärme der Therme und rechnet den Pumpenstrom je kWh Wärme zum Thermenpreis hinzu (höchstens 0,06 kWh), sodass eine Wärmepumpe, die übernimmt, auch ihn spart. Bei Fernwärme zählt der **Heizkostenschlüssel**: Nur der Verbrauchsanteil folgt dem eigenen Zähler. Eine gesparte kWh spart also weniger als ihr Preis, und die Wärmepumpe braucht einen höheren COP, damit sie sich lohnt ([Bei Fernwärme](EINRICHTUNG.md#bei-fernwärme)).
 - **Aufstellort und Schläuche:** Ohne Schläuche bleibt die warme Luft im Aufstellraum. Aufstellraum und Schlauchfaktor (1,0 = keine Schläuche) eintragen; nicht erreichbare Räume erzeugen eine Reparaturmeldung. Der Schlauchfaktor korrigiert die Luftmenge, nicht die Wärme: Was die Schläuche unterwegs abgeben, bleibt in der Wohnung.
 - **Gesperrt** ist die Wärmepumpe unter ihrer Mindest-Außentemperatur (*Minimale Außentemperatur für das Heizen (Datenblatt)*, Standard −10 °C), bei Vereisung oder häufigem Abtauen, wenn jemand mit ihr kühlt, und wenn ihr eingeschwungener COP länger unter dem *Break-even-COP* liegt, sie also teurer heizt als die Heizung. Wie lange die Sperren wegen Vereisung und Ineffizienz dauern, stellt *Sperre nach Vereisung / Ineffizienz* ein (Standard zwei Stunden). Im Modus *Nur Wärmepumpe* und solange eine Störung die Therme zurückhält, gibt es die Sperre wegen Ineffizienz nicht ([Sperren](FUNKTIONSWEISE.md#sperren)).
@@ -349,16 +350,22 @@ Erprobt ist sie an einer Midea PortaSplit, auch mit Vereisung und Abtauen; ander
 
 Die Wärmepumpe läuft mit kleinster Leistung, dort ist ihr COP am besten. Ihr Sollwert liegt ein Grad unter ihrer eigenen Messung und wird nur selten neu gesetzt, damit sie wenig piept. Der kälteste versorgte Raum entscheidet: Ein halbes Grad über Soll ruht der Verdichter (Sollwert 17 °C, das Gerät bleibt im Heizbetrieb), am Soll heizt sie wieder. Mehr Leistung gibt es mit *Schnell aufheizen*.
 
-Was geschieht, wenn ein Raum nicht hinterherkommt, stellst du in der Feineinstellung unter *Wenn die Wärmepumpe allein nicht reicht* ein:
+**Vorschau: ausschalten statt ruhen.** In der Feineinstellung kannst du *Vorschau: ausschalten statt ruhen, wenn die Pause lang wird* einschalten. Die Vorschau ist noch in Erprobung und standardmäßig aus. Ein kurzes Ruhen ist günstiger als ein neuer Start. Bei einer langen Pause ist Ausschalten günstiger.
+
+- Thriftherm schaut voraus: wie schnell die Räume auskühlen und wann der Zeitplan wieder Wärme will, samt Vorheizen. Ohne gelernte Auskühlung eines Raums ruht das Gerät wie bisher.
+- *Mehrverbrauch beim Ruhen (W)*: dein Wert. Leer lernt Thriftherm ihn aus dem Stromzähler des Außengeräts, ohne Zähler gelten 10 W.
+- Ein Start kostet zusätzlich 80 Wh, mit Zähler wird auch das gelernt. Ausgeschaltet wird erst, wenn das Ruhen ein Fünftel mehr kosten würde als der Start.
+
+Was geschieht, wenn ein Raum nicht hinterherkommt, stellst du in der Feineinstellung unter *Wenn das Klimagerät allein nicht reicht* ein:
 
 | Wahl | Was passiert |
 |---|---|
 | *Therme oder Fernwärme hilft* (Standard) | die Heizung hilft (Attribut `boiler_helps`); die Wärmepumpe bleibt am Minimum. Am schnellsten warm, ein paar Cent teurer |
-| *Wärmepumpe dreht höher* | ohne Therme: ihr Sollwert geht langsam höher, ihr COP sinkt |
+| *Klimagerät dreht höher* | ohne Therme: ihr Sollwert geht langsam höher, ihr COP sinkt |
 | *Langsamer warm werden* | nur kleinste Leistung; die Heizung hilft erst, wenn ein Raum ein halbes Grad unter Soll liegt |
-| *Wärmepumpe allein* | nur kleinste Leistung; solange sie die günstigere Quelle ist, rufen ihre Räume die Therme nicht. Die anderen Räume heizt die Therme weiter, und alle, wenn die Wärmepumpe teurer oder gesperrt ist |
+| *Klimagerät allein* | nur kleinste Leistung; solange sie die günstigere Quelle ist, rufen ihre Räume die Therme nicht. Die anderen Räume heizt die Therme weiter, und alle, wenn die Wärmepumpe teurer oder gesperrt ist |
 
-Ohne zentrale Heizung dreht sie immer höher, was auch gewählt ist; im Modus *Nur Wärmepumpe* ebenso, außer bei *Langsamer warm werden* oder *Wärmepumpe allein*. Läuft sie, ohne dass ein Raum gerade Wärme braucht, steht im *Entscheidungsgrund* „Wärmepumpe läuft durch“ und nicht „Kein Raum braucht Wärme“; ruht sie, weil die Heizung günstiger ist, steht dort „Heizung günstiger, die Wärmepumpe pausiert“ ([Einzelheiten](FUNKTIONSWEISE.md#am-minimum-halten)).
+Ohne zentrale Heizung dreht sie immer höher, was auch gewählt ist; im Modus *Nur Wärmepumpe* ebenso, außer bei *Langsamer warm werden* oder *Klimagerät allein*. Läuft sie, ohne dass ein Raum gerade Wärme braucht, steht im *Entscheidungsgrund* „Wärmepumpe läuft durch“ und nicht „Kein Raum braucht Wärme“; ruht sie, weil die Heizung günstiger ist, steht dort „Heizung günstiger, die Wärmepumpe pausiert“ ([Einzelheiten](FUNKTIONSWEISE.md#am-minimum-halten)).
 
 ### Bad-Trocknung
 
@@ -369,6 +376,25 @@ Die Bad-Trocknung braucht die Wärmepumpe: nur in einem Raum, den sie beheizt un
 - Hinaus geht die Feuchte nur durchs Fenster. Hat das Bad einen Fensterkontakt, bläst die Wärmepumpe deshalb nur, solange das Fenster offen ist: Fenster nach dem Duschen weit öffnen, dann trocknet die warme Luft Wände und Spiegel, und die Feuchte zieht ab. Bei geschlossenem Fenster wartet die Trocknung (*Wartet: Fenster öffnen*). Ohne Fensterkontakt bläst sie auch bei geschlossenem Fenster. Der Heizkörper folgt immer der normalen Fensterlogik.
 
 Wann sie startet und endet: [Bad-Trocknung](FUNKTIONSWEISE.md#bad-trocknung).
+
+### Mehrere Klimageräte
+
+Ein **Außengerät** ist das Gerät draußen mit dem Verdichter. Ein **Innengerät** ist ein Gerät im Raum und eine Climate-Entität. An einem Außengerät hängen eines oder mehrere Innengeräte (Multisplit). Alle Klimageräte sind gleichberechtigt und stehen in einer Liste unter *Konfigurieren → Klimageräte*: jedes Innengerät, jedes Außengerät, *+ Innengerät* und *+ Außengerät*. Jedes Innengerät hat dasselbe Formular, jedes Außengerät auch.
+
+- **Räume:** Im Raumformular wählst du unter *Wird vom Klimagerät beheizt* das *Innengerät*, das den Raum heizt. Das Feld erscheint erst, wenn es mehr als ein Innengerät gibt.
+- **Therme oder Klimagerät:** Das wird je Außengerät entschieden, für die Räume aller seiner Innengeräte. Ohne Messung (keine Fühler oder ein Multisplit) kommt der COP aus der gewählten Kurve (*COP-Werte dieses Modells*) plus der *COP-Korrektur*; ein Zähler ist dafür nicht nötig. Wo gemessen wird, geht deine eigene Messung vor (nächster Punkt).
+- **Gemessen** wird der COP an jedem Außengerät, an dem genau ein Innengerät hängt, wenn die Sensoren dafür eingetragen sind: Ansaugtemperatur und -feuchte, Ausblastemperatur und Luftmengenkennlinie am Innengerät (dazu Verdichterfrequenz und Lüfterdrehzahl am Gerät; die Leistung kommt vom Stromzähler am Außengerät, sonst vom Gerät selbst, siehe [COP messen](FUNKTIONSWEISE.md#cop-messen)). Jedes Außengerät lernt sein eigenes COP-Kennfeld. An einem Multisplit und ohne Sensoren entscheiden Kurve und Korrektur.
+- **Entitäten:** Ab dem zweiten Innengerät hat jedes weitere ein eigenes Gerät mit dem Steuerbefehl, dem Sensor *Für Heizen gesperrt*, dem *COP für die Entscheidung* und wie das erste *Betriebsstatus*, *Abtauen oder Vereisung vermutet*, *Für Heizen verfügbar*, *Thermischer Leistung*, *Elektrischer Leistung* und *Gemessenem COP* (unbekannt, wo nicht gemessen wird). Fällt eines aus, meldet es einen Fehlercode oder fehlt der Strommesswert seines Außengeräts, steht sein Name in der Meldung („… nicht erreichbar“, „… meldet Fehler …“, „…: Strommessung fehlt“).
+
+Noch nicht möglich:
+
+- An einem Außengerät mit mehreren Innengeräten (Multisplit) wird der COP nur geschätzt. Ein Stromzähler dort dient dem Ruheverbrauch.
+- Ein Innengerät ohne Verdichterfrequenz gilt im Heizbetrieb als laufend.
+- An einem Multisplit wird die Verdichterfrequenz nicht verwendet, auch wenn ein Gerät sie meldet (sie gehört zum Außengerät): Jedes Innengerät gilt im Heizbetrieb als laufend, und was an ihr hängt, fehlt, so das Erkennen eines selbst abgeschalteten Verdichters und von Abtauen und Vereisung an Coil- und Leistungswerten.
+
+**Geräte, die nicht heizen können:** Bietet die Climate-Entität eines Innengeräts kein `heat` an (reines Kühlgerät), heizt Thriftherm damit nie; seine Räume werden geheizt, als gäbe es das Gerät nicht, und am Steuerbefehl steht *Kann nicht heizen*. Genutzt wird es erst mit der Kühlfunktion.
+
+Das Löschen eines Innengeräts nimmt seinen Räumen das Klimagerät: Sie heizt dann der Heizkörper. Das erste Innengerät lässt sich erst löschen, wenn es kein weiteres Innen- und Außengerät mehr gibt; es hängt fest am ersten Außengerät (beide sind zusammen gespeichert), das mit ihm verschwindet. Das Gerät selbst schaltet Thriftherm nicht aus, es nimmt nur ein Schnellaufheizen oder eine Trocknung zurück (wie beim Entfernen der Wärmepumpe). Soll es nicht weiterlaufen, schalte es selbst aus. Ein Außengerät lässt sich erst löschen, wenn kein Innengerät mehr an ihm hängt.
 
 ## Dienste
 
@@ -421,15 +447,15 @@ data:
 | Vorlauf der Therme über 100 °C | die Therme vom Fachbetrieb prüfen lassen ([Einzelheiten](FEHLERSUCHE.md#reparaturmeldung-vorlauf-der-therme-über-100-c)). |
 | Status-Nummer der Therme kommt nicht an | die eingerichtete ebusd-Entität *Statenumber* liefert seit einer halben Stunde keinen Wert; *Therme Zustand* bleibt unbekannt, Brenner und Warmwasser werden nur grob erkannt ([Einzelheiten](FEHLERSUCHE.md#wp-und-statenumber-fehlen)). |
 | Keine Daten von der Therme | ebusd liefert nichts Brauchbares; nichts wird gesendet, die Therme läuft über ihren Drehknopf. ebusd-App und Adapter prüfen ([Einzelheiten](FEHLERSUCHE.md#reparaturmeldung-keine-daten-von-der-therme)). |
-| Luftmenge der Wärmepumpe nicht kalibriert | keine Luftmengen-Kennlinie, daher kein COP; bis dahin gilt das Datenblatt oder, falls gewählt, die *COP-Werte dieses Modells*. |
+| Luftmenge der Wärmepumpe nicht kalibriert | keine Luftmengen-Kennlinie, daher kein COP; bis dahin gilt das Datenblatt oder, falls gewählt, die *COP-Werte dieses Modells*. Bei mehreren Innengeräten je Gerät mit seinem Namen; nicht für einen Multisplit, dessen COP nicht gemessen wird. |
 | Heizung der Therme womöglich noch gesperrt | Thriftherm wurde beendet, während Zahl oder Schalter der Therme nicht erreichbar waren (Therme über Entitäten). Es gibt die Therme zurück, sobald beide wieder da sind; bis dahin die Heizung von Hand einschalten. |
 | Home Assistant zeigt Temperaturen nicht mehr in °C | Thriftherm rechnet nur in °C und sendet keine Sollwerte (eine laufende Wärmepumpe wird gestoppt, eine Therme über Entitäten zurückgegeben), bis Home Assistant wieder das metrische Einheitensystem nutzt (*Einstellungen → System → Allgemein*). |
 | *Raum* bestimmt den Vorlauf für alle Räume | seit drei Wochen setzt dieser Raum fast immer den Vorlauf, mit ganz offenem Ventil und einer Linie mindestens 4 Grad über den anderen. Entlüften, Verschraubung und Voreinstellung prüfen ([Abgleich von Hand](#thermischer-abgleich-von-hand)). Verschwindet von selbst. |
 | *Raum*: keine Temperatur | seit einer halben Stunde misst nichts mehr den Raum, weder sein Fühler noch ein Ventil, das einspringt. Der Raum fordert so lange keine Wärme an und kann auskühlen. Batterie und Verbindung des Fühlers prüfen oder einen anderen wählen. |
 | Keine Außentemperatur | der Außenfühler fehlt seit einer halben Stunde. Ein paar Stunden gilt der letzte Wert, danach folgt der Vorlauf der Mitte der Heizkurve, und die Kurve lernt nichts. Fühler prüfen oder einen anderen wählen. |
-| Die Wärmepumpe ist weg, und sonst heizt nichts | die Wärmepumpe ist seit einer halben Stunde nicht erreichbar, und der Betriebsmodus lässt die Therme gesperrt (oder es gibt keine andere Wärmequelle). Gerät und Integration prüfen oder einen Modus wählen, in dem Therme oder Zentralheizung helfen. |
+| Die Wärmepumpe ist weg, und sonst heizt nichts | die Wärmepumpe ist seit einer halben Stunde nicht erreichbar, und der Betriebsmodus lässt die Therme gesperrt (oder es gibt keine andere Wärmequelle). Gerät und Integration prüfen oder einen Modus wählen, in dem Therme oder Zentralheizung helfen. Bei mehreren Innengeräten je Gerät mit Räumen, mit seinem Namen. |
 | Thriftherm kann nicht auswerten | mehrere Zyklen in Folge sind gescheitert, nichts wird gesteuert; die Meldung nennt den Fehler und verschwindet, sobald ein Zyklus wieder läuft. Bleibt sie, Diagnose und Protokoll in ein [Issue](https://github.com/alpha-uniform/thriftherm/issues) geben. |
-| Wärmepumpe versorgt Räume ohne Schläuche | keine Schläuche eingetragen, die warme Luft bleibt im Aufstellraum. Schläuche montieren und Schlauchfaktor setzen oder die Räume abwählen. |
+| Wärmepumpe versorgt Räume ohne Schläuche | keine Schläuche eingetragen, die warme Luft bleibt im Aufstellraum. Schläuche montieren und Schlauchfaktor setzen oder die Räume abwählen. Bei mehreren Innengeräten je Gerät mit seinem Namen, Aufstellraum und Schlauchfaktor. |
 
 Manches zeigt sich ohne Meldung: Ein Raumfühler, der seit sechs Stunden still ist, zählt nicht mehr (meldet sein Gerät noch anderes, etwa die Feuchte, erst nach einem Tag; mit *Raumfühler melden nur bei Änderung* erst nach dem *Max. Sensoralter*, Standard 720 Minuten), die eigene Temperatur des Ventils springt ein (hinter Better Thermostat das Ventil selbst, nicht Better Thermostat, das den Raumfühler nur wiederholt), und der *Sicherheitsstatus* geht auf *Eingeschränkt*. Springt nichts ein, kommt nach einer halben Stunde die Meldung *keine Temperatur*.
 

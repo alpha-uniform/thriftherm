@@ -190,6 +190,8 @@ def _blockers(inp: CoolInputs) -> list[str]:
 def decide(inp: CoolInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, ControlMemory]:
     """The command for this cycle and the memory after it."""
     command, new = _decide(inp, mem)
+    if new.off_for_pause:  # of the heating season (preview): not true of the unit any more after a cooling one
+        new = replace(new, off_for_pause=False)
     if new.running_since_ts is None and (new.cool_lifted or new.cool_warm_since_ts is not None):
         new = replace(new, cool_lifted=False, cool_warm_since_ts=None)
     if new.running_since_ts is None and new.cool_blind_since_ts is not None:

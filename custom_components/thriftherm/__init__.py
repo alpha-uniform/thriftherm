@@ -8,8 +8,9 @@ only mode and writes nothing until active control is released and selected.
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from contextlib import suppress
 from dataclasses import replace
 
@@ -28,7 +29,6 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_DEFAULT_HEAT_RATE_HEAT_PUMP,
-    CONF_HEAT_PUMP_CLIMATE,
     CONF_SYSTEM_TYPE,
     CONFIG_VERSION,
     CTRL_ACTIVE,
@@ -56,7 +56,7 @@ _LOGGER = logging.getLogger(__name__)
 # the option for a heating curve of its own per room, gone since 2026-11-13 (see async_setup_entry)
 RETIRED_CURVE_PER_ROOM = "boiler_load_model"
 
-# hass.data key: entry id -> (heat pump climate, let-go) of an entry unloaded neither disabled nor yet deleted. A delete
+# hass.data key: entry id -> (the heat pump climates, let-go) of an entry unloaded neither disabled nor yet deleted. A delete
 # carries it out, and so does the next run of a reload that does not go on with that unit actively or fails to start.
 PENDING_LET_GO = f"{DOMAIN}_pending_let_go"
 # the run unloaded for a reload, until the next one is up: it hands back the valves the new one drives no more (§7)
@@ -248,15 +248,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ThrifthermConfigEntry) -
                 await coordinator.async_save_store(force=True)
             hass.config_entries.async_update_entry(entry, options=known_keys(entry.options))
             _LOGGER.info("Thriftherm dropped options that are no more: %s", retired)
-        if parked is not None and not (
-            coordinator.control_mode == CTRL_ACTIVE
-            and coordinator.has_heat_pump
-            and coordinator.config.get(CONF_HEAT_PUMP_CLIMATE) == parked[0]
-        ):
+        # Unit by unit: a unit the new run goes on with keeps what the last run left it, one taken out or given another
+        # climate entity is let go of, as is every unit where active control is taken away or the heat pump removed.
+        active = coordinator.control_mode == CTRL_ACTIVE and coordinator.has_heat_pump
+        goes_on = set(coordinator.heat_pump_entities) if active else set()
+        if parked is not None and not set(parked[0]) <= goes_on:
             # Active control taken away, the heat pump removed or another unit chosen: nobody goes on with what the
             # last run left, and a quick heat-up stayed at 30 °C for good (verifier of 0.7.3b, #R1, #R8).
-            let_go, parked = parked[1], None
-            await let_go()
+            let_go = parked[1]
+            if not goes_on & set(parked[0]):
+                parked = None
+            await let_go(goes_on)  # on a failure later on, what is parked is let go of again: a unit set down stays so
         if before is not None and (left := set(before.valve_ctrl_memory) - coordinator.direct_valves):
             # a room put back on Better Thermostat or a valve taken out: the valve gets back what it had (§7)
             await before.async_hand_back_valves(only=left)
@@ -328,15 +330,23 @@ def _remove_stale_registry_entries(hass: HomeAssistant, entry: ThrifthermConfigE
         if reg_entry.unique_id not in coordinator.expected_unique_ids:
             ent_reg.async_remove(reg_entry.entity_id)
     rooms = {r.key for r in coordinator.builder.rooms}
+    units = _further_unit_keys(coordinator)
     dev_reg = dr.async_get(hass)
     # room devices are child devices since 0.7.4; one left from before may still be a device of its own
     devices = [*dr.async_entries_for_config_entry(dev_reg, entry.entry_id), *dr.async_child_entries_for_config_entry(dev_reg, entry.entry_id)]
     for device in devices:
-        if not _device_still_provided(entry, device, rooms):
+        if not _device_still_provided(entry, device, rooms, units):
             dev_reg.async_remove_device(device.id)  # our room devices belong to this entry alone
 
 
-def _device_still_provided(entry: ThrifthermConfigEntry, device: dr.DeviceEntry | dr.ChildDeviceEntry, rooms: set[str]) -> bool:
+def _further_unit_keys(coordinator: ThrifthermCoordinator) -> set[str]:
+    """The keys of the further heat pump units (indoor units after the first): each has a device of its own."""
+    return {u.key for u in coordinator.builder.heat_pump_units[1:]}
+
+
+def _device_still_provided(
+    entry: ThrifthermConfigEntry, device: dr.DeviceEntry | dr.ChildDeviceEntry, rooms: set[str], units: Collection[str] = ()
+) -> bool:
     for domain, identifier in device.identifiers:
         if domain != DOMAIN:
             continue
@@ -344,6 +354,9 @@ def _device_still_provided(entry: ThrifthermConfigEntry, device: dr.DeviceEntry 
             return True
         prefix = f"{entry.entry_id}_room_"
         if identifier.startswith(prefix) and identifier[len(prefix):] in rooms:
+            return True
+        prefix = f"{entry.entry_id}_heat_pump_"
+        if identifier.startswith(prefix) and identifier[len(prefix):] in units:
             return True
     return False
 
@@ -360,7 +373,8 @@ def _enable_gap_to_target(hass: HomeAssistant, entry: ThrifthermConfigEntry) -> 
 async def async_remove_config_entry_device(hass: HomeAssistant, entry: ThrifthermConfigEntry, device: dr.DeviceEntry) -> bool:
     """Allow deleting devices of rooms that no longer exist; never the hub or a live room."""
     rooms = {r.key for r in entry.runtime_data.builder.rooms} if hasattr(entry, "runtime_data") else set()
-    return not _device_still_provided(entry, device, rooms)
+    units = _further_unit_keys(entry.runtime_data) if hasattr(entry, "runtime_data") else set()
+    return not _device_still_provided(entry, device, rooms, units)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ThrifthermConfigEntry) -> bool:
@@ -376,7 +390,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ThrifthermConfigEntry) 
                 await entry.runtime_data.async_let_go_of_heat_pump()
             else:
                 hass.data.setdefault(PENDING_LET_GO, {})[entry.entry_id] = (
-                    entry.runtime_data.config.get(CONF_HEAT_PUMP_CLIMATE),
+                    entry.runtime_data.heat_pump_entities,
                     _let_go_later(entry.runtime_data),
                 )
         if entry.disabled_by is not None:
@@ -393,15 +407,21 @@ async def async_unload_entry(hass: HomeAssistant, entry: ThrifthermConfigEntry) 
     return unloaded
 
 
-def _let_go_later(coordinator: ThrifthermCoordinator) -> Callable[[], Awaitable[None]]:
+def _let_go_later(coordinator: ThrifthermCoordinator) -> Callable[..., Awaitable[None]]:
     """The let-go of an unloaded run, carried out once it is clear that nothing goes on with the unit.
 
     The store it saved at the unload is saved again with what the let-go left: a run that starts from it after a
     failed setup finds the unit as it was left, not at 30 °C.
     """
 
-    async def _let_go() -> None:
-        await coordinator.async_let_go_of_heat_pump()
+    async def _let_go(keep: Collection[tuple[str, str | None]] = ()) -> None:
+        """`keep`: the units (key and climate entity) the next run goes on with, and so are not let go of."""
+        if keep:
+            pairs = zip(coordinator.heat_pump_units, coordinator.heat_pump_entities, strict=True)
+            units = [unit for unit, pair in pairs if pair not in keep]
+            await asyncio.gather(*(coordinator.async_let_go_of_heat_pump(unit=u) for u in units))
+        else:
+            await coordinator.async_let_go_of_heat_pump()
         await coordinator.async_save_store(force=True)
 
     return _let_go

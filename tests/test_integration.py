@@ -1078,10 +1078,11 @@ async def test_a_room_gets_no_entity_for_what_it_does_not_have(hass: HomeAssista
 async def test_options_heat_pump_step_keeps_the_room_after_a_validation_error(hass: HomeAssistant) -> None:
     entry = await _setup(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "midea"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "air_conditioners"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"choice": "unit:1", "action": "edit"})
     assert "midea_room" in [str(k) for k in result["data_schema"].schema]
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"midea_climate": "climate.midea", "midea_airflow_curve": "bad", "midea_duct_factor": 1.0}
+        result["flow_id"], {"climate": "climate.midea", "midea_airflow_curve": "bad", "midea_duct_factor": 1.0}
     )
     assert result["errors"] == {"midea_airflow_curve": "invalid_airflow_curve"}
     assert "midea_room" in [str(k) for k in result["data_schema"].schema]

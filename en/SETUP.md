@@ -15,7 +15,7 @@ The first question in the setup dialog is "What kind of heating do you have?". I
 | Gas boiler with eBUS (Vaillant, Saunier Duval, Wolf and other eBUS boilers) | *Own gas or oil boiler* | 1, 2, 3, 4, 5, 6, 7, 9 |
 | Boiler without eBUS, over OpenTherm or two entities (preview) | *Own gas or oil boiler*, then [4.3a](#43a-a-boiler-without-ebusd-through-entities-preview) | 1, 3, 4, 5, 7, 9 |
 | District heating, central heating, heat supplied by the landlord | *Central or district heating, or heat supplied by the landlord* | 1, 3, 4, 5, 7, 9 |
-| Only a heat pump or an air conditioner, no boiler | *None – heat pump and room control only* | 1, 3, 4, 5, 7, 9 |
+| Only a heat pump or an air conditioner, no boiler | *None – air conditioner and room control only* | 1, 3, 4, 5, 7, 9 |
 
 In step 5 you choose for every room how Thriftherm controls it: valves directly, Better Thermostat, Versatile Thermostat or with a sensor only. The dialog leaves out the steps that do not fit by itself.
 
@@ -79,7 +79,7 @@ Going back works the same way: adapter wires off, controller wires back onto **B
 
 </details>
 
-**With a heat pump:** the **heat pump** add-on controls an air conditioner in heating mode, tried on a Midea PortaSplit. You can skip it completely. If you want to use it, it needs the heat pump's climate entity, a smart plug measuring its power, the temperature and humidity of its intake air and the temperature of its outlet air.
+**With a heat pump:** the **heat pump** add-on controls an air conditioner in heating mode, tried on a Midea PortaSplit. You can skip it completely. If you want to use it, it needs the climate entity of the unit. Optional, to measure the COP: temperature and humidity of the intake air, temperature of the outlet air, airflow curve and a power meter (else the power the unit reports itself).
 
 ### What works with your equipment
 
@@ -121,7 +121,7 @@ The first setup step asks which heating you have. The dialog leaves out the step
 
 **Good to know:**
 
-- **A heat pump without a boiler works.** Choose *None – heat pump and room control only* in the first setup step.
+- **A heat pump without a boiler works.** Choose *None – air conditioner and room control only* in the first setup step.
 - **Bathroom drying needs the heat pump.** It dries with the heat pump's warm air, only in a room the heat pump heats. Details are in the [user guide, heat pump](GUIDE.md#heat-pump-optional).
 - **Everything in the boiler rows needs an own boiler on ebusd**, or as a preview a boiler through two entities as with OpenTherm ([step 4.3a](#43a-a-boiler-without-ebusd-through-entities-preview)). That covers flow temperature, heating block, learned heating curve, hot water recognition, heating off over eBUS and the knob fallback (only over ebusd, see 4.3a). With district heating or without a boiler, nothing is ever sent over eBUS.
 
@@ -213,7 +213,7 @@ Open *Settings → Devices & services → Add integration* and pick **Thriftherm
 
 | Field | What to choose |
 |---|---|
-| Kind of heating | **Own gas or oil boiler** for boiler control over ebusd. With *Central or district heating, or heat supplied by the landlord* or *None – heat pump and room control only* the boiler step is left out |
+| Kind of heating | **Own gas or oil boiler** for boiler control over ebusd. With *Central or district heating, or heat supplied by the landlord* or *None – air conditioner and room control only* the boiler step is left out |
 
 Changed later in the options, the prices for the new kind follow, and for an own boiler the boiler step; nothing is saved before the last step.
 
@@ -322,13 +322,25 @@ template:
 
 According to EMS-ESP, `selflowtemp` has to be repeated every minute on many boilers, or the setting on the boiler applies again. With *repeat the flow setpoint every minute* Thriftherm sends it every minute while heating, and once more after the switch on every release, because EMS-ESP sets the boiler's maximum first. While the heating is blocked, no flow goes out. Leave the box off with other gateways: some store every value they are sent.
 
-### 4.4 Heat pump (optional add-on)
+### 4.4 Air conditioner (optional add-on)
 
 This add-on has been tried on a Midea PortaSplit. Without a heat pump: **leave every field empty and click *Submit*.** You can add a heat pump later in the options.
 
-Without a smart plug and sensors at the intake and outlet, Thriftherm cannot measure the COP. Then pick your unit under **COP values of this model** if it is listed (so far the Midea PortaSplit). Thriftherm then decides on values measured on the same model instead of a general curve.
+A unit that can only cool (no `heat` mode) may be chosen as **climate entity** too. Thriftherm does not heat with it, and the room form does not offer *Heated by the air conditioner* while no unit can heat.
 
-Once a heat pump is set up, *Configure* has the further entry **Heat pump: fine tuning**. It holds the release of the active control, the default heat-up rate of heat pump rooms, what happens when the heat pump alone is not enough, the fan stage in normal operation, minimum run time and minimum pause and, in sections that are folded at first, bathroom drying, COP measurement and defrost. Without a heat pump the entry does not show.
+Without sensors at the intake and outlet, or without any power reading (from a meter or the unit itself), Thriftherm cannot measure the COP. Then pick your unit under **COP values of this model** if it is listed (so far the Midea PortaSplit). Thriftherm then decides on values measured on the same model instead of a general curve. If your unit is better or worse than these values, shift them by a percentage under **COP correction**; what your unit measures itself stays unchanged.
+
+After the setup all air conditioners are listed under *Configure → **Air conditioners***. With at least one of them there is also the entry **Air conditioners: fine tuning**, shared by all. It holds the release of the active control, the default heat-up rate of air conditioner rooms, what happens when the air conditioner alone is not enough, the fan stage in normal operation, minimum run time and minimum pause and, in sections that are folded at first, bathroom drying, COP measurement and defrost.
+
+### 4.4a Several air conditioners (optional)
+
+If you have more than one air conditioner, such as a multi-split with several indoor units or two heat pumps: all of them are equal entries of one list under *Configure → Air conditioners*. The unit chosen during the setup is already in it, with its outdoor unit. Without an air conditioner the list only offers *+ Indoor unit*; the first one hangs on an outdoor unit that is created along with it.
+
+1. If a further indoor unit hangs on an outdoor unit of its own, choose *+ Outdoor unit* first: name, *Electrical power (smart plug or meter)*, *COP values of this model*, *COP correction* and *Minimum outdoor temperature for heating (data sheet)*. The meter is optional; without it the COP is measured with the power the unit reports itself, if it does.
+2. Then choose *+ Indoor unit* for each indoor unit: name, climate entity, *Outdoor unit*, the room it stands in and, if you have them, intake temperature and humidity, outlet temperature, airflow curve and duct factor. A climate entity can be one device only: not two indoor units and not the thermostat or valve of a room.
+3. The room form now has the field *Indoor unit (the air conditioner that heats the room)* under *Heated by the air conditioner*.
+
+The COP is measured on every outdoor unit with exactly one indoor unit once intake sensors, outlet sensor and airflow curve are entered; the power comes from the meter, else from the unit itself. On a multi-split and without these sensors it comes from the chosen curve plus the correction. If you delete an indoor unit, its rooms are heated by the radiators again; the first one can be deleted only once there is no further indoor or outdoor unit. Thriftherm does not switch the device off; it only takes back a quick heat-up or a drying. If it should not keep running, switch it off yourself. An outdoor unit can be deleted only once no indoor unit hangs on it. What works and what does not is in the [guide](GUIDE.md#several-air-conditioners).
 
 ### 4.5 Outdoor conditions
 
@@ -344,7 +356,7 @@ Select at least one outdoor sensor or the weather entity – the heating curve n
 
 You add one room per page. Tick **Add another room** to get the next page; submit the last room with the tick off to finish.
 
-The fields every room needs stand at the top. Rarer ones lie in three folded sections below: *Heat pump and bathroom drying*, *Comfort windows without a schedule helper, longest preheat* and *Advanced*. Everything is stored as before.
+The fields every room needs stand at the top. Rarer ones lie in three folded sections below: *Air conditioner and bathroom drying*, *Comfort windows without a schedule helper, longest preheat* and *Advanced*. Everything is stored as before.
 
 | Field | What to enter |
 |---|---|
@@ -369,7 +381,7 @@ The room is warm *when* a comfort time starts: Thriftherm starts heating early e
 
 **Sensors that report only on a change** (e.g. Shelly H&T: only at 1 °C or 1 %): normally an unchanged value holds for 6 hours at most, as long as the device reports nothing else (if it still reports the humidity, say, up to a day). Then switch on **Room sensors report only on a change** under *Options → Control parameters → Advanced*. Room temperatures then hold up to the *Max. sensor age*. With sensors that report every few minutes, leave it off.
 
-Only with a heat pump set up does the form also show the section *Heat pump and bathroom drying* with *Heated by the heat pump*, *Bathroom drying with the heat pump* and *Start the drying by itself after a shower*. Bathroom drying runs on the heat pump, so without one none of the fields appears. With it the room gets the button *Dry now*; with the third switch off, only the button dries. It also needs *Heated by the heat pump* switched on and the room humidity sensor; the form refuses it otherwise.
+Only with a heat pump set up does the form also show the section *Air conditioner and bathroom drying* with *Heated by the air conditioner*, *Bathroom drying with the air conditioner* and *Start the drying by itself after a shower*. Bathroom drying runs on the heat pump, so without one none of the fields appears. With it the room gets the button *Dry now*; with the third switch off, only the button dries. It also needs *Heated by the air conditioner* switched on and the room humidity sensor; the form refuses it otherwise.
 
 **Check:** after the last room *Settings → Devices & services* lists **Thriftherm**. Its device shows *Boiler control* and *Room control* set to **Observe only**.
 
@@ -434,7 +446,7 @@ If something looks wrong, adjust it in the options before going active.
 1. Only with Better or Versatile Thermostat: switch their entities to **heat**. Valves driven directly need nothing.
 2. Thriftherm → *Configure* → **Gas boiler and gas meter**: switch on *Release active boiler control (otherwise observe only)*. Submit.
 3. With valves or thermostats: Thriftherm → *Configure* → **Control parameters**, section *Releases*: switch on *Release active room control (write setpoints to the thermostats)*. Submit.
-4. With a heat pump: Thriftherm → *Configure* → **Heat pump: fine tuning**: switch on *Release active control (otherwise observe only)*. Submit.
+4. With a heat pump: Thriftherm → *Configure* → **Air conditioners: fine tuning**: switch on *Release active control (otherwise observe only)*. Submit.
 
 On submitting, Thriftherm switches the released control from *Observe only* to *Active* by itself. You see and switch it under *Settings → Devices & services → Thriftherm → device Thriftherm → Controls*: **Boiler control**, **Room control** and with a heat pump **Heat pump control**. If you later set it to *Observe only* or *Off* by hand, it stays so; if you take the release back, the control goes back to *Observe only*.
 

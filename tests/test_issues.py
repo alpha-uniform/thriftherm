@@ -59,15 +59,7 @@ def test_the_result_of_the_cycle_that_just_ran_is_what_counts(monkeypatch):
 
 
 def _heat_pump_rooms(installed_in: str | None, duct_factor: float):
-    rooms = (
-        SimpleNamespace(key="wohnzimmer", name="Wohnzimmer", served_by_heat_pump=True, schedule_entity=None,
-                        schedule_weekday="06:00-22:00", schedule_weekend="08:00-23:00"),
-    )
-    coord = _coordinator(available=True)
-    coord.builder = SimpleNamespace(rooms=rooms, params=SimpleNamespace(airflow_curve=((1, 1), (2, 2)), duct_factor=duct_factor))
-    coord.has_heat_pump = True
-    coord.config = {"midea_room": installed_in}
-    return coord
+    return _units_coordinator({"1": ("1", installed_in, duct_factor, True)}, {"wohnzimmer": "1"})
 
 
 def test_no_repair_about_ducts_before_the_units_room_is_known():
@@ -77,6 +69,95 @@ def test_no_repair_about_ducts_before_the_units_room_is_known():
     assert "heat_stays_in_the_room" in issues.detect(hass, _heat_pump_rooms("badezimmer", 1.0))  # stands elsewhere, no ducts
     assert "heat_stays_in_the_room" not in issues.detect(hass, _heat_pump_rooms("wohnzimmer", 1.0))
     assert "heat_stays_in_the_room" not in issues.detect(hass, _heat_pump_rooms("badezimmer", 0.9))  # ducts fitted
+
+
+def _units_coordinator(units, rooms: dict[str, str], outside=()):
+    """units: key -> (group, room it stands in, duct factor, airflow curve); rooms: key -> the unit that serves it."""
+    curve = ((1, 1), (2, 2))
+    coord = _coordinator(available=True)
+    first_room, first_duct, first_curve = units["1"][1:]
+    coord.builder = SimpleNamespace(
+        rooms=tuple(
+            SimpleNamespace(key=key, name=key.title(), served_by_heat_pump=True, heat_pump_unit=unit, schedule_entity=None,
+                            schedule_weekday="06:00-22:00", schedule_weekend="08:00-23:00")
+            for key, unit in rooms.items()
+        ),
+        params=SimpleNamespace(airflow_curve=curve if first_curve else (), duct_factor=first_duct),
+    )
+    coord.has_heat_pump = True
+    coord.config = {"midea_room": first_room}
+    groups = {}
+    coord.heat_pump_units = [
+        SimpleNamespace(
+            key=key, display_name="Living" if key == "1" and len(units) > 1 else None,
+            group=groups.setdefault(group, SimpleNamespace(key=group)),
+            cfg=SimpleNamespace(
+                name=f"Unit {key}", room=None if key == "1" else room, duct_factor=1.0 if key == "1" else duct,
+                airflow_curve=() if key == "1" or not has_curve else curve,
+            ),
+        )
+        for key, (group, room, duct, has_curve) in units.items()
+    ]
+    return coord
+
+
+def test_heat_stays_in_the_room_is_told_for_every_unit_by_its_name():
+    hass = SimpleNamespace(states=_States())
+    coord = _units_coordinator(
+        {"1": ("1", "a", 1.0, True), "2": ("2", "c", 1.0, True)}, {"a": "1", "b": "1", "c": "2", "d": "2"},
+    )
+    found = issues.detect(hass, coord)
+    assert found["heat_stays_in_the_room"] == {
+        "translation_key": "heat_stays_in_the_room_unit", "unit": "Living", "rooms": "B",
+    }
+    assert found["heat_stays_in_the_room_2"] == {
+        "translation_key": "heat_stays_in_the_room_unit", "unit": "Unit 2", "rooms": "D",
+    }
+    ducted = _units_coordinator({"1": ("1", "a", 1.0, True), "2": ("2", "c", 0.8, True)}, {"a": "1", "d": "2"})
+    assert not [i for i in issues.detect(hass, ducted) if i.startswith("heat_stays")]
+    unknown = _units_coordinator({"1": ("1", "a", 1.0, True), "2": ("2", None, 1.0, True)}, {"a": "1", "d": "2"})
+    assert not [i for i in issues.detect(hass, unknown) if i.startswith("heat_stays")]
+
+
+def test_a_room_of_a_unit_that_is_gone_is_the_first_unit_s():
+    hass = SimpleNamespace(states=_States())
+    coord = _units_coordinator({"1": ("1", "a", 1.0, True)}, {"a": "1", "b": "9"})
+    assert issues.detect(hass, coord)["heat_stays_in_the_room"] == {"translation_key": "heat_stays_in_the_room", "rooms": "B"}
+
+
+def test_the_airflow_of_every_unit_alone_on_its_outdoor_unit_is_asked_for():
+    hass = SimpleNamespace(states=_States())
+    one = _units_coordinator({"1": ("1", "a", 1.0, False)}, {"a": "1"})
+    assert issues.detect(hass, one)["airflow_not_calibrated"] == {"translation_key": "airflow_not_calibrated"}
+    both = _units_coordinator({"1": ("1", "a", 1.0, False), "2": ("2", "c", 1.0, False)}, {"a": "1"})
+    found = issues.detect(hass, both)
+    assert found["airflow_not_calibrated"] == {"translation_key": "airflow_not_calibrated_unit", "unit": "Living"}
+    assert found["airflow_not_calibrated_2"] == {"translation_key": "airflow_not_calibrated_unit", "unit": "Unit 2"}
+    second = _units_coordinator({"1": ("1", "a", 1.0, True), "2": ("2", "c", 1.0, False)}, {"a": "1"})
+    assert [i for i in issues.detect(hass, second) if i.startswith("airflow")] == ["airflow_not_calibrated_2"]
+    # a multi-split's COP is never measured (docs/PHASE14_HEAT_PUMP_GROUPS.md): no curve to ask for
+    split = _units_coordinator({"1": ("1", "a", 1.0, False), "2": ("1", "c", 1.0, False)}, {"a": "1"})
+    assert not [i for i in issues.detect(hass, split) if i.startswith("airflow")]
+
+
+def test_every_unit_away_where_nothing_else_heats_is_a_repair_by_its_name(monkeypatch):
+    clock = [1_000_000.0]
+    monkeypatch.setattr(issues.time, "time", lambda: clock[0])
+    hass = SimpleNamespace(states=_States())
+    coord = _units_coordinator({"1": ("1", "a", 0.8, True), "2": ("2", "c", 0.8, True)}, {"a": "1", "c": "2"})
+    coord.has_heat_source = False
+    safety = SimpleNamespace(frost_rooms=(), issues=("midea_unavailable", "midea_unit_unavailable:2"))
+    issues.detect(hass, coord, {"safety": safety})
+    clock[0] += issues.SENSOR_MISSING_GRACE_S + 1
+    found = issues.detect(hass, coord, {"safety": safety})
+    assert found["heat_pump_unavailable_only_source"] == {
+        "translation_key": "heat_pump_unit_unavailable_only_source", "unit": "Living",
+    }
+    assert found["heat_pump_unavailable_only_source_2"] == {
+        "translation_key": "heat_pump_unit_unavailable_only_source", "unit": "Unit 2",
+    }
+    coord.has_heat_source = True
+    assert not [i for i in issues.detect(hass, coord, {"safety": safety}) if i.startswith("heat_pump_unavailable")]
 
 
 def test_a_curve_of_one_point_is_no_calibration():
@@ -258,6 +339,7 @@ def _with_safety(*safety_issues, **coord):
     made.data["safety"] = SimpleNamespace(issues=tuple(safety_issues), frost_rooms=())
     for key, value in coord.items():
         setattr(made, key, value)
+    made.heat_pump_units = _units_coordinator({"1": ("1", None, 0.75, True)}, {}).heat_pump_units
     return made
 
 

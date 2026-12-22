@@ -15,7 +15,7 @@ Die erste Frage im Einrichtungsdialog ist „Was für eine Heizung hast du?“. 
 | Gastherme mit eBUS (Vaillant, Saunier Duval, Wolf und andere eBUS-Thermen) | *Eigene Gas- oder Ölheizung* | 1, 2, 3, 4, 5, 6, 7, 9 |
 | Therme ohne eBUS, über OpenTherm oder zwei Entitäten (Vorschau) | *Eigene Gas- oder Ölheizung*, dann [4.3a](#43a-therme-ohne-ebusd-über-entitäten-vorschau) | 1, 3, 4, 5, 7, 9 |
 | Fernwärme, Zentralheizung, Wärme vom Vermieter | *Zentralheizung, Fernwärme oder Wärme vom Vermieter* | 1, 3, 4, 5, 7, 9 |
-| Nur eine Wärmepumpe oder ein Klimagerät, keine Therme | *Keine – nur Wärmepumpe und Raumsteuerung* | 1, 3, 4, 5, 7, 9 |
+| Nur eine Wärmepumpe oder ein Klimagerät, keine Therme | *Keine – nur Klimagerät und Raumsteuerung* | 1, 3, 4, 5, 7, 9 |
 
 Für jeden Raum wählst du in Schritt 5, wie Thriftherm ihn steuert: Ventile direkt, Better Thermostat, Versatile Thermostat oder nur mit einem Fühler. Der Dialog lässt Schritte, die nicht passen, von selbst weg.
 
@@ -79,7 +79,7 @@ Zurück geht es genauso: Adapter-Adern ab, Regler-Adern wieder an **BUS**. Am Ge
 
 </details>
 
-**Mit Wärmepumpe:** Die **Wärmepumpen**-Erweiterung steuert eine Klimaanlage im Heizbetrieb, erprobt an einer Midea PortaSplit. Du kannst sie ganz weglassen. Willst du sie nutzen, braucht sie die Climate-Entität der Wärmepumpe, einen Zwischenstecker, der ihre Leistung misst, Temperatur und Feuchte ihrer Ansaugluft und die Temperatur ihrer Ausblasluft.
+**Mit Wärmepumpe:** Die **Wärmepumpen**-Erweiterung steuert eine Klimaanlage im Heizbetrieb, erprobt an einer Midea PortaSplit. Du kannst sie ganz weglassen. Willst du sie nutzen, braucht sie die Climate-Entität des Geräts. Freiwillig, um den COP zu messen: Temperatur und Feuchte der Ansaugluft, Temperatur der Ausblasluft, Luftmengenkennlinie und ein Stromzähler (sonst zählt der Leistungswert, den das Gerät selbst meldet).
 
 ### Was mit deiner Ausstattung geht
 
@@ -121,7 +121,7 @@ Im ersten Einrichtungsschritt wählst du, welche Heizung du hast. Schritte, die 
 
 **Gut zu wissen:**
 
-- **Eine Wärmepumpe ohne Therme funktioniert.** Im ersten Einrichtungsschritt *Keine – nur Wärmepumpe und Raumsteuerung* wählen.
+- **Eine Wärmepumpe ohne Therme funktioniert.** Im ersten Einrichtungsschritt *Keine – nur Klimagerät und Raumsteuerung* wählen.
 - **Bad-Trocknung braucht die Wärmepumpe.** Sie trocknet mit der warmen Luft der Wärmepumpe, nur in einem Raum, den die Wärmepumpe beheizt. Einzelheiten stehen in der [Anleitung, Wärmepumpe](ANLEITUNG.md#wärmepumpe-optional).
 - **Alles in den Therme-Zeilen braucht eine eigene Therme über ebusd**, oder als Vorschau eine Therme über zwei Entitäten wie bei OpenTherm ([Schritt 4.3a](#43a-therme-ohne-ebusd-über-entitäten-vorschau)). Das betrifft Vorlauf, Heizsperre, gelernte Heizkurve, Warmwasser-Erkennung, Heizung aus über eBUS und den Rückfall auf den Drehknopf (den gibt es nur über ebusd, siehe 4.3a). Bei Fernwärme oder ohne Therme wird nie etwas über eBUS gesendet.
 
@@ -213,7 +213,7 @@ Wer Thriftherm schon als benutzerdefiniertes Repository eingetragen hat, muss ni
 
 | Feld | Was du wählst |
 |---|---|
-| Art der Heizung | **Eigene Gas- oder Ölheizung** für die Thermensteuerung über ebusd. Bei *Zentralheizung, Fernwärme oder Wärme vom Vermieter* oder *Keine – nur Wärmepumpe und Raumsteuerung* entfällt der Thermen-Schritt |
+| Art der Heizung | **Eigene Gas- oder Ölheizung** für die Thermensteuerung über ebusd. Bei *Zentralheizung, Fernwärme oder Wärme vom Vermieter* oder *Keine – nur Klimagerät und Raumsteuerung* entfällt der Thermen-Schritt |
 
 Änderst du die Art später in den Optionen, folgen die Preise für die neue Art und bei eigener Therme der Thermen-Schritt; gespeichert wird erst nach dem letzten Schritt.
 
@@ -322,13 +322,25 @@ template:
 
 Laut EMS-ESP muss `selflowtemp` bei vielen Thermen jede Minute wiederholt werden, sonst gilt wieder die Einstellung am Gerät. Mit *Vorlauf jede Minute wiederholen* sendet Thriftherm ihn beim Heizen jede Minute und nach jeder Freigabe noch einmal nach dem Schalter, weil EMS-ESP dabei zuerst den Höchstwert der Therme setzt. Ist die Heizung gesperrt, geht kein Vorlauf hinaus. Bei anderen Adaptern lass das Häkchen aus: Manche speichern jeden Wert dauerhaft.
 
-### 4.4 Wärmepumpe (optionales Zusatzmodul)
+### 4.4 Klimagerät (optionales Zusatzmodul)
 
 Erprobt ist diese Erweiterung an einer Midea PortaSplit. Ohne Wärmepumpe: **Alle Felder leer lassen und auf *Absenden* klicken.** Eine Wärmepumpe lässt sich später in den Optionen ergänzen.
 
-Hast du keinen Zwischenstecker und keine Fühler an Ansaugung und Ausblas, kann Thriftherm den COP nicht messen. Wähle dann unter **COP-Werte dieses Modells** dein Gerät, falls es dort steht (bisher die Midea PortaSplit). Thriftherm rechnet dann mit Werten, die am gleichen Modell gemessen wurden, statt mit einer allgemeinen Kurve.
+Als **Climate-Entität** ist auch ein Gerät erlaubt, das nur kühlen kann (ohne Modus `heat`). Thriftherm heizt damit nicht und bietet im Raumformular *Wird vom Klimagerät beheizt* nicht an, solange kein Gerät heizen kann.
 
-Ist eine Wärmepumpe eingerichtet, gibt es unter *Konfigurieren* den zusätzlichen Punkt **Wärmepumpe: Feineinstellung**. Dort stehen die Freigabe der aktiven Steuerung, die Start-Aufheizrate der Wärmepumpen-Räume, was geschieht, wenn die Wärmepumpe allein nicht reicht, die Lüfterstufe im Normalbetrieb, Mindestlaufzeit und Mindestpause und, in eingeklappten Abschnitten, Bad-Trocknung, COP-Messung und Abtauen. Ohne Wärmepumpe erscheint der Punkt nicht.
+Ohne Fühler an Ansaugung und Ausblas oder ohne Leistungswert (vom Zähler oder vom Gerät selbst) kann Thriftherm den COP nicht messen. Wähle dann unter **COP-Werte dieses Modells** dein Gerät, falls es dort steht (bisher die Midea PortaSplit). Thriftherm rechnet dann mit Werten, die am gleichen Modell gemessen wurden, statt mit einer allgemeinen Kurve. Ist dein Gerät besser oder schlechter als diese Werte, verschiebst du sie unter **COP-Korrektur** um einen Prozentsatz; was dein Gerät selbst misst, bleibt unverändert.
+
+Nach der Einrichtung stehen alle Klimageräte unter *Konfigurieren → **Klimageräte***. Ist mindestens eines eingerichtet, gibt es zusätzlich den Punkt **Klimageräte: Feineinstellung**; er gilt für alle gemeinsam. Dort stehen die Freigabe der aktiven Steuerung, die Start-Aufheizrate der Klimageräte-Räume, was geschieht, wenn das Klimagerät allein nicht reicht, die Lüfterstufe im Normalbetrieb, Mindestlaufzeit und Mindestpause und, in eingeklappten Abschnitten, Bad-Trocknung, COP-Messung und Abtauen.
+
+### 4.4a Mehrere Klimageräte (optional)
+
+Hast du mehr als ein Klimagerät, etwa ein Multisplit mit mehreren Innengeräten oder zwei Wärmepumpen: Alle stehen gleichberechtigt in einer Liste unter *Konfigurieren → Klimageräte*. Das bei der Einrichtung gewählte Gerät ist dort schon dabei, mit seinem Außengerät. Ohne Klimagerät bietet die Liste nur *+ Innengerät* an; das erste hängt an einem Außengerät, das dabei mit angelegt wird.
+
+1. Hängt ein weiteres Innengerät an einem eigenen Außengerät, wähle zuerst *+ Außengerät*: Name, *Elektrische Leistung (Steckdose oder Zähler)*, *COP-Werte dieses Modells*, *COP-Korrektur* und *Minimale Außentemperatur für das Heizen (Datenblatt)*. Der Zähler ist freiwillig; ohne ihn gilt für die COP-Messung der Leistungswert des Geräts selbst, wenn es einen meldet.
+2. Wähle dann je Innengerät *+ Innengerät*: Name, Climate-Entität, *Außengerät*, Raum, in dem es steht, und, wenn vorhanden, Ansaugtemperatur und -feuchte, Ausblastemperatur, Luftmengenkennlinie und Schlauchfaktor. Eine Climate-Entität kann nur ein Gerät sein: nicht zwei Innengeräte und nicht das Thermostat oder Ventil eines Raums.
+3. Im Raumformular erscheint nun unter *Wird vom Klimagerät beheizt* das Feld *Innengerät (das Klimagerät, das den Raum heizt)*.
+
+Gemessen wird der COP an jedem Außengerät mit genau einem Innengerät, wenn Ansaugfühler, Ausblasfühler und Luftmengenkennlinie eingetragen sind; die Leistung kommt vom Zähler, sonst vom Gerät selbst. An einem Multisplit und ohne diese Sensoren kommt er aus der gewählten Kurve plus der Korrektur. Löschst du ein Innengerät, heizen seine Räume wieder mit dem Heizkörper; das erste lässt sich erst löschen, wenn es kein weiteres Innen- und Außengerät mehr gibt. Das Gerät selbst schaltet Thriftherm nicht aus, es nimmt nur ein Schnellaufheizen oder eine Trocknung zurück. Soll es nicht weiterlaufen, schalte es selbst aus. Ein Außengerät lässt sich erst löschen, wenn kein Innengerät mehr an ihm hängt. Was geht und was nicht, steht in der [Anleitung](ANLEITUNG.md#mehrere-klimageräte).
 
 ### 4.5 Außenbedingungen
 
@@ -344,7 +356,7 @@ Wähle mindestens einen Außenfühler oder die Wetter-Entität – die Heizkurve
 
 Du legst einen Raum pro Seite an. Mit dem Haken **Weiteren Raum hinzufügen** kommt die nächste Seite; den letzten Raum ohne Haken absenden, dann ist die Einrichtung fertig.
 
-Oben stehen die Felder, die jeder Raum braucht. Seltenes liegt in drei eingeklappten Abschnitten darunter: *Wärmepumpe und Bad-Trocknung*, *Komfortzeiten ohne Zeitplan-Helfer, längstes Vorheizen* und *Erweitert*. Gespeichert wird alles wie bisher.
+Oben stehen die Felder, die jeder Raum braucht. Seltenes liegt in drei eingeklappten Abschnitten darunter: *Klimagerät und Bad-Trocknung*, *Komfortzeiten ohne Zeitplan-Helfer, längstes Vorheizen* und *Erweitert*. Gespeichert wird alles wie bisher.
 
 | Feld | Was du einträgst |
 |---|---|
@@ -369,7 +381,7 @@ Der Raum ist warm, *wenn* eine Komfortzeit beginnt: Thriftherm fängt rechtzeiti
 
 **Fühler, die nur bei Änderung melden** (z. B. Shelly H&T: erst ab 1 °C oder 1 %): Normalerweise gilt ein unveränderter Wert höchstens 6 Stunden, solange das Gerät nichts anderes meldet (meldet es noch etwa die Feuchte, bis zu einem Tag). Schalte dann unter *Optionen → Regelparameter → Für Fortgeschrittene* **Raumfühler melden nur bei Änderung** ein. Raumtemperaturen gelten dann bis zum *Max. Sensoralter*. Bei Fühlern, die alle paar Minuten melden, bleibt der Schalter aus.
 
-Nur wenn eine Wärmepumpe eingerichtet ist, zeigt das Formular zusätzlich den Abschnitt *Wärmepumpe und Bad-Trocknung* mit *Wird von der Wärmepumpe beheizt*, *Bad-Trocknung mit der Wärmepumpe* und *Trocknung nach dem Duschen von selbst starten*. Die Bad-Trocknung läuft über die Wärmepumpe, ohne sie erscheint keins der Felder. Mit ihr bekommt der Raum den Knopf *Jetzt trocknen*; ist der dritte Schalter aus, trocknet nur der Knopf. Sie braucht außerdem *Wird von der Wärmepumpe beheizt* und den Raumfeuchtesensor, sonst lehnt das Formular sie ab.
+Nur wenn eine Wärmepumpe eingerichtet ist, zeigt das Formular zusätzlich den Abschnitt *Klimagerät und Bad-Trocknung* mit *Wird vom Klimagerät beheizt*, *Bad-Trocknung mit dem Klimagerät* und *Trocknung nach dem Duschen von selbst starten*. Die Bad-Trocknung läuft über die Wärmepumpe, ohne sie erscheint keins der Felder. Mit ihr bekommt der Raum den Knopf *Jetzt trocknen*; ist der dritte Schalter aus, trocknet nur der Knopf. Sie braucht außerdem *Wird vom Klimagerät beheizt* und den Raumfeuchtesensor, sonst lehnt das Formular sie ab.
 
 **Prüfen:** Nach dem letzten Raum zeigt *Einstellungen → Geräte & Dienste* **Thriftherm**. Sein Gerät zeigt *Thermensteuerung* und *Raumsteuerung* auf **Nur beobachten**.
 
@@ -434,7 +446,7 @@ Sieht etwas falsch aus, in den Optionen anpassen, bevor du aktiv schaltest.
 1. Nur mit Better oder Versatile Thermostat: deren Entitäten auf **Heizen** schalten. Direkt gesteuerte Ventile brauchen nichts.
 2. Thriftherm → *Konfigurieren* → **Gastherme und Gaszähler**: *Aktive Thermensteuerung freigeben (sonst nur beobachten)* einschalten. Absenden.
 3. Mit Ventilen oder Thermostaten: Thriftherm → *Konfigurieren* → **Regelparameter**, Abschnitt *Freigaben*: *Aktive Raumsteuerung freigeben (Sollwerte an die Thermostate schreiben)* einschalten. Absenden.
-4. Mit Wärmepumpe: Thriftherm → *Konfigurieren* → **Wärmepumpe: Feineinstellung**: *Aktive Steuerung freigeben (sonst nur beobachten)* einschalten. Absenden.
+4. Mit Wärmepumpe: Thriftherm → *Konfigurieren* → **Klimageräte: Feineinstellung**: *Aktive Steuerung freigeben (sonst nur beobachten)* einschalten. Absenden.
 
 Mit dem Absenden stellt Thriftherm die freigegebene Steuerung selbst von *Nur beobachten* auf *Aktiv*. Zu sehen und umzuschalten ist das unter *Einstellungen → Geräte & Dienste → Thriftherm → Gerät Thriftherm → Steuerelemente*: **Thermensteuerung**, **Raumsteuerung** und mit Wärmepumpe **Wärmepumpen-Steuerung**. Stellst du dort später von Hand auf *Nur beobachten* oder *Aus*, bleibt das so; nimmst du die Freigabe zurück, geht die Steuerung wieder auf *Nur beobachten*.
 

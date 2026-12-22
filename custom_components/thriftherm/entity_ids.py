@@ -16,6 +16,17 @@ from typing import Final
 # Ids kept when the English name was made clearer later: they stand in people's dashboards and automations.
 KEPT_IDS: Final[dict[tuple[str, str], str]] = {
     ("sensor", "room_demand"): "heat_demand",  # 0.8.2: "Heat demand (internal estimate)"
+    # a further heat pump unit's entities sit on its own device and are named after what they are there; the object id
+    # carries the unit's key in front (entity.UnitEntity): sensor.thriftherm_heat_pump_2_command
+    ("sensor", "heat_pump_unit_command"): "command",
+    ("sensor", "heat_pump_unit_cop"): "cop",
+    ("binary_sensor", "heat_pump_unit_blocked"): "blocked",
+    ("binary_sensor", "heat_pump_unit_defrost_suspected"): "defrost_or_icing_suspected",
+    ("binary_sensor", "heat_pump_unit_heating_available"): "available_for_heating",
+    ("sensor", "heat_pump_unit_run_state"): "run_state",
+    ("sensor", "heat_pump_unit_thermal_power"): "thermal_power",
+    ("sensor", "heat_pump_unit_electrical_power"): "electrical_power",
+    ("sensor", "heat_pump_unit_measured_cop"): "measured_cop",
 }
 
 OBJECT_IDS: Final[dict[str, dict[str, str]]] = {
@@ -49,6 +60,12 @@ OBJECT_IDS: Final[dict[str, dict[str, str]]] = {
         "room_dew_point": "dew_point",
         "room_abs_humidity": "absolute_humidity",
         "midea_command": "heat_pump_command",
+        "heat_pump_unit_command": "command",
+        "heat_pump_unit_cop": "cop",
+        "heat_pump_unit_run_state": "run_state",
+        "heat_pump_unit_thermal_power": "thermal_power",
+        "heat_pump_unit_electrical_power": "electrical_power",
+        "heat_pump_unit_measured_cop": "measured_cop",
         "boiler_command": "boiler_command",
         "boiler_state": "boiler_state",
         "boiler_flow_setpoint": "boiler_flow_setpoint_planned",
@@ -62,6 +79,9 @@ OBJECT_IDS: Final[dict[str, dict[str, str]]] = {
         "boiler_available": "boiler_data_available",
         "midea_blocked": "heat_pump_blocked_for_heating",
         "midea_heating_available": "heat_pump_available_for_heating",
+        "heat_pump_unit_blocked": "blocked",
+        "heat_pump_unit_defrost_suspected": "defrost_or_icing_suspected",
+        "heat_pump_unit_heating_available": "available_for_heating",
         "room_window_open": "window_open",
         "room_heating_allowed": "heating_allowed",
         "defrost_suspected": "defrost_or_icing_suspected",

@@ -95,7 +95,7 @@ def test_a_sensor_past_its_limit_is_named_in_words_in_the_reason_for_an_unknown_
 
 
 def test_the_shortfall_option_says_the_heat_pump_alone_leaves_the_other_rooms_to_the_boiler() -> None:
-    for language, words in (("en", ("least power", "do not call the boiler", "other rooms", "district heating")), ("de", ("kleinster Leistung", "rufen ihre Räume die Therme nicht", "Die Therme heizt die anderen Räume", "Fernwärme"))):
+    for language, words in (("en", ("least power", "do not call the boiler", "other rooms", "district heating")), ("de", ("kleinster Leistung", "rufen seine Räume die Therme nicht", "Die Therme heizt die anderen Räume", "Fernwärme"))):
         catalogue = json.loads((COMPONENT / "translations" / f"{language}.json").read_text())
         text = catalogue["options"]["step"]["midea_tuning"]["data_description"]["heat_pump_shortfall"]
         alone = text[text.index(catalogue["selector"]["heat_pump_shortfall"]["options"]["alone"]):]

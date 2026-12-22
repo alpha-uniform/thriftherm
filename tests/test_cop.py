@@ -380,3 +380,68 @@ def test_without_own_measurements_the_shipped_map_of_the_model_counts():
     own.add_interval(3.0, 2900.0 * 3.1, 1000.0 * 3.1, 3.1 * 3600.0, 0.0)
     assert own.estimate(3.0, 1.0, portasplit) == (2.9, "learned")  # what the unit measured comes first
     assert own.estimate(-8.0, 1.0, portasplit)[1] == "prior_calibrated"  # and calibrates the curve itself
+
+
+# ---- shifting the estimate for a unit better or worse than the model (no sensors at the unit)
+@pytest.mark.parametrize("pct", [10.0, -20.0])
+def test_the_correction_shifts_the_prior_and_the_shipped_map(pct):
+    from custom_components.thriftherm.engines import cop_profiles
+    from custom_components.thriftherm.engines.learning import CopMap, prior_cop
+
+    portasplit = cop_profiles.profile("midea_portasplit")
+    factor = 1.0 + pct / 100.0
+    empty = CopMap()
+    base, basis = empty.estimate(3.0, 1.0)
+    assert basis == "prior"
+    assert empty.estimate(3.0, 1.0, correction_pct=pct) == (pytest.approx(base * factor, abs=0.001), "prior")
+    assert empty.estimate(3.0, 1.0, portasplit, correction_pct=pct) == (round(3.57 * factor, 3), "profile")  # a bin
+    cold, cold_basis = empty.estimate(-8.0, 1.0, portasplit)
+    assert cold_basis == "profile"  # no bin measured: the curve calibrated by the model
+    assert empty.estimate(-8.0, 1.0, portasplit, correction_pct=pct) == (round(cold * factor, 3), "profile")
+    assert prior_cop(3.0) > 0.0
+
+
+def test_the_correction_never_shifts_what_the_unit_measured():
+    from custom_components.thriftherm.engines import cop_profiles
+    from custom_components.thriftherm.engines.learning import CopMap
+
+    portasplit = cop_profiles.profile("midea_portasplit")
+    own = CopMap()
+    own.add_interval(3.0, 2900.0 * 3.1, 1000.0 * 3.1, 3.1 * 3600.0, 0.0)
+    assert own.estimate(3.0, 1.0, portasplit, correction_pct=10.0) == (2.9, "learned")
+    calibrated, basis = own.estimate(-8.0, 1.0, portasplit)
+    assert basis == "prior_calibrated"
+    assert own.estimate(-8.0, 1.0, portasplit, correction_pct=-20.0) == (calibrated, "prior_calibrated")
+
+    old = CopMap.from_storage({"bins": {"2": {"count": 111, "mean": 3.73, "min": 2.278, "max": 4.9}}})
+    assert old.estimate(5.0, 1.0, correction_pct=10.0) == (3.73, "legacy")
+
+
+def test_a_correction_of_zero_changes_nothing():
+    from custom_components.thriftherm.engines import cop_profiles
+    from custom_components.thriftherm.engines.learning import CopMap
+
+    portasplit = cop_profiles.profile("midea_portasplit")
+    empty = CopMap()
+    for outdoor in (3.0, -8.0):
+        assert empty.estimate(outdoor, 1.0, portasplit, correction_pct=0.0) == empty.estimate(outdoor, 1.0, portasplit)
+        assert empty.estimate(outdoor, 1.0, correction_pct=0.0) == empty.estimate(outdoor, 1.0)
+
+
+def test_the_correction_is_read_from_the_configuration():
+    from custom_components.thriftherm.adapters.config import parameters_from_config
+
+    assert parameters_from_config({}).heat_pump_cop_correction_pct == 0.0
+    assert parameters_from_config({"heat_pump_cop_correction_pct": 15}).heat_pump_cop_correction_pct == 15.0
+    assert parameters_from_config({"heat_pump_cop_correction_pct": -25.0}).heat_pump_cop_correction_pct == -25.0
+    assert parameters_from_config({"heat_pump_cop_correction_pct": 0}).heat_pump_cop_correction_pct == 0.0  # a stored 0 stays 0
+    for garbage in ("abc", None, float("nan"), float("inf")):
+        assert parameters_from_config({"heat_pump_cop_correction_pct": garbage}).heat_pump_cop_correction_pct == 0.0
+
+
+@pytest.mark.parametrize(("stored", "used"), [(-100, -40.0), (500, 40.0), (-40, -40.0), (40, 40.0)])
+def test_a_stored_correction_stays_within_the_form(stored, used):
+    """Edited by hand to -100 %, the estimate was 0."""
+    from custom_components.thriftherm.adapters.config import parameters_from_config
+
+    assert parameters_from_config({"heat_pump_cop_correction_pct": stored}).heat_pump_cop_correction_pct == used

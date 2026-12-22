@@ -40,13 +40,21 @@ def _platform_of(entity: object) -> str | None:
 class ThrifthermEntity(CoordinatorEntity[ThrifthermCoordinator]):
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: ThrifthermCoordinator, key: str, room_key: str | None = None) -> None:
+    def __init__(
+        self, coordinator: ThrifthermCoordinator, key: str, room_key: str | None = None, unit_key: str | None = None
+    ) -> None:
+        """`unit_key`: the key of a further heat pump unit (indoor unit); its entities sit on a device of their own."""
         super().__init__(coordinator)
         self._entry_id = coordinator.entry.entry_id
         self._room_key = room_key
-        if room_key is None:
+        self._unit_key = unit_key
+        self._unit_name: str | None = None
+        self._room_name: str | None = None
+        if unit_key is not None:
+            self._attr_unique_id = f"{self._entry_id}_heat_pump_{unit_key}_{key}"
+            self._unit_name = next((u.name for u in coordinator.builder.heat_pump_units if u.key == unit_key), unit_key)
+        elif room_key is None:
             self._attr_unique_id = f"{self._entry_id}_{key}"
-            self._room_name = None
         else:
             self._attr_unique_id = f"{self._entry_id}_{room_key}_{key}"
             self._room_name = next((r.name for r in coordinator.builder.rooms if r.key == room_key), room_key)
@@ -66,11 +74,16 @@ class ThrifthermEntity(CoordinatorEntity[ThrifthermCoordinator]):
         object_id = OBJECT_IDS.get(domain or "", {}).get(translation_key or "")
         if domain is None or object_id is None:
             return
-        prefix = f"{DOMAIN}_{self._room_key}_" if self._room_key else f"{DOMAIN}_"
+        if self._unit_key is not None:
+            prefix = f"{DOMAIN}_heat_pump_{self._unit_key}_"
+        else:
+            prefix = f"{DOMAIN}_{self._room_key}_" if self._room_key else f"{DOMAIN}_"
         self.entity_id = f"{domain}.{prefix}{object_id}"
 
     @property
     def device_info(self) -> DeviceInfo | ChildDeviceInfo:
+        if self._unit_key is not None:
+            return self._child_device(f"{self._entry_id}_heat_pump_{self._unit_key}", self._unit_name, "Heat pump unit")
         if self._room_key is None:
             return DeviceInfo(
                 identifiers={(DOMAIN, self._entry_id)},
@@ -78,21 +91,40 @@ class ThrifthermEntity(CoordinatorEntity[ThrifthermCoordinator]):
                 manufacturer="Thriftherm",
                 model="Heating control",
             )
-        identifiers = {(DOMAIN, f"{self._entry_id}_room_{self._room_key}")}
+        return self._child_device(f"{self._entry_id}_room_{self._room_key}", self._room_name, "Room")
+
+    def _child_device(self, identifier: str, name: str | None, model: str) -> DeviceInfo | ChildDeviceInfo:
+        """A room's or a further heat pump unit's device: a child of the hub, called by its own name alone."""
+        identifiers = {(DOMAIN, identifier)}
         # the hub device is created in async_setup_entry before any platform loads
         hub = dr.async_get(self.hass).async_get_device_by_identifier((DOMAIN, self._entry_id), self._entry_id) if self.hass else None
         if hub is not None:
             # Home Assistant 2026.11 names each thing once: a child of "Thriftherm" called after its room alone.
             # A room device from before (a device of its own, via_device to the hub) is converted in place: same id,
             # own name and area kept.
-            return ChildDeviceInfo(identifiers=identifiers, name=self._room_name, parent_device_id=hub.id)
-        return DeviceInfo(identifiers=identifiers, name=f"Thriftherm {self._room_name}", manufacturer="Thriftherm", model="Room")
+            return ChildDeviceInfo(identifiers=identifiers, name=name, parent_device_id=hub.id)
+        return DeviceInfo(identifiers=identifiers, name=f"Thriftherm {name}", manufacturer="Thriftherm", model=model)
 
     @property
     def room(self):
         if self._room_key is None or not self.coordinator.data:
             return None
         return self.coordinator.data["rooms"].get(self._room_key)
+
+
+class UnitEntity(ThrifthermEntity):
+    """An entity of a further heat pump unit (an indoor unit after the first), on the device of that unit."""
+
+    def __init__(self, coordinator: ThrifthermCoordinator, key: str, unit_key: str) -> None:
+        super().__init__(coordinator, key, unit_key=unit_key)
+        self.suggest_english_entity_id()
+
+    @property
+    def unit(self) -> dict[str, Any] | None:
+        """What the last cycle made of the unit; none before the first cycle, or when it has none."""
+        if not self.coordinator.data:
+            return None
+        return (self.coordinator.data.get("further_units") or {}).get(self._unit_key)
 
 
 class SettingEntity(ThrifthermEntity):

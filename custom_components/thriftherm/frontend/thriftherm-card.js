@@ -34,16 +34,24 @@ const ICONS = {
 const DOMAIN = "thriftherm";
 // what the integration names a room's entities and the system's (translation keys)
 const GAP_FULL_K = 2; // the gap to the target a room bar is full at, as the heat demand is by default
+// a further air conditioner (an indoor unit after the first): one command entity each, collected apart from the system's
+const UNIT_KEY = "heat_pump_unit_command";
+const UNIT_KEYS = [UNIT_KEY, "heat_pump_unit_blocked", "heat_pump_unit_cop", "heat_pump_unit_thermal_power",
+  "heat_pump_unit_electrical_power", "heat_pump_unit_measured_cop", "heat_pump_unit_run_state",
+  "heat_pump_unit_defrost_suspected", "heat_pump_unit_heating_available"];
 const ROOM_KEYS = ["room_target", "room_demand", "room_window_open", "room_heating_allowed", "room_boost",
   "room_drying", "room_drying_mode", "room_comfort_temp", "room_setback_temp", "room_thermostat_plan", "room_trend"];
 // what a tapped room can offer; the card's option hidden_controls leaves any of them out
 const CONTROLS = ["info", "now", "comfort", "setback", "quick_heat_up", "dry_now", "schedule"];
 const OVERRIDE_MIN = 5; // the range of the set_override action
 const OVERRIDE_MAX = 30;
+// a first air conditioner's safety issues, worded with its name beside further ones
+const FIRST_UNIT_ISSUES = ["midea_unavailable", "midea_error_code", "midea_power_sensor_invalid"];
 // decision reasons that only describe normal operation; the others are worth a line
 const ORDINARY_REASONS = new Set(["hot_water_priority", "mode_off", "mode_boiler_only", "mode_heat_pump_only",
   "cop_above_break_even", "heat_pump_cheaper", "cop_below_break_even", "room_below_target", "mode_away", "no_demand",
-  "heat_pump_runs_through", "heat_pump_gas_cheaper", "heat_pump_plan_only"]);
+  "heat_pump_runs_through", "heat_pump_gas_cheaper", "heat_pump_plan_only", "off_long_pause",
+  "heat_pump_cannot_heat"]);
 // only for a card that cannot reach the integration at all
 const RETRY_MS = 30000; // after a failed request for the wording or the reasons
 const FALLBACK = {
@@ -93,10 +101,16 @@ const roomPart = (name) => (name || "").trim().replace(/^Thriftherm(\s+|$)/i, ""
 function discover(hass) {
   const system = {};
   const rooms = [];
+  const units = [];
+  const unitBlocked = new Map(); // device -> its "blocked for heating"
   const byDevice = new Map();
   for (const entry of Object.values(hass.entities || {})) {
     if (entry.platform !== DOMAIN || !entry.translation_key) continue;
-    if (ROOM_KEYS.includes(entry.translation_key)) {
+    if (UNIT_KEYS.includes(entry.translation_key)) {
+      // every further unit has its own: they must not take each other's place under one key of the system
+      if (entry.translation_key === UNIT_KEY) units.push({ entity: entry.entity_id, device: entry.device_id });
+      else if (entry.translation_key === "heat_pump_unit_blocked") unitBlocked.set(entry.device_id, entry.entity_id);
+    } else if (ROOM_KEYS.includes(entry.translation_key)) {
       if (!entry.device_id) continue;
       if (!byDevice.has(entry.device_id)) byDevice.set(entry.device_id, {});
       byDevice.get(entry.device_id)[entry.translation_key] = entry.entity_id;
@@ -104,6 +118,7 @@ function discover(hass) {
       system[entry.translation_key] = entry.entity_id;
     }
   }
+  for (const unit of units) unit.blocked = unitBlocked.get(unit.device);
   const waiting = [];
   for (const [deviceId, ids] of byDevice) {
     // its target disabled (left out of the registry list): no room to draw, and nothing to wait for (review 2026-11-08)
@@ -124,7 +139,7 @@ function discover(hass) {
     for (const k of ROOM_KEYS) if (ids[k]) entities[k.replace(/^room_/, "")] = ids[k];
     rooms.push({ key, name, ids: entities });
   }
-  return { system, rooms, waiting };
+  return { system, rooms, units, waiting };
 }
 
 function orderedRooms(rooms, config) {
@@ -201,6 +216,27 @@ class ThrifthermCard extends HTMLElement {
 
   _sys(key) {
     return this._s(this._model.system[key]);
+  }
+
+  // the further air conditioners that have a state: their key, name and command, in the order of their keys
+  _units() {
+    return this._model.units.map((u) => {
+      const command = this._s(u.entity);
+      if (!command) return null;
+      const key = String(command.attributes.unit_key ?? "");
+      const device = this._hass.devices?.[u.device];
+      const name = (device?.name_by_user || "").trim() || command.attributes.unit_name || device?.name || key;
+      return { key, name, command, blocked: u.blocked };
+    }).filter(Boolean).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
+  }
+
+  _unitName(key) {
+    return this._units().find((u) => u.key === key)?.name || key;
+  }
+
+  // the first heat pump's command and the further ones'
+  _commands() {
+    return [this._sys("midea_command"), ...this._units().map((u) => u.command)].filter(Boolean);
   }
 
   _t(key, values) {
@@ -331,7 +367,7 @@ class ThrifthermCard extends HTMLElement {
 
   // the entities whose changes repaint the card
   _watchedSystem() {
-    return [...Object.values(this._model.system)];
+    return [...Object.values(this._model.system), ...this._model.units.flatMap((u) => [u.entity, u.blocked])].filter(Boolean);
   }
 
   _watchedRooms() {
@@ -375,7 +411,7 @@ class ThrifthermCard extends HTMLElement {
     const hp = this._sys("midea_command");
     const boiler = this._sys("boiler_command");
     if (!hp && !boiler) return ""; // neither a heat pump nor a boiler to tell about
-    const hpHeats = hp?.state === "heat";
+    const hpHeats = this._commands().some((c) => c.state === "heat");
     const boilerHeats = boiler?.state === "heat";
     if (this._coolingSeason()) {
       // the cooling season (docs/PHASE12_COOLING.md): what the air conditioner does and why; costs say nothing here
@@ -397,7 +433,11 @@ class ThrifthermCard extends HTMLElement {
     else line = this._t("nothing_heats");
 
     let sub = "";
-    const hpCost = num(this._sys("midea_cost_per_kwh_thermal")?.state);
+    // the price of the one that heats: with several outdoor units they differ, and the first may rest
+    const firstName = hp?.attributes.unit_name;
+    const heating = hp && hp.state !== "heat" ? this._units().find((u) => u.command.state === "heat") : undefined;
+    const costOf = heating ? heating.name : firstName;
+    const hpCost = num(heating ? heating.command.attributes.heat_cost_eur_kwh : this._sys("midea_cost_per_kwh_thermal")?.state);
     const centralCost = num(this._sys("gas_cost_per_kwh_thermal")?.state);
     if (hp && hpCost !== null && centralCost !== null) {
       sub = this._t("cost_line", {
@@ -409,6 +449,7 @@ class ThrifthermCard extends HTMLElement {
     } else if (!hp && boiler) {
       sub = sentence(this._attr(boiler, "reason")); // without a heat pump: why the boiler does what it does
     }
+    if (hp && sub && costOf) sub = `${costOf}: ${sub}`;
     const sourceIcon = hpHeats ? icon("heatPump", "hp") : boilerHeats && !boilerPlanned ? icon("fire", "flame") : icon(hp ? "heatPump" : "boiler", "muted");
     return `
       <button class="source" data-action="compare" aria-expanded="${this._compare}">
@@ -444,7 +485,8 @@ class ThrifthermCard extends HTMLElement {
       let lock = "";
       if (blocked?.state === "on") lock = this._t("blocked", { reason: this._attr(blocked, "reason") });
       else if (blockers.length) lock = this._t("blocked", { reason: blockers.join(", ") });
-      columns.push(this._column("heatPump", this._t("heat_pump"), hp, [
+      // beside further air conditioners these are the first one's figures: named so
+      columns.push(this._column("heatPump", hp.attributes.unit_name || this._t("heat_pump"), hp, [
         cop, cost !== null ? this._t("cost_per_kwh", { value: this._num(cost * 100) }) : "",
       ], lock));
     }
@@ -460,9 +502,17 @@ class ThrifthermCard extends HTMLElement {
     if (hp && breakEven !== null) footer.push(this._t("break_even", { value: this._num(breakEven, 2) }));
     const learning = this._sys("learning_state");
     if (boiler && learning) footer.push(this._t("learning", { state: this._learning(learning) }));
+    const unitLines = this._units().map((u) => {
+      const reason = this._attr(u.command, "reason");
+      let text = this._t(reason ? "unit_line" : "unit_line_plain", { name: u.name, state: this._state(u.command), reason });
+      const cop = num(u.command.attributes.decision_cop);
+      if (cop !== null) text += ` · ${this._t("cop_used", { value: this._num(cop, 2) })}`;
+      return `<div class="unit-line">${esc(text)}</div>`;
+    });
     return `<div class="compare">
       <div class="compare-title">${esc(this._t("compare_title"))}</div>
       <div class="cols">${columns.join("")}</div>
+      ${unitLines.length ? `<div class="unit-lines">${unitLines.join("")}</div>` : ""}
       ${footer.length ? `<div class="compare-foot">${footer.map(esc).join(" · ")}</div>` : ""}
     </div>`;
   }
@@ -507,13 +557,33 @@ class ThrifthermCard extends HTMLElement {
     const covered = new Set(["room_window_open"]);
 
     const safety = this._sys("safety_state");
-    if (safety && safety.state !== "ok" && safety.state !== "unavailable" && safety.state !== "unknown") {
-      const issues = [...new Set((safety.attributes.issues || []).map((issue) => {
-        // "code:detail" has wording of its own where the detail says more (a power sensor in another unit)
-        const [code, detail, ...rest] = String(issue).split(":");
-        const template = this._texts.safety_issues[`${code}:${detail}`] || this._texts.safety_issues[code];
-        return template ? fill(template, { room: roomName(detail), code: detail, unit: rest.join(":") }) : "";
-      }).filter(Boolean))];
+    // beside further air conditioners the first one is named too (its command's unit_name), with the unit wording
+    const firstName = this._sys("midea_command")?.attributes.unit_name;
+    const issueText = (issue) => {
+      // "code:detail" has wording of its own where the detail says more (a power sensor in another unit)
+      const [code, detail, ...rest] = String(issue).split(":");
+      if (firstName && FIRST_UNIT_ISSUES.includes(code)) {
+        // "wrong_unit:<unit>" has wording of its own, naming what the sensor reports in
+        const wrong = detail === "wrong_unit";
+        const named = code.replace("midea_", "midea_unit_").replace("sensor_invalid", wrong ? "sensor_wrong_unit" : "sensor_invalid");
+        return fill(this._texts.safety_issues[named] || "", { unit: firstName, code: wrong ? rest.join(":") : detail });
+      }
+      const template = this._texts.safety_issues[`${code}:${detail}`] || this._texts.safety_issues[code];
+      // a further air conditioner is named by its key: "midea_unit_unavailable:<key>", "midea_unit_error_code:<key>:<code>"
+      if (template && code.startsWith("midea_unit_")) return fill(template, { unit: this._unitName(detail), code: rest.join(":") });
+      return template ? fill(template, { room: roomName(detail), code: detail, unit: rest.join(":") }) : "";
+    };
+    const safetyKnown = safety && safety.state !== "unavailable" && safety.state !== "unknown";
+    if (safetyKnown && safety.state === "ok") {
+      // another source heats, so a further unit's trouble degrades nothing: it is a hint all the same
+      // the first one's too, beside further ones; that a unit is not reachable its block warning says, whichever it is
+      const hint = (i) => (String(i).startsWith("midea_unit_") && !String(i).startsWith("midea_unit_unavailable:"))
+        || (firstName && FIRST_UNIT_ISSUES.includes(String(i).split(":")[0]) && i !== "midea_unavailable");
+      const trouble = [...new Set((safety.attributes.issues || []).filter(hint).map(issueText).filter(Boolean))];
+      if (trouble.length) out.push(this._warning("warning", "alert", trouble.join(", ")));
+    }
+    if (safetyKnown && safety.state !== "ok") {
+      const issues = [...new Set((safety.attributes.issues || []).map(issueText).filter(Boolean))];
       const frost = (safety.attributes.frost_rooms || []).map(roomName);
       const parts = [...issues];
       if (frost.length) parts.push(this._t("frost", { rooms: frost.join(", ") }));
@@ -525,8 +595,15 @@ class ThrifthermCard extends HTMLElement {
     // in boiler only and off the heat pump does not heat: what keeps it from heating is no warning there;
     // switched to a mode that uses it, the warning is back with the new mode
     const heatPumpUnused = ["boiler_only", "off"].includes(this._sys("mode")?.state);
-    if (blocked?.state === "on" || heatPumpUnused) {
-      if (!heatPumpUnused) out.push(this._warning("warning", "lock", this._t("heat_pump_blocked", { reason: this._attr(blocked, "reason") })));
+    // each blocked air conditioner has a line of its own, by its name beside further ones
+    const locked = [[firstName, blocked], ...this._units().map((u) => [u.name, this._s(u.blocked)])]
+      .filter(([, entity]) => entity?.state === "on");
+    if (locked.length || heatPumpUnused) {
+      for (const [name, entity] of heatPumpUnused ? [] : locked) {
+        const reason = this._attr(entity, "reason");
+        const text = name ? this._t("unit_blocked", { name, reason }) : this._t("heat_pump_blocked", { reason });
+        out.push(this._warning("warning", "lock", text));
+      }
       // its reason names the block already: icing, not ready to heat (off, out of reach, another mode), too cold
       // outside; and that heat pump rooms wait for it says the block once more
       covered.add("heat_pump_blocked").add("heat_pump_unavailable").add("heat_pump_outdoor_too_cold").add("heat_pump_rooms_blocked");
@@ -540,7 +617,6 @@ class ThrifthermCard extends HTMLElement {
     }
 
     const override = this._sys("override_active");
-    const hp = this._sys("midea_command");
     const hand = [];
     if (override?.state === "on") {
       for (const [key, value] of Object.entries(override.attributes.overrides || {})) {
@@ -548,9 +624,16 @@ class ThrifthermCard extends HTMLElement {
         hand.push(until !== null ? `${roomName(key)} ${this._t("until", { time: this._time(until) })}` : roomName(key));
       }
     }
-    const hpByHand = hp && (hp.attributes.reason === "manual_takeover" || hp.attributes.manual_by);
+    const byHand = (c) => c && (c.attributes.reason === "manual_takeover" || c.attributes.manual_by);
+    // beside further air conditioners each one changed by hand is named
+    const units = this._units();
+    const handled = [[firstName, this._sys("midea_command")], ...units.map((u) => [u.name, u.command])]
+      .filter(([, command]) => byHand(command));
+    const hpByHand = handled.length > 0;
     if (hand.length || hpByHand) {
-      const text = [hand.length ? this._t("override", { rooms: hand.join(", ") }) : "", hpByHand ? this._t("heat_pump_by_hand") : ""]
+      const names = units.length ? handled.map(([name]) => name).filter(Boolean).join(", ") : "";
+      const unitText = names ? this._t("units_by_hand", { names }) : this._t("heat_pump_by_hand");
+      const text = [hand.length ? this._t("override", { rooms: hand.join(", ") }) : "", hpByHand ? unitText : ""]
         .filter(Boolean).join(". ");
       const button = this._model.system.resume_automatic
         ? `<button class="btn" data-action="resume">${icon("restore")}<span>${esc(this._t("back_to_automatic"))}</span></button>` : "";
@@ -641,8 +724,7 @@ class ThrifthermCard extends HTMLElement {
     // a flame only where the boiler was really told to heat, not under „observe only“
     const boilerHeats = boilerCommand?.state === "heat" && boilerCommand.attributes.commands_sent !== false
       && demandState?.attributes.boiler_call === "calling";
-    const hp = this._sys("midea_command");
-    const hpServes = hp?.state === "heat" && (hp.attributes.served_rooms || []).includes(room.key);
+    const hpServes = this._commands().some((c) => c.state === "heat" && (c.attributes.served_rooms || []).includes(room.key));
 
     const badges = [
       boilerHeats ? icon("fire", "flame") : "",
@@ -1049,6 +1131,7 @@ const STYLE = `
   .why, .fact { color: var(--secondary-text-color); }
   .lock { display: flex; gap: 4px; align-items: flex-start; color: var(--warning-color, #ffa600); }
   .lock .icon { width: 16px; height: 16px; margin-top: 2px; }
+  .unit-lines { margin-top: 10px; font-size: 0.9rem; color: var(--secondary-text-color); }
   .compare-foot { margin-top: 10px; font-size: 0.85rem; color: var(--secondary-text-color); }
 
   .warnings { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; }
@@ -1142,7 +1225,7 @@ class ThrifthermRoomCard extends ThrifthermCard {
 
   _watchedSystem() {
     // the room row's badges: does the boiler or the heat pump heat it
-    return [this._model.system.boiler_command, this._model.system.midea_command].filter(Boolean);
+    return [this._model.system.boiler_command, this._model.system.midea_command, ...this._model.units.map((u) => u.entity)].filter(Boolean);
   }
 
   _watchedRooms() {

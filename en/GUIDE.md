@@ -98,7 +98,7 @@ Thriftherm starts early enough for the room to be warm when a comfort block begi
 If anyone but Thriftherm changes a setpoint, that is a change by hand: in Home Assistant (dashboard, app, voice assistant), by an automation or a script, or at the device (the knob on a valve, the heat pump's remote, the maker's app). Home Assistant itself says who it was ([how Thriftherm reads that](HOW_IT_WORKS.md#changes-by-hand)).
 
 - **It holds for a fixed time** (*How long a change by hand is respected*, 120 minutes by default). On a room thermostat it becomes the room's override; on the heat pump Thriftherm leaves the unit alone for that long. A further change during that time renews it.
-- **It is shown at once:** on the room's *Target temperature* sensor (*Override until*, *Override by*) and on the heat pump's command (*Changed by hand, respected until*, *Changed by hand by*).
+- **It is shown at once:** on the room's *Target temperature* sensor (*Override until*, *Override by*) and on the air conditioner's command (*Changed by hand, respected until*, *Changed by hand by*).
 - **It ends by itself** or with the button *Back to automatic* (action `thriftherm.clear_override` without a room). That ends every override, every quick heat-up and the heat pump's time in hand at once. It leaves the operating mode as it is, *Off (frost protection only)* too.
 - **No change by hand** are a command the heat pump did not carry out (it is sent again), a thermostat that rounds to whole degrees, and a thermostat that somebody merely switches off.
 - **The knob on a valve:** whether a turn counts depends on the room thermostat in front of it ([Room thermostats](#room-thermostats)).
@@ -131,7 +131,7 @@ Instead of a room thermostat you can give the room its radiator valves (room opt
 - **Valve exercise:** a valve that has not opened for a week (Sonoff TRVZB/TRVZBT: 84 hours) is opened and shut twice, about two minutes each, so that it does not stick; that begins between 10 and 18 o'clock only, and not while the boiler heats, the room calls or its window is open.
 - **Apple Home and Siri:** without Better Thermostat the room has no thermostat in Apple Home. Thriftherm brings a *room climate* of its own, as for every room (see *Room climate for Apple Home and Siri*) (`climate.thriftherm_<room>_room_climate`): heat or off, the setpoint is the room's target, the current temperature the room sensor. A setpoint you set there (or by Siri) counts as a change by hand; *off* holds the room at the frost limit until you choose *heat* again. Add this room climate to the HomeKit Bridge and leave the valves themselves excluded.
 - **Set the opening threshold small:** many valves open only some way below their setpoint (Sonoff TRVZB/TRVZBT: *temperature accuracy*, −1 out of the box). Thriftherm allows for it. The smaller it is, the less the room swings; −0.4 has worked well.
-- **After switching from Better Thermostat:** what the room has learned stays. As the valve now opens differently than under Better Thermostat, the learned lines of the heating curve adjust in the first days; that is no fault. Better Thermostat often leaves a Sonoff TRVZB with a closing degree below 100 %, at which the valve stays open in part even when it is shut. Thriftherm sets it to shut fully when it takes the valve over, and the opening degree Better Thermostat left as a pair with it to 100 %. An opening degree below 100 % at a valve that shuts fully stays your upper limit. A value you set yourself afterwards stays, and a repair notice points it out.
+- **After switching from Better Thermostat:** what the room has learned stays. As the valve now opens differently than under Better Thermostat, the learned lines of the heating curve adjust in the first days; that is no fault. Better Thermostat often leaves a Sonoff TRVZB with a closing degree below 100 %, at which the valve stays open in part even when it is shut. Thriftherm sets it to shut fully when it takes the valve over, and the opening degree Better Thermostat left as a pair with it to 100 % (also where that left the valve fully closed, opening degree 0 %). An opening degree below 100 % at a valve that shuts fully stays your upper limit. A value you set yourself afterwards stays, and a repair notice points it out.
 - **Forcing a way for a test:** *How the valves are controlled* is set to *Automatic* (the most exact way the valve can do). For a comparison the offset or the corrected setpoint can be forced per room; the valve then goes on its own sensor. Back on *Automatic* it gets the room temperature again.
 - **When Thriftherm goes:** when you put the room back on Better Thermostat, take a valve out, switch room control away from *Active*, disable or delete Thriftherm or Home Assistant stops, every valve gets back what it had: its own sensor, its old offset and the opening and closing degree it had before. Where it still holds a setpoint of Thriftherm's (a margin, the frost limit, the exercise), it gets the room's target; switched off by the window only, it is switched on again. A setpoint or an off of yours stays, the child lock is never touched. Before going back to an older version, put the rooms back on Better Thermostat first; an older version cannot do this.
 
@@ -326,7 +326,8 @@ After a change to the installation old values no longer fit.
 | Change | Forgotten |
 |---|---|
 | heating curve | boiler correction |
-| heat pump entity, intake/outlet sensor, airflow curve, fan stage in normal operation, installation room, served rooms | COP map and learning runs (the duct factor only rescales the map) |
+| heat pump entity, intake/outlet sensor, airflow curve, fan stage in normal operation, installation room, served rooms | COP map, learning runs, and the rest draw and start cost learned from the power meter (the duct factor only rescales the map) |
+| another power meter at an outdoor unit | the rest draw and start cost learned at this outdoor unit |
 | a room's temperature sensor or thermostat | that room's heat-up rate |
 
 Run state, lockout times and manual holds are never reset, so a reset cannot make a unit cycle.
@@ -335,7 +336,7 @@ Run state, lockout times and manual holds are never reset, so a reset cannot mak
 
 It has been tried on a Midea PortaSplit, icing and defrosting included; other units not yet.
 
-- **COP:** Thriftherm measures it from the air the heat pump takes in and blows out, and from its electricity. When it cycles, the whole cycle counts, off time included (attribute *COP over the last on/off cycle*); that value is only shown. The cost goes by the settled COP or the COP map ([measuring the COP](HOW_IT_WORKS.md#measuring-the-cop)).
+- **COP:** Thriftherm measures it from the air the heat pump takes in and blows out, and from its electricity. When it cycles, the whole cycle counts, off time included (attribute *COP over the last on/off cycle*); that value is only shown. The cost goes by the settled COP or the COP map ([measuring the COP](HOW_IT_WORKS.md#measuring-the-cop)). Without sensors at the unit, the estimated COP curve can be shifted up or down by up to 40 % under *COP correction* if your heat pump is better or worse; what your unit measures itself stays unchanged.
 - **Cost:** the heat pump runs slowly at a high COP. It is compared with the price of central heat: Thriftherm switches to the heat pump when its COP is 10 % above the *Break-even COP*, and back when it falls 5 % below (fine tuning, *When it runs*). The gap prevents constant switching back and forth. If the *Power of the heating pump* is set, Thriftherm counts the pump's running time and the boiler's heat and adds the pump's electricity per kWh of heat to the boiler price (at most 0.06 kWh), so that a heat pump that takes over saves that too. For district heating the **allocation key** matters: only the consumption share follows your meter. A saved kWh therefore saves less than its price, and the heat pump must reach a higher COP to pay off ([With district heating](SETUP.md#with-district-heating)).
 - **Location and ducts:** without ducts the warm air stays in the room the unit is in. Configure the installation room and the duct factor (1.0 = no ducts); rooms it cannot reach get a repair notice. The duct factor corrects the airflow, not the heat: what the ducts give off on the way stays in the home.
 - **Locked out** is the heat pump below its minimum outdoor temperature (*Minimum outdoor temperature for heating (data sheet)*, default −10 °C), for icing or frequent defrosts, when somebody cools with it, and when its settled COP stays below the *Break-even COP* for a while, so that it heats dearer than the central heating. How long the lockouts for icing and inefficiency last is set with *Lockout after icing / inefficiency* (two hours by default). In the mode *Heat pump only*, and while a boiler fault holds the boiler back, there is no lockout for inefficiency ([lockouts](HOW_IT_WORKS.md#lockouts)).
@@ -349,16 +350,22 @@ It has been tried on a Midea PortaSplit, icing and defrosting included; other un
 
 The heat pump runs at its least power, where its COP is best. Its setpoint sits a degree below its own reading and is set anew only rarely, so it beeps little. The coldest served room decides: half a degree above its target the compressor rests (setpoint 17 °C, the unit stays in heating), at its target it heats again. *Quick heat-up* gives more power.
 
-What happens when a room lags is set in the fine tuning under *When the heat pump alone is not enough*:
+**Preview: switch off instead of resting.** In the fine tuning you can switch on *Preview: switch off instead of resting when the pause will be long*. It is a preview and off by default. A short rest is cheaper than a new start. For a long pause off is cheaper.
+
+- Thriftherm looks ahead: how fast the rooms cool and when the schedule wants heat again, preheating included. Without a learned cool-down of a room the unit rests as before.
+- *Extra draw while resting (W)*: your value. Empty, Thriftherm learns it from the power meter of the outdoor unit, without a meter 10 W apply.
+- A start costs 80 Wh extra, with a meter this is learned too. The unit is switched off only where resting would cost a fifth more than the start.
+
+What happens when a room lags is set in the fine tuning under *When the air conditioner alone is not enough*:
 
 | Choice | What happens |
 |---|---|
 | *Boiler or district heating helps* (default) | the central heating helps (attribute `boiler_helps`); the heat pump stays at its minimum. Warm fastest, a few cents dearer |
-| *Heat pump runs higher* | no boiler: its setpoint goes up slowly, its COP drops |
+| *Air conditioner runs higher* | no boiler: its setpoint goes up slowly, its COP drops |
 | *Warm up slower* | least power only; the central heating helps only once a room is half a degree below its target |
-| *Heat pump alone* | least power only; while it is the cheaper source its rooms do not call the boiler. The boiler goes on heating the other rooms, and all of them if the heat pump is dearer or blocked |
+| *Air conditioner alone* | least power only; while it is the cheaper source its rooms do not call the boiler. The boiler goes on heating the other rooms, and all of them if the heat pump is dearer or blocked |
 
-Without central heating it always runs higher, whatever is chosen; in the mode *Heat pump only* as well, except with *Warm up slower* or *Heat pump alone*. While it runs with no room needing heat right now, the *Decision reason* says "heat pump runs through" rather than "no room needs heat"; resting because the central heating is cheaper, it says "central heating cheaper, the heat pump pauses" ([details](HOW_IT_WORKS.md#held-at-its-minimum)).
+Without central heating it always runs higher, whatever is chosen; in the mode *Heat pump only* as well, except with *Warm up slower* or *Air conditioner alone*. While it runs with no room needing heat right now, the *Decision reason* says "heat pump runs through" rather than "no room needs heat"; resting because the central heating is cheaper, it says "central heating cheaper, the heat pump pauses" ([details](HOW_IT_WORKS.md#held-at-its-minimum)).
 
 ### Bathroom drying
 
@@ -369,6 +376,25 @@ Bathroom drying needs the heat pump: only in a room it heats and that has a humi
 - The moisture only leaves through the window. With a window contact in the bathroom the heat pump therefore blows only while the window is open: open it wide after the shower, and the warm air dries walls and mirror while the moisture leaves. With the window shut the drying waits (*Waiting: open the window*). Without a window contact it blows also with the window shut. The radiator always follows the normal window logic.
 
 When it starts and ends: [bathroom drying](HOW_IT_WORKS.md#bathroom-drying).
+
+### Several air conditioners
+
+An **outdoor unit** is the device outside with the compressor. An **indoor unit** is a device in a room and one climate entity. One outdoor unit can carry one or more indoor units (multi-split). All air conditioners are equal and stand in one list under *Configure → Air conditioners*: every indoor unit, every outdoor unit, *+ Indoor unit* and *+ Outdoor unit*. Every indoor unit has the same form, and so has every outdoor unit.
+
+- **Rooms:** In the room form, under *Heated by the air conditioner*, you pick the *Indoor unit* that heats the room. The field only shows once there is more than one indoor unit.
+- **Boiler or air conditioner:** This is decided per outdoor unit, for the rooms of all its indoor units. Without measurement (no sensors, or a multi-split) the COP comes from the chosen curve (*COP values of this model*) plus the *COP correction*; no meter is needed for that. Where it is measured, your own measurement comes first (next bullet).
+- **Measured** is the COP on every outdoor unit with exactly one indoor unit, once the sensors for it are entered: intake temperature and humidity, outlet temperature and airflow curve at the indoor unit (plus compressor frequency and fan speed on the device; the power comes from the meter at the outdoor unit, else from the device itself, see [measuring the COP](HOW_IT_WORKS.md#measuring-the-cop)). Each outdoor unit learns a COP map of its own. On a multi-split and without sensors the curve plus correction decide.
+- **Entities:** from the second indoor unit on, each further one has a device of its own with the command, the sensor *Blocked for heating*, the *COP for the decision* and, like the first one, *Run state*, *Defrost or icing suspected*, *Available for heating*, *Thermal power*, *Electrical power* and *Measured COP* (unknown where nothing is measured). If one drops out, reports an error code or the power reading of its outdoor unit is missing, its name is in the message (“… not reachable”, “… reports error …”, “…: power reading missing”).
+
+Not possible yet:
+
+- On an outdoor unit with several indoor units (multi-split) the COP is only estimated. A power meter there is used for the rest draw.
+- An indoor unit without compressor frequency counts as running while it is in heat mode.
+- On a multi-split the compressor frequency is not used, even where a unit reports it (it belongs to the outdoor unit): every indoor unit counts as running while it heats, and what depends on it is missing, such as noticing a compressor that stopped by itself, and detecting defrost and icing from coil and power readings.
+
+**Units that cannot heat:** if the climate entity of an indoor unit offers no `heat` (a cooling-only unit), Thriftherm never heats with it; its rooms are heated as if the unit were not there, and its command says *Cannot heat*. It will be used once cooling is available.
+
+Deleting an indoor unit takes the air conditioner away from its rooms: the radiators heat them then. The first indoor unit can be deleted only once there is no further indoor or outdoor unit; it is fixed to the first outdoor unit (the two are stored together), which goes with it. Thriftherm does not switch the device off; it only takes back a quick heat-up or a drying (the same as when you remove the heat pump). If it should not keep running, switch it off yourself. An outdoor unit can be deleted only once no indoor unit hangs on it.
 
 ## Services
 
@@ -421,14 +447,14 @@ data:
 | Boiler flow above 100 °C | have the boiler checked by a heating engineer ([details](TROUBLESHOOTING.md#repair-notice-boiler-flow-above-100-c)). |
 | Boiler status number does not arrive | the ebusd entity *Statenumber* that is set up has sent no value for half an hour; *Boiler state* stays unknown, burner and hot water are told apart only roughly ([details](TROUBLESHOOTING.md#wp-and-statenumber-missing)). |
 | No data from the boiler | ebusd delivers nothing usable; nothing is sent, the boiler runs on its knob. Check the ebusd app and adapter ([details](TROUBLESHOOTING.md#repair-notice-no-data-from-the-boiler)). |
-| Heat pump airflow not calibrated | no airflow curve, so no COP; the data sheet is used meanwhile, or the *COP values of this model* if picked. |
+| Heat pump airflow not calibrated | no airflow curve, so no COP; the data sheet is used meanwhile, or the *COP values of this model* if picked. With several indoor units one per unit, with its name; none for a multi-split, whose COP is not measured. |
 | Boiler heating may still be blocked | Thriftherm stopped while the boiler's number or switch could not be reached (boiler through entities). It hands the boiler back as soon as both are back; until then switch the heating on by hand. |
 | Home Assistant no longer shows temperatures in °C | Thriftherm works in °C only and sends no setpoints (a running heat pump is stopped, a boiler through entities handed back) until Home Assistant is back on the metric unit system (*Settings → System → General*). |
 | *Room* sets the flow for every room | for three weeks this room has nearly always set the flow, with its valve fully open and a line at least 4 degrees above the others'. Bleed the radiator, check the lockshield and presetting ([balancing by hand](#balancing-by-hand)). Goes away by itself. |
-| Heat pump assigned to rooms it cannot reach | no ducts configured, so the warm air stays in its own room. Fit ducts and set the duct factor, or untick those rooms. |
+| Heat pump assigned to rooms it cannot reach | no ducts configured, so the warm air stays in its own room. Fit ducts and set the duct factor, or untick those rooms. With several indoor units one per unit, with its name, installation room and duct factor. |
 | *Room*: no temperature | nothing has measured the room for half an hour, neither its sensor nor a valve standing in. The room calls for no heat meanwhile and can cool down. Check the sensor's battery and connection, or choose another one. |
 | No outdoor temperature | the outdoor sensor has been missing for half an hour. For a few hours the last value applies, after that the flow follows the middle of the heating curve, and the curve learns nothing. Check the sensor or choose another one. |
-| The heat pump is away and nothing else heats | the heat pump has not been reachable for half an hour, and the operating mode leaves the boiler blocked (or there is no other heat source). Check the unit and its integration, or choose a mode in which the boiler or the central heating helps. |
+| The heat pump is away and nothing else heats | the heat pump has not been reachable for half an hour, and the operating mode leaves the boiler blocked (or there is no other heat source). Check the unit and its integration, or choose a mode in which the boiler or the central heating helps. With several indoor units one per unit that has rooms, with its name. |
 | Thriftherm cannot evaluate | several cycles in a row failed, nothing is controlled; the notice names the error and goes away once a cycle runs again. If it stays, put the diagnostics and the log into an [issue](https://github.com/alpha-uniform/thriftherm/issues). |
 
 Some problems show up without a notice: a room sensor quiet for six hours no longer counts (if its device still reports something else, the humidity say, only after a day; with *Room sensors report only on a change* only after the *Max. sensor age*, 720 minutes by default), the valve's own temperature stands in (behind Better Thermostat the valve itself, not Better Thermostat, which repeats the room sensor), and *Safety state* goes to *Degraded*. If nothing stands in, the notice *no temperature* comes after half an hour.

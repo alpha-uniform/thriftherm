@@ -4,6 +4,18 @@
 
 Since 0.7.0 the configuration is at version 4; from 0.5.0 to 0.6.8 it was at version 3.
 
+## 0.10.0 – 2026-12-22
+
+- New: several air conditioners, including several indoor units on one outdoor unit (multi-split), all equal in one list under *Configure → Air conditioners*; each room picks its indoor unit, and boiler or air conditioner is decided per outdoor unit (#12).
+- New: every outdoor unit can have its own power meter (#12).
+- New: an air conditioner that cannot heat is never planned for heating; its rooms are heated as without it.
+- New: the COP is measured on every outdoor unit with a single indoor unit, given its sensors and the power from a meter or the unit itself; a multi-split is estimated (#12).
+- New: every further air conditioner has *Run state*, *Defrost or icing suspected* and *Available for heating* as the first one does.
+- New: *COP correction* in percent to fit the COP curve to your own unit without a meter; 0 by default (#12).
+- New (preview, off by default): switch off instead of resting when the pause will be long; the extra draw while resting can be entered or is learned, with the cost of a start, from the outdoor unit's meter (#17).
+- Fixed: without sensors and an airflow curve at the air conditioner, learning runs began that could measure nothing.
+- Fixed: a valve the previous integration had left fully closed (opening degree 0, closing degree 100) was never opened; Thriftherm now sets its opening degree to 100 % once (#18).
+
 ## 0.9.7 – 2026-12-19
 
 - New: checkbox *Efficiency follows the return temperature* for condensing boilers; the comparison with the heat pump then reckons with a higher efficiency at a cool return and a lower one at a hot return. Off by default (#14).

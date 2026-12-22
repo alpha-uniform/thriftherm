@@ -113,6 +113,8 @@ LABELS: dict[str, dict[str, str]] = {
         "frost_reserve": "Frost protection: central heating not enough", "mode_boiler_only": "Mode: boiler only",
         "manual_takeover": "Changed by hand", "midea_unavailable": "Heat pump unavailable", "target_reached": "Target reached",
         "rooms_warm_compressor_rests": "Rooms warm: the compressor rests",
+        "off_long_pause": "Long pause: off instead of resting",
+        "cannot_heat": "Cannot heat",
         "holding_at_minimum": "Held at its least power: setpoint a degree below its own reading",
         "resumed_at_minimum": "A room at its target: heats again at its least power",
         "relatched_unit_stopped": "The unit stopped by itself while a room is short: setpoint set anew",
@@ -247,6 +249,8 @@ LABELS: dict[str, dict[str, str]] = {
         "frost_reserve": "Frostschutz: Zentralheizung reicht nicht", "mode_boiler_only": "Modus: nur Therme",
         "manual_takeover": "Von Hand geändert", "midea_unavailable": "Wärmepumpe nicht verfügbar", "target_reached": "Ziel erreicht",
         "rooms_warm_compressor_rests": "Räume warm: Verdichter ruht",
+        "off_long_pause": "Lange Pause: aus statt ruhen",
+        "cannot_heat": "Kann nicht heizen",
         "holding_at_minimum": "Kleinste Leistung: Sollwert ein Grad unter der eigenen Messung",
         "resumed_at_minimum": "Ein Raum ist am Soll: heizt wieder mit kleinster Leistung",
         "relatched_unit_stopped": "Gerät hat selbst abgeschaltet, ein Raum ist zu kühl: Sollwert neu gesetzt",
@@ -373,6 +377,8 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "heat_pump_runs_through": "heat pump runs through, setpoint {target_c} °C",
         "heat_pump_gas_cheaper": "central heating cheaper, the heat pump pauses",
         "heat_pump_plan_only": "heat pump only plans, the boiler heats",
+        "off_long_pause": "Long pause: off instead of resting (about {hours} h)",
+        "heat_pump_cannot_heat": "the air conditioner cannot heat",
     },
     "de": {
         "heat_pump_blocked": "Wärmepumpe gesperrt: {reason}",
@@ -397,6 +403,8 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "heat_pump_runs_through": "Wärmepumpe läuft durch, Sollwert {target_c} °C",
         "heat_pump_gas_cheaper": "Heizung günstiger, die Wärmepumpe pausiert",
         "heat_pump_plan_only": "Wärmepumpe plant nur, es heizt die Therme",
+        "off_long_pause": "Lange Pause: aus statt ruhen (etwa {hours} h)",
+        "heat_pump_cannot_heat": "Klimagerät kann nicht heizen",
     },
 }
 _COP_LABEL = {
@@ -406,7 +414,7 @@ _COP_LABEL = {
 _COP_LABEL_PRIOR = {"en": "expected COP (starting curve)", "de": "erwarteter COP (Startkurve)"}
 # As fine as they mean something: in the second and third decimal the COP and the €/kWh moved every
 # minute, and the decision reason changed 1941 times in 7 days with 1297 texts (2026-11-08).
-_DIGITS = {"cop": 1, "break_even": 1, "heat_pump_eur": 2, "central_eur": 2}
+_DIGITS = {"cop": 1, "break_even": 1, "heat_pump_eur": 2, "central_eur": 2, "hours": 0}
 STATE_MAX = 255  # what Home Assistant keeps of a state
 
 
@@ -443,12 +451,17 @@ def render_reason(item: Reason, lang: str, room_names: Mapping[str, str]) -> str
             values["cop_label"] = _COP_LABEL[lang].get(value, _COP_LABEL_PRIOR[lang])
         elif key == "saving_pct":
             values["saving"] = "" if value is None else f" ({float(value):+.0f} %)"
+        elif key == "unit":  # the heat pump unit a reason is about, with several (advisor.merge)
+            values[key] = str(value)
         else:
             values[key] = _number(value, digits.get(key, 1), lang)
     try:
-        return template.format(**values)
+        text = template.format(**values)
     except (KeyError, ValueError):
         return item.code.replace("_", " ")
+    unit = values.get("unit")
+    # with several heat pumps a reason about one of them says which, unless its own text names it already
+    return text if unit is None or "{unit}" in template else f"{unit}: {text}"
 
 
 def render_reasons(reasons: Iterable[Reason], ha_language: str | None, room_names: Mapping[str, str]) -> list[str]:
@@ -498,6 +511,31 @@ def detection_summary(name: str | None, circuit: str | None, found: int, total: 
     return wording["found"].format(name=name, circuit=circuit, found=found, total=total)
 
 
+# The forms for the air conditioners name the outdoor units by words only the code knows, and say of a unit what its
+# entity tells.
+HEAT_PUMP_FORM: dict[str, dict[str, str]] = {
+    "en": {
+        "first_group": "Outdoor unit of {name}", "group": "Outdoor unit: {name}",
+        "cannot_heat": "\n\nThis unit cannot heat. Thriftherm will use it once cooling is available.",
+        "cannot_heat_setup": "\n\nThe air conditioner cannot heat. Thriftherm will use it once cooling is available.",
+        "assigned": "Each room is assigned to its indoor unit in the room form, under the heading for the air conditioner.",
+    },
+    "de": {
+        "first_group": "Außengerät von {name}", "group": "Außengerät: {name}",
+        "cannot_heat": "\n\nDieses Gerät kann nicht heizen. Thriftherm nutzt es erst mit der Kühlfunktion.",
+        "cannot_heat_setup": "\n\nDas Klimagerät kann nicht heizen. Thriftherm nutzt es erst mit der Kühlfunktion.",
+        "assigned": "Welcher Raum zu welchem Innengerät gehört, stellst du im Raumformular unter der Überschrift zum Klimagerät ein.",
+    },
+}
+
+
+def heat_pump_form_label(kind: str, ha_language: str | None, name: str = "") -> str:
+    """A text of the air conditioners' forms: `first_group` (named after the first indoor unit) or `group` for an
+    outdoor unit, `cannot_heat` for the line under an indoor unit that cannot (`cannot_heat_setup` in the setup),
+    `assigned` for where rooms get their unit."""
+    return HEAT_PUMP_FORM[language_for(ha_language)][kind].format(name=name)
+
+
 # ---------------------------------------------------------------- dashboard card
 # The card (frontend/thriftherm-card.js) asks for these over the websocket, so its wording
 # lives here with everything else. Codes Home Assistant translates itself (states, the reason
@@ -526,6 +564,10 @@ CARD: dict[str, dict[str, str]] = {
         "blocked": "Blocked: {reason}",
         "safety": "Safety restricted", "frost": "Frost protection in {rooms}",
         "heat_pump_blocked": "Heat pump blocked: {reason}", "heat_pump_by_hand": "Heat pump changed by hand",
+        "units_by_hand": "{names}: changed by hand",
+        "unit_blocked": "{name} blocked: {reason}",
+        # one line per further air conditioner in the comparison: its name, what it does, and why
+        "unit_line": "{name}: {state} ({reason})", "unit_line_plain": "{name}: {state}",
         "override": "Changed by hand: {rooms}",
         "back_to_automatic": "Back to automatic",
         "until": "until {time}", "window_open": "Window open", "by_hand": "Changed by hand",
@@ -569,6 +611,9 @@ CARD: dict[str, dict[str, str]] = {
         "blocked": "Gesperrt: {reason}",
         "safety": "Sicherheit eingeschränkt", "frost": "Frostschutz in {rooms}",
         "heat_pump_blocked": "Wärmepumpe gesperrt: {reason}", "heat_pump_by_hand": "Wärmepumpe von Hand geändert",
+        "units_by_hand": "{names}: von Hand geändert",
+        "unit_blocked": "{name} gesperrt: {reason}",
+        "unit_line": "{name}: {state} ({reason})", "unit_line_plain": "{name}: {state}",
         "override": "Von Hand geändert: {rooms}",
         "back_to_automatic": "Zurück zur Automatik",
         "until": "bis {time}", "window_open": "Fenster offen", "by_hand": "Von Hand geändert",
@@ -614,7 +659,8 @@ PAUSED_BECAUSE: dict[str, dict[str, str]] = {
 
 # what restricts the safety (sensor safety_state, attribute issues: "code" or "code:detail");
 # {room} is the room the detail names, {code} an error code of the unit; "code:detail" has wording of its
-# own where the detail says more, {unit} the unit a power sensor reports in
+# own where the detail says more, {unit} the unit a power sensor reports in; of a further air conditioner
+# ("midea_unit_...:<key>") {unit} is its name, which only the card knows (it reads it off the unit's entities)
 SAFETY_ISSUES: dict[str, dict[str, str]] = {
     "en": {
         "no_rooms_configured": "No room set up", "all_room_temperatures_missing": "No room temperatures",
@@ -624,6 +670,9 @@ SAFETY_ISSUES: dict[str, dict[str, str]] = {
         "outdoor_temperature_missing": "Outdoor temperature missing", "ebusd_signal_lost": "No connection to the boiler (eBUS)",
         "boiler_flow_temp_invalid": "Boiler flow temperature missing", "boiler_overheated": "Boiler flow above 100 °C: have the boiler checked", "midea_unavailable": "Heat pump not reachable",
         "midea_error_code": "Heat pump reports error {code}", "midea_power_sensor_invalid": "Heat pump power reading missing",
+        "midea_unit_unavailable": "{unit} not reachable", "midea_unit_error_code": "{unit} reports error {code}",
+        "midea_unit_power_sensor_invalid": "{unit}: power reading missing",
+        "midea_unit_power_sensor_wrong_unit": "{unit}: power sensor reports in {code}, not in W or kW",
         "midea_power_sensor_invalid:wrong_unit": "Heat pump power sensor reports in {unit}, not in W or kW",
         "temperature_unit_not_celsius": "Home Assistant does not show temperatures in °C",
     },
@@ -635,6 +684,9 @@ SAFETY_ISSUES: dict[str, dict[str, str]] = {
         "outdoor_temperature_missing": "Außentemperatur fehlt", "ebusd_signal_lost": "Keine Verbindung zur Therme (eBUS)",
         "boiler_flow_temp_invalid": "Vorlauftemperatur der Therme fehlt", "boiler_overheated": "Vorlauf der Therme über 100 °C: bitte prüfen lassen", "midea_unavailable": "Wärmepumpe nicht erreichbar",
         "midea_error_code": "Wärmepumpe meldet Fehler {code}", "midea_power_sensor_invalid": "Strommessung der Wärmepumpe fehlt",
+        "midea_unit_unavailable": "{unit} nicht erreichbar", "midea_unit_error_code": "{unit} meldet Fehler {code}",
+        "midea_unit_power_sensor_invalid": "{unit}: Strommessung fehlt",
+        "midea_unit_power_sensor_wrong_unit": "{unit}: Strommessung meldet in {code}, nicht in W oder kW",
         "midea_power_sensor_invalid:wrong_unit": "Strommessung der Wärmepumpe meldet in {unit}, nicht in W oder kW",
         "temperature_unit_not_celsius": "Home Assistant zeigt Temperaturen nicht in °C",
     },

@@ -242,9 +242,10 @@ async def test_changing_the_airflow_curve_forgets_the_heat_pump_on_reload(hass: 
     _learned(entry.runtime_data)
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "midea"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "air_conditioners"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"choice": "unit:1", "action": "edit"})
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"midea_climate": "climate.midea", "midea_airflow_curve": "500:300,700:450"}
+        result["flow_id"], {"climate": "climate.midea", "midea_airflow_curve": "500:300,700:450"}
     )
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()

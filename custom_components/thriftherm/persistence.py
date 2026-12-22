@@ -25,6 +25,7 @@ from .engines.pump_share import PumpShare
 from .engines.common import as_dict, as_float
 from .engines.heat_call import CallMemory
 from .engines.heat_pump_control import ControlMemory
+from .engines.rest_or_off import GroupMeter
 from .engines.room_control import RoomCtrlMemory
 from .engines.flow_throttle import Throttle
 from .engines.valve_plan import ValveMemory
@@ -104,9 +105,14 @@ def restore(coord: ThrifthermCoordinator, data: dict[str, Any]) -> None:
         if data.get(key) in allowed:
             setattr(coord, key, data[key])
     coord.control_memory = ControlMemory.from_storage(data.get("control_memory"))
-    # the rooms on the frost list before the restart keep their degree of hysteresis (review 2026-11-09)
+    _restore_further_heat_pumps(coord, data)
+    stored_meters = as_dict(data.get("rest_or_off"))
+    for group in getattr(coord, "heat_pump_groups", ()):
+        group.meter = GroupMeter.from_storage(stored_meters.get(group.key), group.meter.meter)
+    # the rooms on the frost list before the restart keep their degree of hysteresis (review 2026-11-09): of every unit's memory
     keys = {room.key for room in coord.builder.rooms}
-    coord._frost_rooms = tuple(key for key, _ in coord.control_memory.frost_since if key in keys)
+    memories = [coord.control_memory, *(unit.memory for unit in getattr(coord, "heat_pump_units", ())[1:])]
+    coord._frost_rooms = tuple(dict.fromkeys(key for mem in memories for key, _ in mem.frost_since if key in keys))
     coord.boiler_memory = BoilerMemory.from_storage(data.get("boiler_memory"))
     coord.balancing = balancing_run.Run.from_storage(data.get("balancing_run"), time.time())
     coord.gas_split = GasSplit.from_storage(data.get("gas_split"))
@@ -183,6 +189,59 @@ def restore(coord: ThrifthermCoordinator, data: dict[str, Any]) -> None:
     coord._stored_heat_pump_watch = as_dict(data.get("heat_pump_watch"))  # taken up when the listeners start
     last_reset = data.get("last_learning_reset")
     coord.last_learning_reset = last_reset if isinstance(last_reset, dict) else None
+
+
+def _restore_further_heat_pumps(coord: ThrifthermCoordinator, data: dict[str, Any]) -> None:
+    """What the further units and groups kept (docs/PHASE14_HEAT_PUMP_GROUPS.md): only for those still configured, a unit only
+    with the climate entity it had. Another climate under the same key is another unit."""
+    stored_units, stored_groups = as_dict(data.get("heat_pump_units")), as_dict(data.get("heat_pump_groups"))
+    for unit in getattr(coord, "heat_pump_units", ())[1:]:
+        raw = as_dict(stored_units.get(unit.key))
+        if unit.cfg is None or not raw or raw.get("climate") != unit.cfg.climate:
+            continue
+        unit.memory = ControlMemory.from_storage(raw.get("control_memory"))
+        block = raw.get("block_until")
+        unit.tracker.block_until = as_float(block) if block else None
+        cause = raw.get("block_reason")
+        unit.tracker.block_reason = cause if isinstance(cause, str) else None
+        unit.stored_watch = as_dict(raw.get("watch"))  # taken up when the listeners start
+        modes = raw.get("modes_seen")
+        unit.modes_seen = tuple(str(m) for m in modes) if isinstance(modes, list) else ()
+    for group in getattr(coord, "heat_pump_groups", ())[1:]:
+        raw = as_dict(stored_groups.get(group.key))
+        group.cop_map = CopMap.from_storage(raw.get("cop_map"))
+        cheaper = raw.get("last_cheaper")
+        group.last_cheaper = cheaper if cheaper in (SOURCE_HEAT_PUMP, SOURCE_BOILER) else None
+
+
+def _further_heat_pumps(coord: ThrifthermCoordinator) -> dict[str, Any]:
+    """The part of the store of the further units and groups: written only where there are any."""
+    saved: dict[str, Any] = {}
+    if len(coord.heat_pump_units) > 1:
+        saved["heat_pump_units"] = {
+            unit.key: {
+                "climate": unit.cfg.climate,
+                "control_memory": unit.memory.to_storage(),
+                "watch": coord.heat_pump_watch(unit),
+                "block_until": unit.tracker.block_until,
+                "block_reason": unit.tracker.block_reason,
+                **({"modes_seen": list(unit.modes_seen)} if unit.modes_seen else {}),
+            }
+            for unit in coord.heat_pump_units[1:]
+            if unit.cfg is not None
+        }
+    if len(coord.heat_pump_groups) > 1:
+        saved["heat_pump_groups"] = {
+            group.key: {"last_cheaper": group.last_cheaper, "cop_map": group.cop_map.to_storage()}
+            for group in coord.heat_pump_groups[1:]
+        }
+    return saved
+
+
+def _meters(coord: ThrifthermCoordinator) -> dict[str, Any]:
+    """What the meters of the outdoor units showed (preview, engines/rest_or_off.py): written only where there is any."""
+    saved = {group.key: group.meter.to_storage() for group in coord.heat_pump_groups if group.meter.learned()}
+    return {"rest_or_off": saved} if saved else {}
 
 
 _CONTROLS = ("control_mode", "boiler_control_mode", "room_control_mode")
@@ -306,7 +365,7 @@ def to_store(coord: ThrifthermCoordinator) -> dict[str, Any]:
         "drying_states": {room: asdict(state) for room, state in coord.drying_states.items() if state != DryingState()},
         "preheat_latch": dict(coord._preheat_latch),
         "preheat_began": dict(coord._preheat_began),
-        "learning_basis": learning_reset.basis(coord.config),
+        "learning_basis": learning_reset.basis(coord.config, coord.stored_basis),
         "last_learning_reset": coord.last_learning_reset,
         "season": coord.season,
         "season_since_ts": coord.season_since_ts,
@@ -319,4 +378,6 @@ def to_store(coord: ThrifthermCoordinator) -> dict[str, Any]:
             k: {"target": o.target, "until_ts": o.until_ts, "set_at_ts": o.set_at_ts} for k, o in coord.cool_overrides.items()
         },
         "cool_precool_latch": dict(coord._cool_precool_latch),
+        **_further_heat_pumps(coord),
+        **_meters(coord),
     }

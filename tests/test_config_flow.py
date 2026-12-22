@@ -66,8 +66,9 @@ PARAMETER_SECTIONS = {
     ],
 }
 TUNING_DEFAULTS = {
-    "midea_allow_active_control": False, "midea_min_outdoor_temp": -10.0, "default_heat_rate_midea_k_h": 0.5,
+    "midea_allow_active_control": False, "default_heat_rate_midea_k_h": 0.5,
     "heat_pump_shortfall": "boiler_helps", "heat_pump_fan_stage": "auto",
+    "heat_pump_off_by_forecast": False, "heat_pump_rest_draw_w": None,
     "break_even_margin_on": 0.1, "break_even_margin_off": 0.05, "midea_min_run_min": 20.0, "midea_min_off_min": 10.0,
     "midea_fan_run_on_min": 15.0, "midea_learning_runs": True,
     "heat_pump_cooling_allowed": False, "cool_away_temp": 29.0, "cool_floor_temp": 20.0, "heat_pump_cool_shortfall": "lift",
@@ -109,6 +110,12 @@ async def _open(hass: HomeAssistant, entry, step: str):
     return await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": step})
 
 
+async def _first(hass: HomeAssistant, entry, kind: str):
+    """The form of the first indoor unit (`unit`) or the first outdoor unit (`group`)."""
+    result = await _open(hass, entry, "air_conditioners")
+    return await hass.config_entries.options.async_configure(result["flow_id"], {"choice": f"{kind}:1", "action": "edit"})
+
+
 # ------------------------------------------------------------------ field groups
 def test_step_keys_are_exactly_the_fields_they_clear():
     """merge_step clears every key of the group that the form left empty; the groups must not drift."""
@@ -121,7 +128,7 @@ def test_step_keys_are_exactly_the_fields_they_clear():
     assert config_schema.BOILER_KEYS == tuple(BOILER_FIELDS)
     assert config_schema.HEAT_PUMP_KEYS == (
         "midea_climate", "midea_power", "midea_intake_temp", "midea_intake_rh", "midea_outlet_temp",
-        "midea_airflow_curve", "midea_duct_factor", "heat_pump_cop_profile", "midea_room",
+        "midea_airflow_curve", "midea_duct_factor", "heat_pump_cop_profile", "heat_pump_cop_correction_pct", "midea_room",
     )
     assert config_schema.OUTDOOR_KEYS == tuple(OUTDOOR_FIELDS)
     assert config_schema.PARAMETER_KEYS == tuple(PARAMETER_DEFAULTS)
@@ -162,7 +169,7 @@ async def test_options_system_step_asks_for_prices_and_boiler_before_saving(hass
     entry = await _setup(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["menu_options"] == [
-        "system", "prices", "boiler", "midea", "midea_tuning", "outdoor", "parameters", "rooms", "reset_learning",
+        "system", "prices", "boiler", "air_conditioners", "midea_tuning", "outdoor", "parameters", "rooms", "reset_learning",
     ]
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "system"})
     assert result["step_id"] == "system" and _fields(result) == ["system_type"]
@@ -474,7 +481,7 @@ async def test_options_heat_pump_tuning_has_its_own_form(hass: HomeAssistant) ->
 async def test_options_offer_the_heat_pump_tuning_only_with_a_heat_pump(hass: HomeAssistant) -> None:
     entry = await _setup(hass, options={**_entry_data(), "midea_climate": None})
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert "midea" in result["menu_options"] and "midea_tuning" not in result["menu_options"]
+    assert "air_conditioners" in result["menu_options"] and "midea_tuning" not in result["menu_options"]
 
 
 def test_every_field_and_heading_of_the_two_forms_has_its_wording():
@@ -504,16 +511,38 @@ def test_every_field_and_heading_of_the_two_forms_has_its_wording():
 
 async def test_options_midea_step_validates_and_offers_the_rooms(hass: HomeAssistant) -> None:
     entry = await _setup(hass)
-    result = await _open(hass, entry, "midea")
-    assert result["step_id"] == "midea" and result["errors"] == {}
-    assert _fields(result)[-1] == "midea_room"
+    result = await _first(hass, entry, "unit")
+    assert result["step_id"] == "heat_pump_unit" and result["errors"] == {}
     assert _selector_options(result, "midea_room") == ROOM_CHOICES
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"midea_airflow_curve": "bad"})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"climate": "climate.midea", "midea_airflow_curve": "bad"}
+    )
     assert result["errors"] == {"midea_airflow_curve": "invalid_airflow_curve"}
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"midea_climate": "climate.midea"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"climate": "climate.midea"})
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()
-    assert entry.options["midea_power"] is None and entry.options["midea_room"] is None
+    assert entry.options["midea_outlet_temp"] is None and entry.options["midea_room"] is None
+
+
+async def test_the_cop_correction_sits_below_the_profile_and_is_saved(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    result = await _first(hass, entry, "group")
+    fields = _fields(result)
+    assert fields.index("heat_pump_cop_correction_pct") == fields.index("heat_pump_cop_profile") + 1
+    marker = next(m for m in result["data_schema"].schema if str(m) == "heat_pump_cop_correction_pct")
+    config = result["data_schema"].schema[marker].config
+    assert (config["min"], config["max"], config["step"], config["unit_of_measurement"]) == (-40, 40, 5, "%")
+    assert marker.default() == 0
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"heat_pump_cop_correction_pct": -15})
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.options["heat_pump_cop_correction_pct"] == -15
+    assert entry.runtime_data.builder.params.heat_pump_cop_correction_pct == -15.0
+    result = await _first(hass, entry, "group")
+    assert _prefilled(result)["heat_pump_cop_correction_pct"] == -15  # kept as shown
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    assert entry.options["heat_pump_cop_correction_pct"] == -15  # left out: the shown value stays, as for the neighbours
 
 
 async def test_room_choices_in_rooms_and_reset_steps(hass: HomeAssistant) -> None:
@@ -569,7 +598,7 @@ async def test_config_flow_refuses_a_second_room_with_the_same_name(hass: HomeAs
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _answer(result, room))
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _answer(result, {**room, "name": "bad"}))
     assert result["errors"] == {"name": "duplicate_room"}
-    assert result["description_placeholders"] == {"count": "1"}
+    assert result["description_placeholders"] == {"count": "1", "cannot_heat": ""}
 
 
 async def _submit_bathroom(hass: HomeAssistant, entry, **changes):
@@ -611,9 +640,10 @@ async def test_a_room_thermostat_that_is_the_heat_pump_or_another_rooms_is_refus
 async def test_the_heat_pump_that_is_a_rooms_thermostat_is_refused(hass: HomeAssistant) -> None:
     entry = await _setup(hass)
     await _edit_bathroom(hass, entry, thermostat_or_valves=["climate.bath_trv"])
-    result = await _open(hass, entry, "midea")
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {**_prefilled(result), "midea_climate": "climate.bath_trv"})
-    assert result["errors"] == {"midea_climate": "climate_is_heat_pump"}
+    result = await _first(hass, entry, "unit")
+    answer = {**_prefilled(result), "climate": "climate.bath_trv"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], answer)
+    assert result["errors"] == {"climate": "climate_is_heat_pump"}
 
 
 def _register_better_thermostat(hass: HomeAssistant, object_id: str, drives: str) -> None:
@@ -634,9 +664,10 @@ async def test_a_room_thermostat_around_the_heat_pump_is_refused(hass: HomeAssis
     result = await _submit_bathroom(hass, entry, thermostat_or_valves=["climate.bt_midea"])
     assert result["errors"] == {"thermostat_or_valves": "climate_is_heat_pump"}
     await _edit_bathroom(hass, entry, thermostat_or_valves=["climate.bt_bath"])
-    result = await _open(hass, entry, "midea")
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {**_prefilled(result), "midea_climate": "climate.bath_trv"})
-    assert result["errors"] == {"midea_climate": "climate_is_heat_pump"}
+    result = await _first(hass, entry, "unit")
+    answer = {**_prefilled(result), "climate": "climate.bath_trv"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], answer)
+    assert result["errors"] == {"climate": "climate_is_heat_pump"}
 
 
 def test_the_climate_check_asks_what_a_room_thermostat_drives():
@@ -798,28 +829,29 @@ async def test_a_boiler_through_entities_needs_the_setpoint_and_the_switch(hass:
 async def test_an_airflow_curve_the_engine_cannot_use_is_refused(hass: HomeAssistant, curve: str) -> None:
     """A curve starting at 0 rpm was accepted and stopped every cycle with a division by zero."""
     entry = await _setup(hass)
-    result = await _open(hass, entry, "midea")
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"midea_airflow_curve": curve})
+    result = await _first(hass, entry, "unit")
+    answer = {"climate": "climate.midea", "midea_airflow_curve": curve}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], answer)
     assert result["errors"] == {"midea_airflow_curve": "invalid_airflow_curve"}
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"midea_airflow_curve": "400:250,900:600"})
+    answer = {"climate": "climate.midea", "midea_airflow_curve": "400:250,900:600"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], answer)
     assert result["type"] == "create_entry"
 
 
 async def test_a_field_emptied_before_a_refused_answer_stays_empty(hass: HomeAssistant) -> None:
-    entry = await _setup(hass)
-    assert entry.runtime_data.config["midea_power"] == "sensor.midea_power"
-    result = await _open(hass, entry, "midea")
-    assert _prefilled(result)["midea_power"] == "sensor.midea_power"
-    # the power sensor emptied (so missing from the answer) and the curve mistyped
-    answer = {"midea_climate": "climate.midea", "midea_airflow_curve": "bad"}
+    entry = await _setup(hass, options={"midea_outlet_temp": "sensor.out"})
+    result = await _first(hass, entry, "unit")
+    assert _prefilled(result)["midea_outlet_temp"] == "sensor.out"
+    # the outlet sensor emptied (so missing from the answer) and the curve mistyped
+    answer = {"climate": "climate.midea", "midea_airflow_curve": "bad"}
     result = await hass.config_entries.options.async_configure(result["flow_id"], answer)
     assert result["errors"] == {"midea_airflow_curve": "invalid_airflow_curve"}
     shown = _prefilled(result)
-    assert "midea_power" not in shown and shown["midea_airflow_curve"] == "bad"  # the answer, not the stored value
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"midea_climate": "climate.midea"})
+    assert "midea_outlet_temp" not in shown and shown["midea_airflow_curve"] == "bad"  # the answer, not the stored value
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"climate": "climate.midea"})
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()
-    assert entry.options["midea_power"] is None
+    assert entry.options["midea_outlet_temp"] is None
 
 
 async def test_a_second_setup_is_refused_by_home_assistant_itself(hass: HomeAssistant) -> None:
@@ -1053,7 +1085,9 @@ def test_every_field_and_heading_of_the_room_form_has_its_wording():
         data = json.loads((component / name).read_text(encoding="utf-8"))
         for flow, add in (("config", True), ("options", False)):
             texts = data[flow]["step"]["room"]
-            top, sections = _room_layout(config_schema.schema_room({}, allow_add_another=add))
+            # the options form also words the indoor unit it offers with further air conditioners (test_heat_pump_units_form.py)
+            units = [{"value": "1", "label": "First"}] if flow == "options" else ()
+            top, sections = _room_layout(config_schema.schema_room({}, allow_add_another=add, units=units))
             assert list(texts["data"]) == top, (name, flow)
             assert {k: list(v["data"]) for k, v in texts["sections"].items()} == sections, (name, flow)
             assert all(v["name"] and all(v["data"].values()) for v in texts["sections"].values()), (name, flow)

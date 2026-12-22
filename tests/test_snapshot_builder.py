@@ -622,7 +622,7 @@ def test_the_longest_preheat_of_a_room_limits_it_with_either_source(limit, by_he
     room is given its own longest preheat, which counts beyond them as well (17.11.: a cycling boiler gains nothing
     from a longer one); with the heat pump never more than four."""
     cfg = replace(room_config("badezimmer"), preheat_max_s=None if limit is None else limit * 60.0)
-    assert room_engine._lead_max_s(replace(room_state(cfg), preheat_by_heat_pump=by_heat_pump)) == lead
+    assert room_engine.lead_max_s(replace(room_state(cfg), preheat_by_heat_pump=by_heat_pump)) == lead
 
 
 @pytest.mark.parametrize(("raw", "seconds"), [(None, None), ("", None), (45, 2700.0), (0, 0.0), ("rubbish", None)])

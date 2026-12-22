@@ -35,12 +35,13 @@ class PlanLog:
     def __init__(self) -> None:
         self.command_log: deque[dict[str, Any]] = deque(maxlen=HISTORY_LENGTH)
         self.boiler_log: deque[dict[str, Any]] = deque(maxlen=HISTORY_LENGTH)
-        self._last_plan: tuple[str, str] | None = None
+        # the last plan and whether the last command was put on record, by unit (None: the first one)
+        self._plans: dict[str | None, tuple[str, str]] = {}
+        self._recorded: dict[str | None, bool] = {}
         self._last_boiler_plan: tuple[str, str] | None = None
         self._last_source: str | None = None
         self._last_safety: str | None = None
-        self._last_defrost_kind = "none"
-        self._recorded = False  # the last heat pump command was put on record
+        self._last_defrost_kinds: dict[str | None, str] = {}  # by unit, as the plans
         self._started_ts = time.time()
         # the decision reason as shown: (meaning, when its text was made, state, texts)
         self._shown_reasons: tuple[tuple, float, str, list[str]] | None = None
@@ -72,59 +73,68 @@ class PlanLog:
         _LOGGER.info("thriftherm boiler %s: %s %s (%s)", "command" if active else "plan (not sent)", command.plan, command.payload, command.reason)
         self._last_boiler_plan = plan
 
-    def heat_pump(self, command: HeatPumpCommand, now_ts: float, active: bool) -> bool:
-        """Record a heat pump command. True when one was recorded.
+    def _entry_of(self, unit: str | None) -> dict[str, Any] | None:
+        """The last entry on record of a unit: the first unit's carry no key, a further unit's carry "unit"."""
+        return next((entry for entry in reversed(self.command_log) if entry.get("unit") == unit), None)
 
-        The history itself is not stored: it starts empty after a restart.
+    def heat_pump(self, command: HeatPumpCommand, now_ts: float, active: bool, unit: str | None = None) -> bool:
+        """Record a heat pump command of the first unit, or of the further unit `unit`. True when one was recorded.
+
+        The history itself is not stored: it starts empty after a restart. The entries of the units share one list;
+        each is found again by its own key, so that several commands under way do not take each other's entries.
         """
         plan = (command.plan, command.reason)
         recorded = False
         entry = {"action": command.action, "target": command.target_temp, "fan": command.fan_mode,
                  "load": command.load, "reason": command.reason}
-        last = self.command_log[-1] if self.command_log else None
+        last = self._entry_of(unit)
         # the same command, due again because it did not go out: on record once, not once a cycle
         repeat = last is not None and last["sent"] is False and all(last[key] == value for key, value in entry.items())
+        label = "heat pump" if unit is None else f"heat pump {unit}"
         if command.action != "none" and repeat:
             pass
         elif command.action != "none":
-            self.command_log.append({"ts": round(now_ts), **entry, "sent": active})
+            self.command_log.append({"ts": round(now_ts), **entry, **({} if unit is None else {"unit": unit}), "sent": active})
             recorded = True
             _LOGGER.info(
-                "thriftherm heat pump %s: %s target=%s fan=%s load=%s (%s)",
-                "command" if active else "plan (not sent)", command.action, command.target_temp, command.fan_mode, command.load, command.reason,
+                "thriftherm %s %s: %s target=%s fan=%s load=%s (%s)",
+                label, "command" if active else "plan (not sent)", command.action, command.target_temp, command.fan_mode, command.load, command.reason,
             )
-        elif plan != self._last_plan:
-            _LOGGER.debug("thriftherm heat pump plan: %s (%s) blockers=%s", command.plan, command.reason, command.blockers)
-        self._last_plan = plan
-        self._recorded = recorded
+        elif plan != self._plans.get(unit):
+            _LOGGER.debug("thriftherm %s plan: %s (%s) blockers=%s", label, command.plan, command.reason, command.blockers)
+        self._plans[unit] = plan
+        self._recorded[unit] = recorded
         return recorded
 
-    def not_sent(self) -> None:
-        """The heat pump command recorded last did not go out after all (the call failed, or somebody asked meanwhile)."""
-        if self.command_log:
-            self.command_log[-1]["sent"] = False
+    def not_sent(self, unit: str | None = None) -> None:
+        """The heat pump command recorded last for the unit did not go out after all (the call failed, or somebody asked
+        meanwhile)."""
+        if (entry := self._entry_of(unit)) is not None:
+            entry["sent"] = False
 
-    def went_out(self, now_ts: float) -> None:
-        """The heat pump command on record last did go out.
+    def went_out(self, now_ts: float, unit: str | None = None) -> None:
+        """The heat pump command on record last for the unit did go out.
 
         A repeat of a command that had not gone out is not recorded again, so its entry still says
         not sent, with the time of the earlier try: it now says sent, at the time it went out.
         """
-        if not self._recorded and self.command_log:
-            self.command_log[-1].update(ts=round(now_ts), sent=True)
+        if not self._recorded.get(unit, False) and (entry := self._entry_of(unit)) is not None:
+            entry.update(ts=round(now_ts), sent=True)
 
-    def nothing_sent(self) -> None:
-        """The heat pump command just recorded needed no call: the unit had all of it already.
+    def nothing_sent(self, unit: str | None = None) -> None:
+        """The heat pump command just recorded for the unit needed no call: the unit had all of it already.
 
         It comes off the record, which lists what went out. Seen 2026-10-13: after each of three
         restarts an "adjust" stood there as sent, with exactly the values the unit had, and no call.
         """
-        if self._recorded and self.command_log:
-            self.command_log.pop()
-            self._recorded = False
-        _LOGGER.info("thriftherm heat pump: nothing sent, the unit has all of it already")
+        if self._recorded.get(unit, False) and (entry := self._entry_of(unit)) is not None:
+            kept = [other for other in self.command_log if other is not entry]
+            self.command_log.clear()
+            self.command_log.extend(kept)
+            self._recorded[unit] = False
+        _LOGGER.info("thriftherm heat pump%s: nothing sent, the unit has all of it already", "" if unit is None else f" {unit}")
 
-    def changes(self, advice: Advice, safety_res: SafetyResult, defrost_res: DefrostResult) -> None:
+    def changes(self, advice: Advice, safety_res: SafetyResult) -> None:
         if advice.source != self._last_source:
             _LOGGER.info("thriftherm advice: %s -> %s | %s", self._last_source, advice.source, "; ".join(texts.render_reasons(advice.reasons, "en", {})))
             self._last_source = advice.source
@@ -134,10 +144,16 @@ class PlanLog:
                 "thriftherm safety state %s -> %s: %s", self._last_safety, safety_res.state, ", ".join(safety_res.issues)
             )
             self._last_safety = safety_res.state
-        if defrost_res.kind != self._last_defrost_kind:
-            level = _LOGGER.warning if defrost_res.kind == "persistent" else _LOGGER.info
-            level(
-                "thriftherm defrost: %s -> %s (%s) cycles/90min=%d block=%s",
-                self._last_defrost_kind, defrost_res.kind, ", ".join(defrost_res.indicators) or "-", defrost_res.cycles_last_90min, defrost_res.block_reason,
-            )
-            self._last_defrost_kind = defrost_res.kind
+
+    def defrost(self, result: DefrostResult, unit: str | None = None, name: str | None = None) -> None:
+        """A change of what the defrost detector sees on a unit; `name` only where there is more than one."""
+        last = self._last_defrost_kinds.get(unit, "none")
+        if result.kind == last:
+            return
+        level = _LOGGER.warning if result.kind == "persistent" else _LOGGER.info
+        level(
+            "thriftherm defrost%s: %s -> %s (%s) cycles/90min=%d block=%s",
+            "" if name is None else f" ({name})", last, result.kind, ", ".join(result.indicators) or "-",
+            result.cycles_last_90min, result.block_reason,
+        )
+        self._last_defrost_kinds[unit] = result.kind

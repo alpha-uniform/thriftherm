@@ -7,6 +7,7 @@ running Home Assistant instance.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, time
 from typing import Any, Literal
@@ -88,6 +89,35 @@ class ScheduleState:
 
 
 @dataclass(frozen=True)
+class HeatPumpGroupConfig:
+    """One outdoor unit as configured: the COP it is estimated by and the least outdoor temperature it heats at."""
+
+    key: str
+    name: str
+    cop_profile: str
+    cop_correction_pct: float
+    min_outdoor_temp: float
+    power_sensor: str | None = None  # its meter; the first group's is `midea_power`
+
+
+@dataclass(frozen=True)
+class HeatPumpUnitConfig:
+    """One indoor unit as configured: a climate entity in a group."""
+
+    key: str
+    name: str
+    climate: str
+    group: str
+    # of a further unit, from its row; the first one's are the flat midea_* keys (adapters/inputs, Parameters)
+    intake_temp: str | None = None
+    intake_rh: str | None = None
+    outlet_temp: str | None = None
+    airflow_curve: tuple[tuple[float, float], ...] = ()
+    duct_factor: float = 1.0
+    room: str | None = None  # the room it stands in
+
+
+@dataclass(frozen=True)
 class RoomConfig:
     key: str
     name: str
@@ -97,6 +127,7 @@ class RoomConfig:
     window_sensors: tuple[str, ...] = ()
     climate_entity: str | None = None
     served_by_heat_pump: bool = False
+    heat_pump_unit: str | None = None  # the key of the unit that serves it (adapters/config.heat_pump_layout); None: none does
     internal_gain_sensors: tuple[str, ...] = ()
     comfort_temp: float = 20.0
     setback_temp: float = 17.0
@@ -116,11 +147,17 @@ class RoomConfig:
     valve_entities: tuple[str, ...] = ()
     valve_opening: bool = False  # its valves on Thriftherm's own controller (way d, engines/valve_tpi.py)
     valve_force: str | None = None  # a way forced for a test: "offset" or "setpoint" (ValveView.force); None: the best
+    unit_cannot_heat: bool = False  # its indoor unit offers no "heat" this cycle: heated as if the unit were not there
 
     @property
     def direct(self) -> bool:
         """Whether the room's valves are driven directly, without a room thermostat in between."""
         return bool(self.valve_entities)
+
+    @property
+    def heated_by_heat_pump(self) -> bool:
+        """An indoor unit heats it. `served_by_heat_pump` alone says which unit it has, also for cooling."""
+        return self.served_by_heat_pump and not self.unit_cannot_heat
 
 
 # "Off" on a room climate holds until it is switched on again (decided 19.11.: it ended after the override time unseen):
@@ -228,6 +265,8 @@ class HeatPumpState:
     settings_watched_since_ts: float | None = None  # every such change since then is known
     target_temp_step: float | None = None  # the step of its setpoint, where the unit names one
     hvac_modes: tuple[str, ...] = ()  # the modes it offers; empty: not known
+    group_compressor_hz: float | None = None  # as the climate entity shows it, also where the outdoor unit has others
+    can_heat: bool = True  # False: the modes it offers, or offered last, lack "heat"
 
 
 @dataclass(frozen=True)
@@ -311,6 +350,7 @@ class Parameters:
     airflow_curve: tuple[tuple[float, float], ...] = ()  # (rpm, m3/h)
     duct_factor: float = 1.0  # real airflow / free-blowing airflow (hoses attached)
     heat_pump_cop_profile: str = "none"  # a COP map measured on the same model (engines/cop_profiles.py)
+    heat_pump_cop_correction_pct: float = 0.0  # shifts the estimated COP (prior, shipped map), not measured values
     cop_settle_max_k_per_min: float = 0.5  # outlet sensor must have settled
     icing_block_min: float = 120.0
     defrost_coil_rise_k: float = 5.0
@@ -328,6 +368,8 @@ class Parameters:
     manual_hold_s: float = 7200.0  # how long a change by hand is respected, on a thermostat and on the heat pump alike
     heat_pump_fan_run_on_s: float = 900.0  # fan only for this long before the unit is switched off; 0: off at once
     heat_pump_learning_runs: bool = True
+    heat_pump_off_by_forecast: bool = False  # preview: off instead of a rest when the pause will be long
+    heat_pump_rest_draw_w: float | None = None  # what a rest draws more than off, as entered; None: learned or default
     heat_pump_fan_stage: str = "auto"  # the fan stage in normal operation (const.FAN_STAGE_CHOICES)
     boiler_curve_flow_cold: float = 55.0  # flow temperature at -10 °C outdoor
     boiler_curve_flow_warm: float = 30.0  # flow temperature at +15 °C outdoor
@@ -354,6 +396,10 @@ class HeatingSnapshot:
     prices: Prices
     params: Parameters
     away_return_ts: float | None = None
+    # the further indoor units (docs/PHASE14_HEAT_PUMP_GROUPS.md), by key; `heat_pump` is the first. Empty with one unit.
+    further_heat_pumps: Mapping[str, HeatPumpState] = field(default_factory=dict)
+    # the meters of the further outdoor units that have one, by group key; the first group's is `heat_pump.plug_power`
+    group_power: Mapping[str, SensorReading] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------

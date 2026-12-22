@@ -88,6 +88,7 @@ from . import hand
 from .common import as_dict, as_float, round_half
 from .defrost import ECONOMIC_LOCKOUT
 from .heat_pump import USER_STATES
+from .rest_or_off import RestOrOff
 from .safety import HEAT_PUMP_DROPOUT_S
 from ..models import HeatPumpCommand, HeatPumpState, Parameters, RoomResult
 
@@ -132,6 +133,7 @@ FAN_STRONGEST = ("full", "turbo", "max", "strong", "high")
 # targets that mean "nobody wants this room warm": the unit is not run for them. The night setback
 # is not among them: the rooms then decide at the setback temperature.
 HEAT_PUMP_COOLING_REASON = "heat_pump_cooling"
+CANNOT_HEAT = "cannot_heat"  # its modes lack "heat"
 RESTING_REASONS = ("mode_away", "away_humidity_guard", "mode_off_frost_protection", "cooling_season", HEAT_PUMP_COOLING_REASON)
 
 # ---- hold at minimum (measured on a PortaSplit 2026-10-20 to 2026-10-30, 148 compressor events) ----
@@ -247,6 +249,8 @@ class ControlMemory:
     lagging_since_ts: float | None = None
     boiler_helps: bool = False
     resting: bool = False  # the unit rests at the lowest setpoint, in heat mode
+    # not stored: it was switched off instead of resting through a long pause (preview), and says so until it starts again
+    off_for_pause: bool = False
     # without a boiler to help: the setpoint was set higher for a lagging room, and stays so until every room is there
     lifted: bool = False
     phase_since_ts: float | None = None  # start of the current run or rest; None: not set since it was taken over
@@ -386,6 +390,8 @@ class ControlInputs:
     safety_pending: bool = False
     # when the season was switched back to heating (docs/PHASE12_COOLING.md §2.5); None: no cooling, nothing to wait for
     season_since_ts: float | None = None
+    # preview "switch off instead of resting when the pause will be long" (engines/rest_or_off.py); None: not switched on
+    rest_or_off: RestOrOff | None = None
 
 
 def to_step(value: float, step: float | None) -> float:
@@ -892,6 +898,12 @@ def decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Con
     if frost_since != mem.frost_since:
         mem = replace(mem, frost_since=frost_since)
     command, new = _decide(inp, mem)
+    # switched off instead of resting (preview): a hand on the unit, or the control let go, ends what was said of it. Fan
+    # only left over after our own stop is no hand.
+    left_over = inp.run_state == HEAT_PUMP_FAN_ONLY and mem.last_hvac_mode == "off"
+    by_hand = command.reason == "manual_takeover" or (command.reason.startswith("manual_mode_") and not left_over)
+    if new.off_for_pause and (by_hand or command.plan == HEAT_PUMP_PLAN_DISABLED):
+        new = replace(new, off_for_pause=False)
     if (new.running_since_ts is None or new.resting) and (new.boiler_helps or new.lagging_since_ts is not None or new.lifted):
         # A run that is not ours any more judges nothing (review 2026-10-30): out of reach, in a mode chosen by hand or
         # found off, a help kept on record let every heat pump room call the boiler from two tenths below.
@@ -931,6 +943,24 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
     if inp.control_mode == CTRL_OFF:
         return cmd(HEAT_PUMP_PLAN_DISABLED, "none", "control_off"), replace(mem, running_since_ts=None)
 
+    # A unit that cannot heat gets no heating of any kind, and what somebody runs on it is theirs. Only what we left on it
+    # is ended first: a cooling run of the cooling season, its fan run-on, a heating run from before it stopped offering heat.
+    ours_heating = mem.running_since_ts is not None and mem.last_hvac_mode == "heat" and unit.hvac_mode == "heat"
+
+    def cannot_heat() -> tuple[HeatPumpCommand, ControlMemory]:
+        # our one stop, while the unit still heats: kept on record, and sent again as long as nobody touched the unit
+        if active and mem.last_hvac_mode == "off" and unit.hvac_mode == "heat":
+            by = changed_by(inp, mem)
+            if by == NOT_CARRIED_OUT and retry_due(mem, now):
+                again = replace(mem, last_command_ts=now, not_carried_out=mem.not_carried_out + 1)
+                return cmd(HEAT_PUMP_PLAN_OFF, "stop", NOT_CARRIED_OUT), again
+            if by in (SETTLING, NOT_CARRIED_OUT):
+                return cmd(HEAT_PUMP_PLAN_OFF, "none", CANNOT_HEAT), mem
+        return cmd(HEAT_PUMP_PLAN_OFF, "none", CANNOT_HEAT), mem.fresh_run_state()
+
+    if not unit.can_heat and mem.fan_until_ts is None and mem.last_hvac_mode != "cool" and not ours_heating:
+        return cannot_heat()
+
     # ---- hands off -------------------------------------------------------------
     if inp.run_state == HEAT_PUMP_UNAVAILABLE:
         # Right after a start the unit's entity may not be loaded yet, and its run is not forgotten for
@@ -955,7 +985,7 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
             fan_turned_up_from=None, fan_turned_up_to=None,  # the next start sets the fan anyway
             lagging_since_ts=None, boiler_helps=False,  # a run that ended judges nothing any more
             resting=False, lifted=False, phase_since_ts=None, above_cap_since_ts=None, reading_high_since_ts=None,
-            econ_rest_since_ts=None, drying_held=False,
+            econ_rest_since_ts=None, drying_held=False, off_for_pause=reason == "off_long_pause",
         )
         just_sent = mem.last_command_ts is not None and now - mem.last_command_ts <= MANUAL_DETECT_GRACE_S
         if active and (unit.hvac_mode or "off") == "off" and not just_sent:
@@ -974,6 +1004,8 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
         if (unit.hvac_mode or "off") == "cool":
             return stop("season_ended")
         mem = replace(mem, last_hvac_mode=None, running_since_ts=None, resting=False, phase_since_ts=None)
+    if not unit.can_heat:
+        return stop(CANNOT_HEAT, run_on=False) if ours_heating else cannot_heat()
     if active and mem.manual_until_ts is not None:
         # A further change during the time in hand renews it, as on a room thermostat; one after
         # its end is a new matter. Its end leaves nothing behind, whatever mode the unit is in.
@@ -1056,7 +1088,7 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
                 mem, running_since_ts=now, stopped_since_ts=None, last_command_ts=None,
                 last_hvac_mode="heat", last_target=unit.target_temp, lagging_since_ts=None, boiler_helps=False,
                 resting=False, lifted=False, phase_since_ts=None, above_cap_since_ts=None, reading_high_since_ts=None,
-                econ_rest_since_ts=None, drying_held=False,
+                econ_rest_since_ts=None, drying_held=False, off_for_pause=False,
             )
 
     running = mem.running_since_ts is not None
@@ -1238,7 +1270,9 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
 
     if not running:
         if not (permitted and need):
-            return cmd(HEAT_PUMP_PLAN_OFF, "none", reason if need else "no_demand"), mem
+            paused = mem.off_for_pause and inp.rest_or_off is not None and inp.rest_or_off.pause_h is not None
+            idle = "off_long_pause" if paused else "no_demand"
+            return cmd(HEAT_PUMP_PLAN_OFF, "none", reason if need else idle), mem
         if mem.stopped_since_ts is not None and now - mem.stopped_since_ts < p.heat_pump_min_off_s:
             return cmd(HEAT_PUMP_PLAN_OFF, "none", reason, waiting="min_off_time"), mem
         if inp.season_since_ts is not None and now - inp.season_since_ts < season_pause_s(p):
@@ -1278,6 +1312,7 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
             lagging_since_ts=None,
             boiler_helps=False,
             resting=False,
+            off_for_pause=False,
             lifted=False,
             phase_since_ts=now,
             above_cap_since_ts=None, reading_high_since_ts=None,
@@ -1354,6 +1389,10 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
                 target = latch_start(ref_reading(unit, mem, now), unit, inp.rooms)
             resumed = replace(mem, resting=False, phase_since_ts=now, above_cap_since_ts=None, reading_high_since_ts=None)
             return keep_heating(resumed, "resumed_at_minimum", load, target, at_once=True)
+        # Preview: a pause so long that resting through it costs more than the start after it (looked ahead, every cycle).
+        long_pause = inp.rest_or_off is not None and inp.rest_or_off.verdict == "off"
+        if long_pause and active and not frozen and not dries:
+            return stop("off_long_pause", run_on=(stood_s(unit, now) or 0.0) < p.heat_pump_fan_run_on_s)
         # A unit the lowest setpoint does not stop runs on at whatever speed it likes: stopped by mode.
         if rest_failed(unit, phase_start, now, frozen):
             return stop("rest_not_reached")

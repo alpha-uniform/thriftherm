@@ -181,6 +181,10 @@ class LegacyBin:
         return cls(int(data.get("count", 0)), float(data.get("mean", 0.0)), float(data.get("min", 0.0)), float(data.get("max", 0.0)))
 
 
+def _shifted(cop: float, correction_pct: float) -> float:
+    return round(cop * (1.0 + correction_pct / 100.0), 3)
+
+
 @dataclass
 class CopMap:
     bands: dict[int, CopBand] = field(default_factory=dict)
@@ -274,13 +278,18 @@ class CopMap:
         return _calibration(weighted())
 
     def estimate(
-        self, outdoor_c: float, duct_factor: float, shipped: Mapping[int, tuple[float, int]] | None = None
+        self,
+        outdoor_c: float,
+        duct_factor: float,
+        shipped: Mapping[int, tuple[float, int]] | None = None,
+        correction_pct: float = 0.0,
     ) -> tuple[float, str]:
         """Expected COP and its basis: learned band, old value, calibrated prior, shipped map of the model, or default prior.
 
         What this unit measured comes first. `shipped` is a map measured on the same model
         (`cop_profiles`): its bins, or the prior calibrated by them, stand in where the unit
-        has measured nothing.
+        has measured nothing. `correction_pct` shifts only these two stand-ins ("profile", "prior"): a unit better
+        or worse than the model. What the unit measured itself is never shifted.
         """
         learned = self.expected(outdoor_c, duct_factor)
         if learned is not None:
@@ -296,11 +305,11 @@ class CopMap:
         if shipped:
             for candidate in (idx, idx - 1, idx + 1):
                 if candidate in shipped and shipped[candidate][1] >= MIN_SAMPLES:
-                    return round(shipped[candidate][0], 3), "profile"
+                    return _shifted(shipped[candidate][0], correction_pct), "profile"
             factor = _calibration((i, mean, float(n)) for i, (mean, n) in shipped.items() if n >= MIN_SAMPLES)
             if factor is not None:
-                return round(prior_cop(outdoor_c) * factor, 3), "profile"
-        return round(prior_cop(outdoor_c) * PRIOR_CALIBRATION_DEFAULT, 3), "prior"
+                return _shifted(prior_cop(outdoor_c) * factor, correction_pct), "profile"
+        return _shifted(prior_cop(outdoor_c) * PRIOR_CALIBRATION_DEFAULT, correction_pct), "prior"
 
     def _shown(self, idx: int, duct_factor: float) -> dict | None:
         band = self.bands.get(idx)

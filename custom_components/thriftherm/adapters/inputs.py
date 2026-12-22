@@ -49,6 +49,7 @@ from ..const import (
     CONF_ROOMS,
     CONF_WEATHER_ENTITY,
     DEFAULT_BOILER_CIRCULATION_L_H,
+    FIRST_HEAT_PUMP_KEY,
     RANGE_FLOW_TEMP,
     RANGE_GAS_FLOW_M3H,
     RANGE_HUMIDITY,
@@ -123,6 +124,7 @@ from ..models import (
     HeatingSnapshot,
     HeatPumpSample,
     HeatPumpState,
+    HeatPumpUnitConfig,
     Override,
     Parameters,
     Prices,
@@ -133,7 +135,7 @@ from ..models import (
     SettingChange,
     Week,
 )
-from .config import parameters_from_config, prices_from_config, room_configs_from_config
+from .config import heat_pump_layout, parameters_from_config, prices_from_config, room_configs_from_config
 
 BAD_STATES = (STATE_UNAVAILABLE, STATE_UNKNOWN, "", "none", "None")
 
@@ -436,6 +438,22 @@ def _trim(history: deque, cutoff: float, ts: Callable[[Any], float] = itemgetter
         history.popleft()
 
 
+class _UnitReader:
+    """What the builder keeps of one indoor unit between cycles: where its run began, since when it is gone, its histories.
+
+    The first unit reads its sensors from the flat keys, a further one from its row; its power is its outdoor unit's meter,
+    where that has no other indoor unit."""
+
+    def __init__(self, cfg: HeatPumpUnitConfig | None, shared: bool = False, sensors: Mapping[str, Any] | None = None) -> None:
+        self.cfg = cfg
+        self.shared = shared  # its outdoor unit has others: the compressor is the group's, not this unit's
+        self.sensors = sensors or {}
+        self.compressor_started_at: datetime | None = None
+        self.gone_since: datetime | None = None  # while its climate entity is away
+        self.outlet_history: deque[tuple[float, float]] = deque(maxlen=120)
+        self.history: deque[HeatPumpSample] = deque(maxlen=240)
+
+
 class SnapshotBuilder:
     """Reads configured entities and produces a HeatingSnapshot."""
 
@@ -443,10 +461,12 @@ class SnapshotBuilder:
         self.hass = hass
         self.config = config
         self.has_heat_pump = bool(config.get(CONF_HEAT_PUMP_CLIMATE))
-        rooms = room_configs_from_config(config.get(CONF_ROOMS, []))
+        # the outdoor units and indoor units there are (docs/PHASE14_HEAT_PUMP_GROUPS.md): the first of each from the flat keys
+        self.heat_pump_groups, self.heat_pump_units = heat_pump_layout(config)
+        rooms = room_configs_from_config(config.get(CONF_ROOMS, []), {u.key for u in self.heat_pump_units})
         if not self.has_heat_pump:
             # without the heat pump add-on every room is a radiator room
-            rooms = tuple(replace(r, served_by_heat_pump=False) for r in rooms)
+            rooms = tuple(replace(r, served_by_heat_pump=False, heat_pump_unit=None) for r in rooms)
         self.rooms: tuple[RoomConfig, ...] = rooms
         self.prices: Prices = prices_from_config(config)
         self.params: Parameters = parameters_from_config(config)
@@ -456,10 +476,27 @@ class SnapshotBuilder:
             r.key: deque(maxlen=400) for r in self.rooms if r.bathroom_drying and r.served_by_heat_pump and r.drying_automatic
         }
         self._wrong_units: set[tuple[str | None, Any]] = set()  # warned about once: (entity, unit)
-        self._compressor_started_at: datetime | None = None
-        self._heat_pump_gone_since: datetime | None = None  # while its climate entity is away
-        self._outlet_history: deque[tuple[float, float]] = deque(maxlen=120)
-        self._heat_pump_history: deque[HeatPumpSample] = deque(maxlen=240)
+        in_group: dict[str, int] = {}
+        for unit in self.heat_pump_units:
+            in_group[unit.group] = in_group.get(unit.group, 0) + 1
+        first = self.heat_pump_units[0] if self.heat_pump_units else None
+        sensors = {key: config.get(key) for key in (
+            CONF_HEAT_PUMP_POWER, CONF_HEAT_PUMP_INTAKE_TEMP, CONF_HEAT_PUMP_INTAKE_RH, CONF_HEAT_PUMP_OUTLET_TEMP
+        )}
+        shared = first is not None and in_group[first.group] > 1
+        if shared:
+            sensors[CONF_HEAT_PUMP_POWER] = None  # a meter of several indoor units is none's own, the first one's neither
+        self._first_reader = _UnitReader(first, shared, sensors)
+        meters = {g.key: g.power_sensor for g in self.heat_pump_groups}
+        self._further_readers = {
+            u.key: _UnitReader(u, in_group[u.group] > 1, {
+                CONF_HEAT_PUMP_INTAKE_TEMP: u.intake_temp, CONF_HEAT_PUMP_INTAKE_RH: u.intake_rh,
+                CONF_HEAT_PUMP_OUTLET_TEMP: u.outlet_temp,
+                # a meter of several indoor units is none's own
+                CONF_HEAT_PUMP_POWER: meters[u.group] if in_group[u.group] == 1 else None,
+            })
+            for u in self.heat_pump_units[1:]
+        }
         self._device_sensors: dict[str, tuple[str, ...]] = {}
         self._valve_entities: dict[str, tuple[str, ...]] = {}  # room thermostat -> its valves, for one build
         self._init_valve_memory()
@@ -566,6 +603,13 @@ class SnapshotBuilder:
             return reading if reading.value is None else replace(reading, valid=False, reason="wrong_unit", unit=str(unit))
         reading = self.read_number(entity_id, (RANGE_POWER_W[0] / factor, RANGE_POWER_W[1] / factor), now, max_age_s)
         return reading if reading.value is None else replace(reading, value=reading.value * factor)
+
+    def _read_plug(self, entity_id: str | None, now: datetime, running: bool) -> SensorReading:
+        """The meter of an outdoor unit; `running`: whether a compressor run of it is known to be on."""
+        reading = self.read_power(entity_id, now, max_age_s=PLUG_POWER_MAX_AGE_S)
+        if reading.reason == "stale" and reading.value <= PLUG_STANDBY_MAX_W and not running:
+            return replace(reading, valid=True, reason=None)  # the compressor stands: a steady low draw is not reported
+        return reading
 
     def live_prices(self, now: datetime) -> Prices:
         """The typed prices, with each one a configured sensor gives in its place.
@@ -1094,24 +1138,30 @@ class SnapshotBuilder:
 
     # ------------------------------------------------------------------ midea
     def _heat_pump_state(self, now: datetime) -> HeatPumpState:
-        cfg = self.config
-        climate = self._get(cfg.get(CONF_HEAT_PUMP_CLIMATE))
+        """The first unit as it stands now."""
+        return self._unit_state(self._first_reader, self.config.get(CONF_HEAT_PUMP_CLIMATE), now)
+
+    def _unit_state(self, reader: _UnitReader, climate_entity: str | None, now: datetime) -> HeatPumpState:
+        sensors = reader.sensors
+        climate = self._get(climate_entity)
         available = climate is not None and climate.state not in BAD_STATES
         attrs = climate.attributes if climate is not None else {}
 
-        compressor_hz = self.read_attr_float(climate, "compressor_frequency")
-        self._heat_pump_gone_since = None if available else self._heat_pump_gone_since or now
+        # one compressor belongs to the whole outdoor unit: with several units on it, its frequency says nothing of this one
+        group_compressor_hz = self.read_attr_float(climate, "compressor_frequency")
+        compressor_hz = None if reader.shared else group_compressor_hz
+        reader.gone_since = None if available else reader.gone_since or now
         # A dropout of its bridge for ten seconds at most goes on with the run, as the safety and the control bridge it
         # (review 2026-11-08: its count began anew, ten minutes of warming up and no COP).
-        dropout = not available and (now - self._heat_pump_gone_since).total_seconds() <= HEAT_PUMP_DROPOUT_S
+        dropout = not available and (now - reader.gone_since).total_seconds() <= HEAT_PUMP_DROPOUT_S
         if available and compressor_hz is not None and compressor_hz > 0:
-            if self._compressor_started_at is None:
-                self._compressor_started_at = now
+            if reader.compressor_started_at is None:
+                reader.compressor_started_at = now
         elif not dropout:
-            self._compressor_started_at = None
+            reader.compressor_started_at = None
         running_s = None
-        if self._compressor_started_at is not None:
-            running_s = (now - self._compressor_started_at).total_seconds()
+        if reader.compressor_started_at is not None:
+            running_s = (now - reader.compressor_started_at).total_seconds()
 
         error_code = attrs.get("error_code")
         try:
@@ -1119,19 +1169,19 @@ class SnapshotBuilder:
         except (TypeError, ValueError, OverflowError):  # "inf" is no error code, and must not end the cycle
             error_code = None
 
-        plug_power = self.read_power(cfg.get(CONF_HEAT_PUMP_POWER), now, max_age_s=PLUG_POWER_MAX_AGE_S)
-        if plug_power.reason == "stale" and plug_power.value <= PLUG_STANDBY_MAX_W and running_s is None:
-            plug_power = replace(plug_power, valid=True, reason=None)  # the compressor stands: a steady low draw is not reported
+        plug_power = self._read_plug(sensors.get(CONF_HEAT_PUMP_POWER), now, running_s is not None)
         # past these limits a reading reaches the COP and the control as invalid
         intake_age, outlet_age = self.params.cop_intake_max_age_s, self.params.cop_outlet_max_age_s
-        intake_temp = self._read_quiet_temperature(cfg.get(CONF_HEAT_PUMP_INTAKE_TEMP), now, intake_age)
-        outlet_temp = self._read_quiet_temperature(cfg.get(CONF_HEAT_PUMP_OUTLET_TEMP), now, outlet_age, (-10.0, 80.0), OUTLET_UNCHANGED_MAX_S)
+        intake_temp = self._read_quiet_temperature(sensors.get(CONF_HEAT_PUMP_INTAKE_TEMP), now, intake_age)
+        outlet_temp = self._read_quiet_temperature(
+            sensors.get(CONF_HEAT_PUMP_OUTLET_TEMP), now, outlet_age, (-10.0, 80.0), OUTLET_UNCHANGED_MAX_S
+        )
 
         now_ts = now.timestamp()
         if outlet_temp.valid:
-            self._outlet_history.append((now_ts, outlet_temp.value))
-        _trim(self._outlet_history, now_ts - 1800.0)
-        self._heat_pump_history.append(
+            reader.outlet_history.append((now_ts, outlet_temp.value))
+        _trim(reader.outlet_history, now_ts - 1800.0)
+        reader.history.append(
             HeatPumpSample(
                 ts=now_ts,
                 compressor_hz=compressor_hz,
@@ -1143,7 +1193,7 @@ class SnapshotBuilder:
                 outlet_temp=outlet_temp.value_or_none if (outlet_temp.age_s or 0.0) <= outlet_age else None,
             )
         )
-        _trim(self._heat_pump_history, now_ts - 1800.0, attrgetter("ts"))
+        _trim(reader.history, now_ts - 1800.0, attrgetter("ts"))
 
         fan_mode, fan_modes, hvac_modes = attrs.get("fan_mode"), attrs.get("fan_modes"), attrs.get("hvac_modes")
         return HeatPumpState(
@@ -1155,6 +1205,7 @@ class SnapshotBuilder:
             indoor_coil_temp=self.read_attr_float(climate, "indoor_coil_temperature"),
             outdoor_coil_temp=self.read_attr_float(climate, "outdoor_coil_temperature"),
             compressor_hz=compressor_hz,
+            group_compressor_hz=group_compressor_hz,
             fan_rpm=self.read_attr_float(climate, "indoor_fan_speed"),
             fan_mode=fan_mode if isinstance(fan_mode, str) else None,
             fan_modes=tuple(m for m in fan_modes if isinstance(m, str)) if isinstance(fan_modes, (list, tuple)) else (),
@@ -1164,11 +1215,11 @@ class SnapshotBuilder:
             error_code=error_code,
             plug_power=plug_power,
             intake_temp=intake_temp,
-            intake_rh=self.read_number(cfg.get(CONF_HEAT_PUMP_INTAKE_RH), RANGE_HUMIDITY, now, max_age_s=RH_MAX_AGE_S),
+            intake_rh=self.read_number(sensors.get(CONF_HEAT_PUMP_INTAKE_RH), RANGE_HUMIDITY, now, max_age_s=RH_MAX_AGE_S),
             outlet_temp=outlet_temp,
             compressor_running_s=running_s,
-            outlet_temp_history=tuple(self._outlet_history),
-            history=tuple(self._heat_pump_history),
+            outlet_temp_history=tuple(reader.outlet_history),
+            history=tuple(reader.history),
             configured=self.has_heat_pump,
         )
 
@@ -1312,15 +1363,36 @@ class SnapshotBuilder:
             for cfg in (tuple(map(self._on_second, self.rooms)) if second_schedule else self.rooms)
         }
         outdoor, outdoor_source, outdoor_rh = self._outdoor(now)
+        heat_pump = replace(
+            self._heat_pump_state(now),
+            setting_change=changes.get(str(self.config.get(CONF_HEAT_PUMP_CLIMATE))),
+            settings_watched_since_ts=settings_watched_since_ts,
+        )
+        further = {
+            key: replace(
+                self._unit_state(reader, reader.cfg.climate, now),
+                setting_change=changes.get(reader.cfg.climate),
+                settings_watched_since_ts=settings_watched_since_ts,
+            )
+            for key, reader in self._further_readers.items()
+        }
+        # after the units: whether a compressor of the group runs is theirs to say
+        running = {
+            u.group for u in self.heat_pump_units[1:] if further[u.key].compressor_running_s is not None
+        }
+        if heat_pump.compressor_running_s is not None:
+            running.add(FIRST_HEAT_PUMP_KEY)
+        group_power = {
+            g.key: self._read_plug(g.power_sensor, now, g.key in running)
+            # the first group's meter is its single unit's reading, as `heat_pump.plug_power`; shared, it is the group's
+            for g in self.heat_pump_groups
+            if g.power_sensor and (g.key != FIRST_HEAT_PUMP_KEY or self._first_reader.shared)
+        }
         return HeatingSnapshot(
             now=local_now,
             mode=mode,
             rooms=rooms,
-            heat_pump=replace(
-                self._heat_pump_state(now),
-                setting_change=changes.get(str(self.config.get(CONF_HEAT_PUMP_CLIMATE))),
-                settings_watched_since_ts=settings_watched_since_ts,
-            ),
+            heat_pump=heat_pump,
             boiler=self._boiler_state(now),
             outdoor_temp=outdoor,
             outdoor_temp_source=outdoor_source,
@@ -1328,6 +1400,8 @@ class SnapshotBuilder:
             prices=self.live_prices(now),
             params=self.params,
             away_return_ts=away_return_ts,
+            further_heat_pumps=further,
+            group_power=group_power,
         )
 
     def watched_entities(self) -> set[str]:
@@ -1349,4 +1423,5 @@ class SnapshotBuilder:
         for key in (CONF_HEAT_PUMP_CLIMATE, CONF_GAS_FLOW, CONF_BOILER_PUMP_STATE, CONF_BOILER_PUMP_RUNNING, CONF_BOILER_FLAME):
             if self.config.get(key):
                 watched.add(self.config[key])
+        watched.update(reader.cfg.climate for reader in self._further_readers.values())
         return watched

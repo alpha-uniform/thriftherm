@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
+from dataclasses import replace
 from typing import Any
 
 from ..const import (
@@ -47,14 +48,25 @@ from ..const import (
     CONF_HEAT_OWNERSHIP_SHARE,
     CONF_HEAT_PRICE,
     CONF_HEAT_PUMP_AIRFLOW_CURVE,
+    CONF_HEAT_PUMP_CLIMATE,
+    CONF_HEAT_PUMP_COP_CORRECTION,
     CONF_HEAT_PUMP_COP_PROFILE,
     CONF_HEAT_PUMP_DUCT_FACTOR,
+    CONF_HEAT_PUMP_ROOM,
+    CONF_HEAT_PUMP_OUTLET_TEMP,
+    CONF_HEAT_PUMP_INTAKE_RH,
+    CONF_HEAT_PUMP_INTAKE_TEMP,
     CONF_HEAT_PUMP_FAN_RUN_ON_MIN,
     CONF_HEAT_PUMP_FAN_STAGE,
+    CONF_HEAT_PUMP_OFF_BY_FORECAST,
+    CONF_HEAT_PUMP_REST_DRAW,
+    CONF_HEAT_PUMP_GROUPS,
     CONF_HEAT_PUMP_LEARNING_RUNS,
     CONF_HEAT_PUMP_MIN_OFF_MIN,
     CONF_HEAT_PUMP_MIN_OUTDOOR_TEMP,
+    CONF_HEAT_PUMP_POWER,
     CONF_HEAT_PUMP_MIN_RUN_MIN,
+    CONF_HEAT_PUMP_UNITS,
     CONF_ICING_BLOCK_MIN,
     CONF_ICING_COIL_DEPRESSION_K,
     CONF_OVERRIDE_DEFAULT_MIN,
@@ -67,6 +79,7 @@ from ..const import (
     CONF_ROOM_DRYING_AUTO,
     CONF_ROOM_GAIN_SENSORS,
     CONF_ROOM_HEAT_PUMP,
+    CONF_ROOM_HEAT_PUMP_UNIT,
     CONF_ROOM_HUMIDITY,
     CONF_ROOM_KEY,
     CONF_ROOM_LEAD_K,
@@ -129,6 +142,7 @@ from ..const import (
     DEFAULT_HEAT_CONSUMPTION_SHARE,
     DEFAULT_HEAT_OWNERSHIP_SHARE,
     DEFAULT_HEAT_PRICE,
+    DEFAULT_HEAT_PUMP_COP_CORRECTION,
     DEFAULT_HEAT_PUMP_COP_PROFILE,
     DEFAULT_HEAT_PUMP_DUCT_FACTOR,
     DEFAULT_HEAT_PUMP_FAN_RUN_ON_MIN,
@@ -151,16 +165,18 @@ from ..const import (
     DEFAULT_SYSTEM_TYPE,
     DEFAULT_TREND_WEIGHT_H,
     DEFAULT_WINDOW_GRACE_S,
+    FIRST_HEAT_PUMP_KEY,
     ROOM_LEAD_MAX_K,
     SYSTEM_TYPES,
     VALVE_CONTROL_OFFSET,
     VALVE_CONTROL_OPENING,
     VALVE_CONTROL_SETPOINT,
     WINDOW_VALVE_FROST,
+    HEAT_PUMP_COP_CORRECTION_MAX,
 )
 from ..engines.cop import parse_airflow_curve
 from ..engines.room import parse_schedule
-from ..models import Parameters, Prices, RoomConfig
+from ..models import HeatPumpGroupConfig, HeatPumpUnitConfig, Parameters, Prices, RoomConfig
 
 
 def _as_tuple(value: Any) -> tuple[str, ...]:
@@ -190,9 +206,15 @@ def _lead_k(value: Any) -> float:
     return min(max(round(lead * 2.0) / 2.0, 0.0), ROOM_LEAD_MAX_K)
 
 
-def room_configs_from_config(rooms: list[Mapping[str, Any]]) -> tuple[RoomConfig, ...]:
+def room_configs_from_config(rooms: list[Mapping[str, Any]], unit_keys: Collection[str] | None = None) -> tuple[RoomConfig, ...]:
+    """The rooms as configured. `unit_keys`: the keys of the heat pump units there are (heat_pump_layout); a room that names
+    another one is served by none. Without it a room is read as it says, which is the first unit where it names none."""
     out: list[RoomConfig] = []
     for raw in rooms:
+        served = bool(raw.get(CONF_ROOM_HEAT_PUMP, False))
+        unit = str(raw.get(CONF_ROOM_HEAT_PUMP_UNIT) or FIRST_HEAT_PUMP_KEY) if served else None
+        if unit is not None and unit_keys is not None and unit not in unit_keys:
+            served, unit = False, None
         # Valves and a room thermostat both stored (by hand, or a form of before): what it did before, no valve written
         thermostat = raw.get(CONF_ROOM_CLIMATE) or None
         valves = () if thermostat else tuple(dict.fromkeys(_as_tuple(raw.get(CONF_ROOM_VALVES))))
@@ -205,7 +227,8 @@ def room_configs_from_config(rooms: list[Mapping[str, Any]]) -> tuple[RoomConfig
                 humidity_sensor=raw.get(CONF_ROOM_HUMIDITY) or None,
                 window_sensors=_as_tuple(raw.get(CONF_ROOM_WINDOWS)),
                 climate_entity=thermostat or (valves[0] if valves else None),
-                served_by_heat_pump=bool(raw.get(CONF_ROOM_HEAT_PUMP, False)),
+                served_by_heat_pump=served,
+                heat_pump_unit=unit,
                 internal_gain_sensors=_as_tuple(raw.get(CONF_ROOM_GAIN_SENSORS)),
                 comfort_temp=float(raw.get(CONF_ROOM_COMFORT_TEMP, DEFAULT_ROOM_COMFORT_TEMP)),
                 setback_temp=float(raw.get(CONF_ROOM_SETBACK_TEMP, DEFAULT_ROOM_SETBACK_TEMP)),
@@ -269,6 +292,116 @@ def _call_band(config: Mapping[str, Any]) -> dict[str, float]:
     return {"call_on_k": on, "call_off_k": off}
 
 
+def _cop_correction(config: Mapping[str, Any]) -> float:
+    """The shift of the estimated COP in percent; a stored 0 stays 0, anything unreadable is no shift."""
+    try:
+        value = float(config.get(CONF_HEAT_PUMP_COP_CORRECTION, DEFAULT_HEAT_PUMP_COP_CORRECTION))
+    except (TypeError, ValueError):
+        return float(DEFAULT_HEAT_PUMP_COP_CORRECTION)
+    if not math.isfinite(value):
+        return float(DEFAULT_HEAT_PUMP_COP_CORRECTION)
+    return max(-HEAT_PUMP_COP_CORRECTION_MAX, min(HEAT_PUMP_COP_CORRECTION_MAX, value))
+
+
+def _number(value: Any, default: float) -> float:
+    """A number as it is stored; anything unreadable is the default."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    return number if math.isfinite(number) else default
+
+
+def _rest_draw(value: Any) -> float | None:
+    """The extra draw while resting as entered; None where the field is empty or unreadable."""
+    number = _number(value, -1.0)
+    return number if number >= 0 else None
+
+
+def _rows(value: Any) -> list[Mapping[str, Any]]:
+    """The rows of a stored list that are rows: a damaged entry is skipped, never raises."""
+    return [row for row in value if isinstance(row, Mapping)] if isinstance(value, (list, tuple)) else []
+
+
+def _key(value: Any) -> str:
+    """A key as text; none where it is empty."""
+    return "" if value is None else str(value).strip()
+
+
+def _airflow_curve(value: Any) -> tuple[tuple[float, float], ...]:
+    """A further unit's curve; a damaged one is none (the form refuses it, its COP is then not measured)."""
+    try:
+        return parse_airflow_curve(value)
+    except (ValueError, TypeError, AttributeError):
+        return ()
+
+
+def heat_pump_layout(config: Mapping[str, Any]) -> tuple[tuple[HeatPumpGroupConfig, ...], tuple[HeatPumpUnitConfig, ...]]:
+    """The groups (outdoor units) and units (indoor units) of the heat pumps, the first of each first.
+
+    The first group and unit are "1" and come from the flat midea_* keys; the lists of further ones count only while the
+    first is configured. A malformed row (no key, no climate, the first one's key, a key twice, a group that is not there,
+    a climate used twice) is skipped. A group's value that is missing is the default; its least outdoor temperature
+    the first group's.
+    """
+    climate = _key(config.get(CONF_HEAT_PUMP_CLIMATE))
+    if not climate:
+        return (), ()
+    first_min = _number(config.get(CONF_HEAT_PUMP_MIN_OUTDOOR_TEMP), DEFAULT_HEAT_PUMP_MIN_OUTDOOR_TEMP)
+    groups = [
+        HeatPumpGroupConfig(
+            FIRST_HEAT_PUMP_KEY, FIRST_HEAT_PUMP_KEY,
+            str(config.get(CONF_HEAT_PUMP_COP_PROFILE) or DEFAULT_HEAT_PUMP_COP_PROFILE), _cop_correction(config), first_min,
+            _key(config.get(CONF_HEAT_PUMP_POWER)) or None,
+        )
+    ]
+    for row in _rows(config.get(CONF_HEAT_PUMP_GROUPS)):
+        key = _key(row.get("key"))
+        if not key or key in {g.key for g in groups}:
+            continue
+        groups.append(
+            HeatPumpGroupConfig(
+                key, _key(row.get("name")) or key, str(row.get(CONF_HEAT_PUMP_COP_PROFILE) or DEFAULT_HEAT_PUMP_COP_PROFILE),
+                _cop_correction(row), _number(row.get(CONF_HEAT_PUMP_MIN_OUTDOOR_TEMP), first_min),
+                _key(row.get(CONF_HEAT_PUMP_POWER)) or None,
+            )
+        )
+    units = [HeatPumpUnitConfig(FIRST_HEAT_PUMP_KEY, climate, climate, FIRST_HEAT_PUMP_KEY)]
+    for row in _rows(config.get(CONF_HEAT_PUMP_UNITS)):
+        key, entity = _key(row.get("key")), _key(row.get("climate"))
+        group = _key(row.get("group")) or FIRST_HEAT_PUMP_KEY
+        if not key or not entity or key in {u.key for u in units} or entity in {u.climate for u in units}:
+            continue
+        if group not in {g.key for g in groups}:
+            continue
+        units.append(
+            HeatPumpUnitConfig(
+                key, _key(row.get("name")) or entity, entity, group,
+                intake_temp=_key(row.get(CONF_HEAT_PUMP_INTAKE_TEMP)) or None,
+                intake_rh=_key(row.get(CONF_HEAT_PUMP_INTAKE_RH)) or None,
+                outlet_temp=_key(row.get(CONF_HEAT_PUMP_OUTLET_TEMP)) or None,
+                airflow_curve=_airflow_curve(row.get(CONF_HEAT_PUMP_AIRFLOW_CURVE)),
+                duct_factor=_number(row.get(CONF_HEAT_PUMP_DUCT_FACTOR), DEFAULT_HEAT_PUMP_DUCT_FACTOR),
+                room=_key(row.get(CONF_HEAT_PUMP_ROOM)) or None,
+            )
+        )
+    return tuple(groups), tuple(units)
+
+
+def group_parameters(params: Parameters, group: HeatPumpGroupConfig) -> Parameters:
+    """The parameters a group is decided by: its COP profile and correction and its least outdoor temperature.
+
+    The first group is the one the flat keys describe: the very same object."""
+    if group.key == FIRST_HEAT_PUMP_KEY:
+        return params
+    return replace(
+        params,
+        heat_pump_cop_profile=group.cop_profile,
+        heat_pump_cop_correction_pct=group.cop_correction_pct,
+        heat_pump_min_outdoor_temp=group.min_outdoor_temp,
+    )
+
+
 def parameters_from_config(config: Mapping[str, Any]) -> Parameters:
     def f(key: str, default: float) -> float:
         return float(config.get(key, default))
@@ -297,6 +430,7 @@ def parameters_from_config(config: Mapping[str, Any]) -> Parameters:
         airflow_curve=parse_airflow_curve(config.get(CONF_HEAT_PUMP_AIRFLOW_CURVE)),
         duct_factor=f(CONF_HEAT_PUMP_DUCT_FACTOR, DEFAULT_HEAT_PUMP_DUCT_FACTOR),
         heat_pump_cop_profile=str(config.get(CONF_HEAT_PUMP_COP_PROFILE) or DEFAULT_HEAT_PUMP_COP_PROFILE),
+        heat_pump_cop_correction_pct=_cop_correction(config),
         cop_settle_max_k_per_min=f(CONF_COP_SETTLE_MAX_K_PER_MIN, DEFAULT_COP_SETTLE_MAX_K_PER_MIN),
         icing_block_min=f(CONF_ICING_BLOCK_MIN, DEFAULT_ICING_BLOCK_MIN),
         defrost_coil_rise_k=f(CONF_DEFROST_COIL_RISE_K, DEFAULT_DEFROST_COIL_RISE_K),
@@ -314,6 +448,8 @@ def parameters_from_config(config: Mapping[str, Any]) -> Parameters:
         manual_hold_s=f(CONF_OVERRIDE_DEFAULT_MIN, DEFAULT_OVERRIDE_DEFAULT_MIN) * 60.0,
         heat_pump_fan_run_on_s=f(CONF_HEAT_PUMP_FAN_RUN_ON_MIN, DEFAULT_HEAT_PUMP_FAN_RUN_ON_MIN) * 60.0,
         heat_pump_learning_runs=bool(config.get(CONF_HEAT_PUMP_LEARNING_RUNS, DEFAULT_HEAT_PUMP_LEARNING_RUNS)),
+        heat_pump_off_by_forecast=config.get(CONF_HEAT_PUMP_OFF_BY_FORECAST) is True,
+        heat_pump_rest_draw_w=_rest_draw(config.get(CONF_HEAT_PUMP_REST_DRAW)),
         heat_pump_fan_stage=str(config.get(CONF_HEAT_PUMP_FAN_STAGE) or DEFAULT_HEAT_PUMP_FAN_STAGE),
         boiler_curve_flow_cold=f(CONF_BOILER_CURVE_COLD, DEFAULT_BOILER_CURVE_COLD),
         boiler_curve_flow_warm=f(CONF_BOILER_CURVE_WARM, DEFAULT_BOILER_CURVE_WARM),

@@ -69,6 +69,7 @@ def evaluate(heat_pump: HeatPumpState, params: Parameters) -> HeatPumpResult:
 
     heating_available = (
         heat_pump.available
+        and heat_pump.can_heat
         and heat_pump.error_code in (None, 0)
         and state not in (*USER_STATES, HEAT_PUMP_UNAVAILABLE)
     )

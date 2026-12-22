@@ -104,7 +104,11 @@ async def test_a_band_counts_for_the_learning_runs_from_its_hours(hass: HomeAssi
         return decide(inputs, memory)
 
     monkeypatch.setattr(coordinator_module.heat_pump_control, "decide", spy)
-    entry = await _setup(hass)
+    # with its sensors: a unit without them has nothing to learn
+    entry = await _setup(hass, {
+        "midea_intake_temp": "sensor.in", "midea_intake_rh": "sensor.rh", "midea_outlet_temp": "sensor.out",
+        "midea_airflow_curve": "300:200,900:700",
+    })
     coordinator = entry.runtime_data
     coordinator.cop_map.add_interval(4.0, 310.0 * 3.8, 310.0, 3600.0, 0.0)
     await coordinator.async_refresh()
@@ -118,13 +122,29 @@ async def test_a_band_counts_for_the_learning_runs_from_its_hours(hass: HomeAssi
 
 
 # ------------------------------------------------------------------ settings
+async def test_the_expected_cop_carries_the_correction_but_not_a_learned_band(hass: HomeAssistant) -> None:
+    entry = await _setup(hass, {"heat_pump_cop_correction_pct": 10})
+    coordinator = entry.runtime_data
+    assert coordinator.builder.params.heat_pump_cop_correction_pct == 10.0
+    await coordinator.async_refresh()
+    plain = coordinator.cop_map.estimate(coordinator.data["outdoor_c"], coordinator.builder.params.duct_factor)[0]
+    assert coordinator.data["expected_cop_basis"] == "prior"
+    assert coordinator.data["expected_cop"] == pytest.approx(plain * 1.1, abs=0.001)
+    assert coordinator.data["decision_cop"] == coordinator.data["expected_cop"]  # what the economics decide on
+
+    learned_band(coordinator, coordinator.data["outdoor_c"], 3.8)
+    await coordinator.async_refresh()
+    assert coordinator.data["expected_cop"] == 3.8 and coordinator.data["expected_cop_basis"] == "learned"
+
+
 async def test_a_change_of_the_duct_factor_keeps_the_table_and_scales_it(hass: HomeAssistant) -> None:
     entry = await _setup(hass)
     learned_band(entry.runtime_data, 4.0, 3.8)
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "midea"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "air_conditioners"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"choice": "unit:1", "action": "edit"})
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"midea_climate": "climate.midea", "midea_duct_factor": 0.5}
+        result["flow_id"], {"climate": "climate.midea", "midea_duct_factor": 0.5}
     )
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()

@@ -181,7 +181,7 @@ def comfort_end(cfg: RoomConfig, now: datetime, schedule: ScheduleState | None =
 
 
 def _preheats_with_heat_pump(state: RoomState) -> bool:
-    return state.config.served_by_heat_pump if state.preheat_by_heat_pump is None else state.preheat_by_heat_pump
+    return state.config.heated_by_heat_pump if state.preheat_by_heat_pump is None else state.preheat_by_heat_pump
 
 
 def _default_rate(state: RoomState, params: Parameters) -> float:
@@ -191,7 +191,7 @@ def _default_rate(state: RoomState, params: Parameters) -> float:
     return max(rate, PLAN_RATE_MIN_K_H)
 
 
-def _lead_max_s(state: RoomState, away: bool = False) -> float | None:
+def lead_max_s(state: RoomState, away: bool = False) -> float | None:
     """The longest preheat: the room's own, else four hours, the boiler's not for a return from away (decided 19.11.:
     the four hours are for a schedule's preheat at a boiler holding, a return from days away is a heat-up)."""
     limit = state.config.preheat_max_s
@@ -329,7 +329,7 @@ def away_aim(
     at_return = _target_at_return(state, return_dt)
     # never lower than away before the return: a setback below the away temperature waits for the return
     target = max(at_return, params.away_temp)
-    rate, margin, lead_max = _default_rate(state, params), params.preheat_margin_s, _lead_max_s(state, away=True)
+    rate, margin, lead_max = _default_rate(state, params), params.preheat_margin_s, lead_max_s(state, away=True)
     ahead = _comfort_after_return(state, return_dt) if at_return <= state.config.setback_temp else None
     if ahead is not None and ahead[1] > target and ahead[0].timestamp() - return_ts <= SCHEDULE_PREHEAT_HORIZON_S:
         start_ts = ahead[0].timestamp()
@@ -390,7 +390,7 @@ def target_temperature(
                     return ahead, "schedule_preheat", None
                 return target, reason, None
             rate = _default_rate(state, params)
-            preheat_ts = preheat_start(start.timestamp(), ahead, temperature, rate, params.preheat_margin_s, _lead_max_s(state))
+            preheat_ts = preheat_start(start.timestamp(), ahead, temperature, rate, params.preheat_margin_s, lead_max_s(state))
             if now_ts >= preheat_ts or _latched(state, start.timestamp()):
                 return ahead, "schedule_preheat", preheat_ts
             return target, reason, preheat_ts
@@ -512,7 +512,7 @@ def evaluate_drying(
     """
     cfg = state.config
     prev = state.drying
-    if not cfg.bathroom_drying or not cfg.served_by_heat_pump:
+    if not cfg.bathroom_drying or not cfg.heated_by_heat_pump:
         return DryingState(), None
     under_way = prev.started_ts is not None  # drying, or waiting for the heat pump with its start time kept
     if under_way and now_ts - prev.started_ts > params.drying_max_s:

@@ -4,6 +4,18 @@
 
 Seit 0.7.0 ist die Konfiguration bei Version 4, von 0.5.0 bis 0.6.8 war sie bei Version 3.
 
+## 0.10.0 – 2026-12-22
+
+- Neu: mehrere Klimageräte, auch mehrere Innengeräte an einem Außengerät (Multisplit), alle gleichberechtigt in einer Liste unter *Konfigurieren → Klimageräte*; jeder Raum wählt sein Innengerät, ob Therme oder Klimagerät heizt, entscheidet Thriftherm je Außengerät (#12).
+- Neu: Jedes Außengerät kann seinen eigenen Stromzähler haben (#12).
+- Neu: Ein Klimagerät, das nicht heizen kann, wird nie zum Heizen geplant; seine Räume werden geheizt wie ohne das Gerät.
+- Neu: Der COP wird an jedem Außengerät mit nur einem Innengerät gemessen, mit seinen Sensoren und der Leistung vom Zähler oder vom Gerät selbst; ein Multisplit wird geschätzt (#12).
+- Neu: Jedes weitere Klimagerät hat wie das erste auch *Betriebsstatus*, *Abtauen oder Vereisung vermutet* und *Für Heizen verfügbar*.
+- Neu: *COP-Korrektur* in Prozent, um die COP-Kurve ohne Zähler an das eigene Gerät anzupassen; Standard 0 (#12).
+- Neu (Vorschau, ab Werk aus): ausschalten statt ruhen, wenn die Pause lang wird; der Mehrverbrauch beim Ruhen ist eintragbar oder wird mit den Startkosten vom Zähler des Außengeräts gelernt (#17).
+- Behoben: Ohne Fühler und Luftmengenkennlinie am Klimagerät begannen Lernläufe, die nichts messen konnten.
+- Behoben: Ein Ventil, das die vorherige Integration ganz geschlossen hinterlassen hatte (Öffnungsgrad 0, Schließgrad 100), öffnete Thriftherm nie; jetzt stellt es den Öffnungsgrad einmal auf 100 % (#18).
+
 ## 0.9.7 – 2026-12-19
 
 - Neu: Häkchen *Wirkungsgrad folgt der Rücklauftemperatur* für Brennwertthermen; der Vergleich mit der Wärmepumpe rechnet dann mit einem höheren Wirkungsgrad bei kühlem und einem niedrigeren bei heißem Rücklauf. Standard ist aus (#14).
