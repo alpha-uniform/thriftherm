@@ -33,12 +33,14 @@ class BoilerProfile:
     roles: Mapping[str, tuple[str, str]]  # config key -> (ebusd message, field)
     fast_messages: tuple[str, ...]  # polled with high priority; read directly while gas burns, all the time without a gas meter
     setmode_message: str  # takes the flow temperature and heating block
+    cylinder_message: str  # the cylinder temperature, read during a legionella run (engines/hot_water.py)
     heating_states: frozenset[int] = frozenset()  # status codes while the burner serves the heating circuit
     hot_water_states: frozenset[int] = frozenset()  # status codes while it makes hot water
     heating_after_states: frozenset[int] = frozenset()  # overrun and lockout after a heating run
     water_wait_states: frozenset[int] = frozenset()  # it waits, seeing too little water move through it
     fault_states: frozenset[int] = frozenset()  # those and the tests of its sensors that hold back the heating
     shown_states: Mapping[str, frozenset[int]] = field(default_factory=dict)  # the sensor "Boiler state": words for the codes
+    pump_mode_message: str | None = None  # the pump mode (Vaillant d.18), read and, when the user chooses one, written
 
     def shown_state(self, state_number: int | None) -> str | None:
         """What the boiler does in plain words (BOILER_STATES), None without a code; a code not listed is "other"."""
@@ -86,6 +88,8 @@ PROFILES: dict[str, BoilerProfile] = {
             # 4-minute pause), so a shorter list still helps: see the setup guide, section 2.5.
             fast_messages=("FlowTemp", "ReturnTemp", "Status01", "WP", "Statenumber"),
             setmode_message="SetMode",
+            cylinder_message="StorageTemp",
+            pump_mode_message="HcPumpMode",
             # S.1–S.4 fan start, ignition, burner on for heating; S.10–S.17 tapping, S.20–S.27
             # cylinder loading. S.5–S.8 are overrun and lockout after a heating run: no gas, but
             # the return is still warmer than the flow (measured 2026-09-24..26: 19 of 20 "hot

@@ -39,7 +39,9 @@ BOILER_FIELDS = [
     "boiler_nominal_input_kw", "boiler_pump_power_w", "boiler_ebus_circuit",
     "boiler_flow_setpoint_entity", "boiler_heating_enable_entity", "boiler_repeat_flow",
     "boiler_curve_flow_at_minus10", "boiler_curve_flow_at_plus15", "boiler_flow_min", "boiler_flow_max",
-    "boiler_heat_up_rate_k_h", "boiler_makes_hot_water", "boiler_hot_water_standby", "boiler_condensing",
+    "boiler_heat_up_rate_k_h", "boiler_makes_hot_water", "boiler_hot_water_standby",
+    "boiler_hot_water_schedule", "boiler_hot_water_temp", "boiler_legionella_day", "boiler_legionella_time",
+    "boiler_cylinder_temp", "boiler_condensing",
     "boiler_spread_min_room_share",
     "boiler_allow_active_control",
 ]
@@ -257,6 +259,8 @@ async def test_options_boiler_step_clears_what_was_left_empty(hass: HomeAssistan
         "boiler_curve_flow_at_minus10": 55.0, "boiler_curve_flow_at_plus15": 30.0, "boiler_flow_min": 30.0,
         "boiler_flow_max": 60.0, "boiler_heat_up_rate_k_h": 0.0,
         "boiler_makes_hot_water": True, "boiler_hot_water_standby": True,
+        "boiler_hot_water_schedule": None, "boiler_hot_water_temp": None, "boiler_cylinder_temp": None,
+        "boiler_legionella_day": "off", "boiler_legionella_time": "04:00:00",
         "boiler_condensing": True, "boiler_spread_min_room_share": 0.5,
         "boiler_allow_active_control": False,
     }
@@ -334,6 +338,7 @@ async def test_config_flow_without_ebusd_asks_for_the_entities(hass: HomeAssista
         "boiler_curve_flow_at_plus15": 30.0, "boiler_flow_min": 30.0, "boiler_flow_max": 60.0,
         "boiler_heat_up_rate_k_h": 0.0, "boiler_repeat_flow": False,
         "boiler_makes_hot_water": True, "boiler_hot_water_standby": True, "boiler_condensing": True,
+        "boiler_legionella_day": "off", "boiler_legionella_time": "04:00:00",
         "boiler_spread_min_room_share": 0.5,
         "boiler_allow_active_control": False,
     }
@@ -377,6 +382,11 @@ COLD, WARM = "boiler_curve_flow_at_minus10", "boiler_curve_flow_at_plus15"
 REFUSED_BOILER = [
     ({COLD: 30.0, WARM: 35.0}, COLD, "curve_inverted"),
     ({"boiler_flow_min": 50.0, "boiler_flow_max": 45.0}, "boiler_flow_min", "flow_min_above_max"),
+    (
+        {"boiler_hot_water_temp": 50.0, "boiler_cylinder_temp": "sensor.cylinder"},
+        "boiler_legionella_day", "legionella_day_needed",
+    ),
+    ({"boiler_hot_water_temp": 59.5, "boiler_legionella_day": "sun"}, "boiler_cylinder_temp", "cylinder_sensor_needed"),
 ]
 
 
@@ -389,7 +399,7 @@ async def test_options_boiler_step_refuses_an_inverted_curve_or_swapped_limits(h
     good = _prefilled(result)
     result = await hass.config_entries.options.async_configure(result["flow_id"], {**good, **bad})
     assert result["step_id"] == "boiler" and result["errors"] == {field: error}
-    assert _prefilled(result)[field] == bad[field]  # the answer is shown again
+    assert {k: _prefilled(result)[k] for k in bad} == bad  # the answer is shown again
     assert entry.options == before  # nothing saved
     result = await hass.config_entries.options.async_configure(result["flow_id"], good)
     assert result["type"] == "create_entry"
@@ -403,6 +413,33 @@ async def test_config_flow_boiler_step_refuses_an_inverted_curve_or_swapped_limi
     assert result["step_id"] == "boiler" and result["errors"] == {field: error}
     data = await _confirm_boiler_and_finish(hass, result, good)
     assert data["boiler_flow_min"] == 30.0 and data["boiler_curve_flow_at_minus10"] == 55.0
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"boiler_hot_water_temp": 60.0},
+        {"boiler_hot_water_temp": 50.0, "boiler_legionella_day": "daily", "boiler_cylinder_temp": "sensor.cylinder"},
+    ],
+)
+async def test_options_boiler_step_takes_the_hot_water_fields_and_clears_them_again(hass: HomeAssistant, answer) -> None:
+    entry = await _setup(hass)
+    hass.states.async_set("sensor.cylinder", "55")
+    answer = {**answer, "boiler_hot_water_schedule": "schedule.hot_water", "boiler_legionella_time": "02:30:00"}
+    result = await _open(hass, entry, "boiler")
+    good = _prefilled(result)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {**good, **answer})
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert {k: entry.options[k] for k in answer} == answer
+    result = await _open(hass, entry, "boiler")
+    assert {k: _prefilled(result)[k] for k in answer} == answer
+    result = await hass.config_entries.options.async_configure(result["flow_id"], good)
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert [entry.options[k] for k in ("boiler_hot_water_schedule", "boiler_hot_water_temp", "boiler_cylinder_temp")] == [
+        None, None, None,
+    ]
 
 
 async def test_options_outdoor_step_clears_what_was_left_empty(hass: HomeAssistant) -> None:

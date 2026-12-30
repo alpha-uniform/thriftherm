@@ -27,8 +27,10 @@ from homeassistant.util import dt as dt_util
 
 from ..const import (
     CONF_BOILER_CIRCULATION_L_H,
+    CONF_BOILER_CYLINDER_TEMP,
     CONF_BOILER_FLAME,
     CONF_BOILER_FLOW_TEMP,
+    CONF_BOILER_HOT_WATER_SCHEDULE,
     CONF_BOILER_HWC_MODE,
     CONF_BOILER_PUMP_RUNNING,
     CONF_BOILER_PUMP_STATE,
@@ -1266,6 +1268,8 @@ class SnapshotBuilder:
             flame=burning(self.read_text(cfg.get(CONF_BOILER_FLAME))),
             energy_sums_heating=sums["hc"],
             energy_sums_hot_water=sums["hwc"],
+            cylinder_temp=self.read_number(cfg.get(CONF_BOILER_CYLINDER_TEMP), RANGE_FLOW_TEMP, now, max_age),
+            hot_water_schedule_on=on_off(self.read_text(cfg.get(CONF_BOILER_HOT_WATER_SCHEDULE))),
         )
 
     def _hot_water_running(self, entity_id: str | None) -> str | None:
@@ -1420,7 +1424,8 @@ class SnapshotBuilder:
         # The gas meter and the pump say when the burner runs. A short burn lasts about
         # as long as one update cycle, so waiting for the next cycle loses it - and a lost
         # burn is a lost cycling signal. Both are quiet while the burner is off.
-        for key in (CONF_HEAT_PUMP_CLIMATE, CONF_GAS_FLOW, CONF_BOILER_PUMP_STATE, CONF_BOILER_PUMP_RUNNING, CONF_BOILER_FLAME):
+        for key in (CONF_HEAT_PUMP_CLIMATE, CONF_GAS_FLOW, CONF_BOILER_PUMP_STATE, CONF_BOILER_PUMP_RUNNING, CONF_BOILER_FLAME,
+                    CONF_BOILER_HOT_WATER_SCHEDULE):  # the schedule: or it is a cycle late
             if self.config.get(key):
                 watched.add(self.config[key])
         watched.update(reader.cfg.climate for reader in self._further_readers.values())

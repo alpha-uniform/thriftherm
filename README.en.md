@@ -35,7 +35,7 @@ To start, one temperature sensor or one smart valve per room is enough. Thrifthe
 Many boilers run without a real controller. The boiler then keeps its heating circuit at the knob temperature all winter, even when every thermostatic valve is closed. It fires for a few seconds at minimum load, overshoots and cycles. A typical case is a central room controller on the eBUS: it measures a single room, decided for the whole flat from it and was not connected to the internet. Thriftherm takes over the controller's job:
 
 - **Flow temperature as low as possible:** from the heating curve, the heat demand of the rooms and the spread between flow and return. The room that needs the most sets the flow.
-- **Heating blocked when no room needs heat.** Hot water is not touched and keeps following the knob.
+- **Heating blocked when no room needs heat.** Hot water keeps following the knob, or a schedule with legionella protection if you want.
 - **Heat-up speed of your choice** in °C per hour. More speed burns more gas.
 - **Hot water recognised:** after a shower learning pauses for an hour, so shower water does not upset the heating curve.
 - **Heating off over eBUS** (mode *Off (frost protection only)*): heating is off, hot water keeps working, and the knob can stay open.
@@ -132,13 +132,13 @@ The full list is in the [setup guide, step 1](en/SETUP.md#1-what-you-need).
 
 ## Status and responsibility
 
-**Writing to a gas boiler is your responsibility.** Over ebusd only the `SetMode` message is used and no installer parameters are written; with a boiler through entities (preview) only the two entities you choose. Changing the pump mode is a one-time decision you make yourself.
+**Writing to a gas boiler is your responsibility.** Over ebusd Thriftherm sends only the `SetMode` message by itself. It can change a single installer setting, the pump mode (d.18), and only when you choose it yourself; it then reads the value back to check. With a boiler through entities (preview) it writes only the two entities you choose.
 
-**What has been tried.** All controllers start in *Observe only*: they compute and publish what they would do and write nothing until you release active control. Blocking, flow control and the safety fallbacks are verified on the maintainer's boiler. The learned corrections have so far seen outdoor temperatures down to 2 °C, no frost yet. The heat pump add-on controls the maintainer's Midea PortaSplit, icing and defrosting included; other units have not been tried yet.
+**What has been tried.** All controllers start in *Observe only*: they compute and publish what they would do; by themselves they write nothing until you release active control. Blocking, flow control and the safety fallbacks are verified on the maintainer's boiler. The learned corrections have so far seen outdoor temperatures down to 2 °C, no frost yet. The heat pump add-on controls the maintainer's Midea PortaSplit, icing and defrosting included; other units have not been tried yet.
 
 **What Thriftherm does not do.**
 - It replaces no protection of the boiler: frost protection, overheating protection and burner lockout stay with the appliance.
-- It does not control the hot water temperature: the boiler keeps setting it; Thriftherm can only switch its keep-warm off.
+- It does not replace a hot water controller: the boiler keeps setting the temperature. If you want, it loads the cylinder only on a schedule, less hot day to day, and hot once a week against legionella (over ebusd, not tried on a cylinder yet); Thriftherm does not switch the circulation pump.
 - It sends nothing to the internet: no cloud, no telemetry, nothing loaded from outside. Everything runs in your Home Assistant.
 - Boilers without eBUS work only as a preview through entities so far; Thriftherm knows neither mixer circuits nor several heating circuits.
 

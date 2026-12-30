@@ -142,15 +142,56 @@ def _feed(meter: GroupMeter, start: float, minutes: int, watts: float | None, mo
 def test_the_rest_draw_is_learned_from_the_meter_while_all_rest_or_all_are_off() -> None:
     meter = GroupMeter("sensor.m")
     two_rest, two_off = {"1": "resting", "2": "resting"}, {"1": "off", "2": "off"}
-    ts = _feed(meter, 0.0, 39, 34.0, two_rest)  # the first ten minutes are not steady yet
+    one_runs = {"1": "running", "2": "resting"}
+    ts = _feed(meter, 0.0, 5, 400.0, one_runs)
+    ts = _feed(meter, ts, 39, 34.0, two_rest)  # the first ten minutes are not steady yet
     assert meter.rest_extra_w(2) is None and len(meter.rest) == 29
     ts = _feed(meter, ts, 45, 10.0, two_off)
     assert meter.rest_extra_w(2) is None  # 29 samples of the rest only
+    ts = _feed(meter, ts, 5, 400.0, one_runs)
     ts = _feed(meter, ts, 12, 34.0, two_rest)
     assert meter.rest_extra_w(2) == pytest.approx(12.0)
     assert rest_or_off.rest_draw(None, meter, 2) == (12.0, "learned")
     assert rest_or_off.rest_draw(25.0, meter, 2) == (25.0, "manual")
     assert rest_or_off.rest_draw(None, None, 2) == (10.0, "default")
+
+
+def test_a_rest_before_the_first_compressor_run_is_not_learned_from() -> None:
+    """A unit switched on draws less until its compressor has run once: only the rests after a run are what a pause
+    costs (#17: about 10 W before, 21 to 35 W in every pause after)."""
+    meter = GroupMeter("sensor.m")
+    rest, off = {"1": "resting"}, {"1": "off"}
+    ts = _feed(meter, 0.0, 45, 8.0, off)
+    ts = _feed(meter, ts, 45, 10.0, rest)  # switched on, the compressor has not run yet
+    assert not meter.rest
+    ts = _feed(meter, ts, 10, 420.0, {"1": "running"})
+    ts = _feed(meter, ts, 45, 28.0, rest)
+    assert set(meter.rest) == {28.0} and meter.rest_extra_w(1) == pytest.approx(20.0)
+    ts = _feed(meter, ts, 20, 8.0, off)  # off in between: the next rest waits for a run again
+    ts = _feed(meter, ts, 45, 10.0, rest)
+    assert set(meter.rest) == {28.0}
+    ts = _feed(meter, ts + 1800.0, 45, 10.0, rest)  # after a gap nothing is known of a run
+    assert set(meter.rest) == {28.0}
+
+
+def test_a_compressor_that_shows_its_frequency_counts_as_a_run_too() -> None:
+    meter = GroupMeter("sensor.m")
+    rest = {"1": "resting"}
+    ts = _feed(meter, 0.0, 5, 60.0, rest, compressor=True)  # a small unit, below what the meter alone tells a run by
+    _feed(meter, ts, 45, 30.0, rest)
+    assert set(meter.rest) == {30.0}
+
+
+def test_rests_stored_before_they_waited_for_a_run_are_dropped() -> None:
+    """Up to 0.10.0 both levels went into one median: those samples are not kept."""
+    old = {"meter": "sensor.m", "rest": [10.0] * 40, "off": [8.0] * 40, "start": [90.0], "resume": [40.0]}
+    back = GroupMeter.from_storage(old, "sensor.m")
+    assert not back.rest and len(back.off) == 40 and list(back.start) == [90.0]
+    meter = GroupMeter("sensor.m")
+    ts = _feed(meter, 0.0, 10, 420.0, {"1": "running"})
+    _feed(meter, ts, 45, 28.0, {"1": "resting"})
+    again = GroupMeter.from_storage(json.loads(json.dumps(meter.to_storage())), "sensor.m")
+    assert list(again.rest) == list(meter.rest) and again.rest
 
 
 def test_only_steady_samples_count() -> None:
@@ -337,6 +378,11 @@ async def test_a_further_unit_learns_from_its_group_meter_and_is_switched_off_by
     coordinator = plant.coordinator
     meter = coordinator.heat_pump_groups[1].meter
     meter.off.extend([8.0] * 40)
+    for entity in (METER, "sensor.midea_power"):  # the compressors run first: only the rests after a run are learned from
+        hass.states.async_set(entity, "400")
+    await _minutes(plant, freezer, 2, {"bed": 21.6, "bath": 21.6})
+    hass.states.async_set(METER, "40")
+    hass.states.async_set("sensor.midea_power", "12.5")
     await _minutes(plant, freezer, 45, {"bed": 21.6, "bath": 21.6})
     assert len(meter.rest) >= 30
     attrs = hass.states.get("sensor.thriftherm_heat_pump_3_command").attributes["rest_or_off"]

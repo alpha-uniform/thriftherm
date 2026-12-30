@@ -37,15 +37,15 @@ Plus *ebusd Signal* from the ebusd device itself; that is no read at the boiler.
 
 ## Worth keeping
 
-Thriftherm does not read these messages, but they are useful all the same:
+Thriftherm does not need these messages, but they are useful all the same:
 
 | ebusd message | For |
 |---|---|
 | HcHours, HcStarts, HwcHours, HwcStarts, PumpHours, HcPumpStarts | operating hours and starts of burner and pump, for a dashboard for example |
 | ExtFlowTempDesiredMin (d.09) | shows which setpoint the boiler has accepted; 90 means: it is running by its own knob |
 | FlowTempDesired | the setpoint in force |
-| HcPumpMode (d.18) | proves the pump setting |
-| StorageTemp | temperature on the hot water side |
+| HcPumpMode (d.18) | shows the pump setting. Thriftherm asks for it itself (every six hours), even if you exclude it here; some boilers do not answer it ("invalid position") |
+| StorageTemp | temperature on the hot water side; with a cylinder Thriftherm reads it if you select it as *Cylinder temperature (sensor)* |
 | HoursTillService | hours until service |
 
 ## What nobody needs

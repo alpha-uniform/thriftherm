@@ -428,6 +428,35 @@ def test_a_heat_pump_that_cannot_heat_is_one_warning_not_two() -> None:
     assert result["warnings"] == ["Heat pump blocked: Fan only"]
 
 
+def _safety_warning(state: str, issues: list, frost_rooms: tuple = ()) -> dict:
+    """The kind and the text of the card's safety line."""
+    attributes = json.dumps({"issues": issues, "frost_rooms": list(frost_rooms)})
+    return _run_card(f"""
+      const main = new (customElements.get("thriftherm-card"))();
+      main.setConfig({{}});
+      const hass = makeHass();
+      hass.entities["sensor.thriftherm_safety_state"] = {{
+        entity_id: "sensor.thriftherm_safety_state", platform: "thriftherm", translation_key: "safety_state" }};
+      hass.states["sensor.thriftherm_safety_state"] = {{
+        entity_id: "sensor.thriftherm_safety_state", state: "{state}", attributes: {attributes}, last_updated: "t0" }};
+      await shown(main, hass);
+      const found = [...main.shadowRoot.innerHTML.matchAll(/class="warn (\\w+)">[\\s\\S]*?warn-text">([^<]*)</g)];
+      console.log(JSON.stringify({{ lines: found.map((m) => [m[1], m[2]]) }}));
+    """)
+
+
+def test_a_room_measured_by_its_thermostat_is_a_hint_and_no_alarm() -> None:
+    """The room is still controlled, by the thermostat's own temperature: said in the colour of a hint. Anything more
+    (another fault beside it, hands off, frost) keeps the alarm."""
+    soft = ["room_using_trv_fallback:wohnzimmer", "room_using_trv_fallback:badezimmer"]
+    lines = _safety_warning("degraded", soft)["lines"]
+    assert [kind for kind, _ in lines] == ["warning"] and "Wohnzimmer" in lines[0][1] and "Badezimmer" in lines[0][1]
+    assert [k for k, _ in _safety_warning("degraded", [*soft, "ebusd_signal_lost"])["lines"]] == ["error"]
+    assert [k for k, _ in _safety_warning("degraded", soft, ("wohnzimmer",))["lines"]] == ["error"]
+    assert [k for k, _ in _safety_warning("fallback", soft)["lines"]] == ["error"]
+    assert [k for k, _ in _safety_warning("degraded", ["room_temperature_missing:wohnzimmer"])["lines"]] == ["error"]
+
+
 def _decision(*items) -> dict:
     return {"codes": [r.code for r in items], "texts": texts.render_reasons(items, "en", {})}
 

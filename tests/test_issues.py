@@ -58,6 +58,15 @@ def test_the_result_of_the_cycle_that_just_ran_is_what_counts(monkeypatch):
     assert "boiler_data_unavailable" in issues.detect(hass, coord, fresh, pending) and not pending
 
 
+def test_a_pump_mode_not_read_yet_leaves_an_ignored_notice_alone():
+    hass = SimpleNamespace(states=_States())
+    coord = _coordinator(available=True)
+    coord.boiler_control_mode, coord.has_pump_mode, coord.pump_mode = "active", True, None
+    pending: set[str] = set()
+    found = issues.detect(hass, coord, None, pending)
+    assert "pump_mode_post_run" not in found and "pump_mode_post_run" in pending
+
+
 def _heat_pump_rooms(installed_in: str | None, duct_factor: float):
     return _units_coordinator({"1": ("1", installed_in, duct_factor, True)}, {"wohnzimmer": "1"})
 

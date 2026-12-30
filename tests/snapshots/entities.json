@@ -2225,6 +2225,39 @@
    "unique_id": "ENTRY_boiler_control",
    "unit_of_measurement": null
   },
+  "select.thriftherm_boiler_pump_mode_d_18": {
+   "attributes": {
+    "friendly_name": "Thriftherm Boiler pump mode (d.18)",
+    "icon": "mdi:pump",
+    "options": [
+     "post_run",
+     "permanent"
+    ]
+   },
+   "capabilities": {
+    "options": [
+     "post_run",
+     "permanent"
+    ]
+   },
+   "device": {
+    "child": false,
+    "identifiers": [
+     "thriftherm/ENTRY"
+    ],
+    "manufacturer": "Thriftherm",
+    "model": "Heating control",
+    "name": "Thriftherm",
+    "parent": null
+   },
+   "options": {},
+   "original_device_class": null,
+   "original_icon": "mdi:pump",
+   "state": "unavailable",
+   "translation_key": "boiler_pump_mode",
+   "unique_id": "ENTRY_boiler_pump_mode",
+   "unit_of_measurement": null
+  },
   "select.thriftherm_heat_pump_control": {
    "attributes": {
     "active_control_released": false,
@@ -2698,6 +2731,7 @@
     "friendly_name": "Thriftherm Boiler command",
     "heating_blocked": false,
     "heating_curve_flow": 41.0,
+    "hot_water_plan": "allowed",
     "icon": "mdi:water-boiler",
     "learned_offset_k": 0.0,
     "learning_phase": "paused",
@@ -4313,6 +4347,39 @@
    "unique_id": "ENTRY_boiler_control",
    "unit_of_measurement": null
   },
+  "select.thriftherm_boiler_pump_mode_d_18": {
+   "attributes": {
+    "friendly_name": "Thriftherm Boiler pump mode (d.18)",
+    "icon": "mdi:pump",
+    "options": [
+     "post_run",
+     "permanent"
+    ]
+   },
+   "capabilities": {
+    "options": [
+     "post_run",
+     "permanent"
+    ]
+   },
+   "device": {
+    "child": false,
+    "identifiers": [
+     "thriftherm/ENTRY"
+    ],
+    "manufacturer": "Thriftherm",
+    "model": "Heating control",
+    "name": "Thriftherm",
+    "parent": null
+   },
+   "options": {},
+   "original_device_class": null,
+   "original_icon": "mdi:pump",
+   "state": "unavailable",
+   "translation_key": "boiler_pump_mode",
+   "unique_id": "ENTRY_boiler_pump_mode",
+   "unit_of_measurement": null
+  },
   "select.thriftherm_heat_pump_control": {
    "attributes": {
     "active_control_released": true,
@@ -4790,6 +4857,7 @@
     "friendly_name": "Thriftherm Boiler command",
     "heating_blocked": false,
     "heating_curve_flow": 41.0,
+    "hot_water_plan": "allowed",
     "icon": "mdi:water-boiler",
     "learned_offset_k": 0.0,
     "learning_phase": "paused",
@@ -6300,6 +6368,39 @@
    "unique_id": "ENTRY_boiler_control",
    "unit_of_measurement": null
   },
+  "select.thriftherm_boiler_pump_mode_d_18": {
+   "attributes": {
+    "friendly_name": "Thriftherm Boiler pump mode (d.18)",
+    "icon": "mdi:pump",
+    "options": [
+     "post_run",
+     "permanent"
+    ]
+   },
+   "capabilities": {
+    "options": [
+     "post_run",
+     "permanent"
+    ]
+   },
+   "device": {
+    "child": false,
+    "identifiers": [
+     "thriftherm/ENTRY"
+    ],
+    "manufacturer": "Thriftherm",
+    "model": "Heating control",
+    "name": "Thriftherm",
+    "parent": null
+   },
+   "options": {},
+   "original_device_class": null,
+   "original_icon": "mdi:pump",
+   "state": "unavailable",
+   "translation_key": "boiler_pump_mode",
+   "unique_id": "ENTRY_boiler_pump_mode",
+   "unit_of_measurement": null
+  },
   "select.thriftherm_operating_mode": {
    "attributes": {
     "away_return_provisional": false,
@@ -6689,6 +6790,7 @@
     "friendly_name": "Thriftherm Boiler command",
     "heating_blocked": false,
     "heating_curve_flow": 41.0,
+    "hot_water_plan": "allowed",
     "icon": "mdi:water-boiler",
     "learned_offset_k": 0.0,
     "learning_phase": "paused",

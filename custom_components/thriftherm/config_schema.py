@@ -23,6 +23,7 @@ from .const import (
     CONF_BOILER_CONDENSING,
     CONF_BOILER_CURVE_COLD,
     CONF_BOILER_CURVE_WARM,
+    CONF_BOILER_CYLINDER_TEMP,
     CONF_BOILER_EBUS_CIRCUIT,
     CONF_BOILER_EFFICIENCY,
     CONF_BOILER_EFFICIENCY_BY_RETURN,
@@ -34,8 +35,12 @@ from .const import (
     CONF_BOILER_FLOW_TEMP,
     CONF_BOILER_HEAT_UP_RATE,
     CONF_BOILER_HEATING_ENABLE_ENTITY,
+    CONF_BOILER_HOT_WATER_SCHEDULE,
     CONF_BOILER_HOT_WATER_STANDBY,
+    CONF_BOILER_HOT_WATER_TEMP,
     CONF_BOILER_HWC_MODE,
+    CONF_BOILER_LEGIONELLA_DAY,
+    CONF_BOILER_LEGIONELLA_TIME,
     CONF_BOILER_MAKES_HOT_WATER,
     CONF_BOILER_NOMINAL_INPUT_KW,
     CONF_BOILER_PROFILE,
@@ -172,6 +177,8 @@ from .const import (
     DEFAULT_BOILER_FLOW_MIN,
     DEFAULT_BOILER_HEAT_UP_RATE,
     DEFAULT_BOILER_HOT_WATER_STANDBY,
+    DEFAULT_BOILER_LEGIONELLA_DAY,
+    DEFAULT_BOILER_LEGIONELLA_TIME,
     DEFAULT_BOILER_MAKES_HOT_WATER,
     DEFAULT_BOILER_REPEAT_FLOW,
     DEFAULT_BOILER_SPREAD_MIN_ROOM_SHARE,
@@ -239,6 +246,7 @@ from .const import (
     FAN_STAGE_CHOICES,
     FIRST_HEAT_PUMP_KEY,
     HEAT_PUMP_COP_CORRECTION_MAX,
+    LEGIONELLA_DAYS,
     ROOM_LEAD_MAX_K,
     ROOM_TEMP_RANGES,
     SHORTFALL_CHOICES,
@@ -253,6 +261,7 @@ from .const import (
 )
 from .engines import cop_profiles
 from .engines.cop import parse_airflow_curve
+from .engines.hot_water import LEGIONELLA_C
 from .engines.room import parse_schedule
 
 ROOM_ACTION_ADD = "add-room"  # slugified room keys never contain a hyphen
@@ -442,6 +451,15 @@ def schema_boiler(cur: Mapping[str, Any]) -> vol.Schema:
             ),
             _req(CONF_BOILER_MAKES_HOT_WATER, cur, DEFAULT_BOILER_MAKES_HOT_WATER): selector.BooleanSelector(),
             _req(CONF_BOILER_HOT_WATER_STANDBY, cur, DEFAULT_BOILER_HOT_WATER_STANDBY): selector.BooleanSelector(),
+            _opt(CONF_BOILER_HOT_WATER_SCHEDULE, cur): _entity("schedule"),
+            _opt(CONF_BOILER_HOT_WATER_TEMP, cur): _number(45, 65, 0.5, "°C"),
+            _req(CONF_BOILER_LEGIONELLA_DAY, cur, DEFAULT_BOILER_LEGIONELLA_DAY): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=list(LEGIONELLA_DAYS), translation_key="legionella_day", mode=selector.SelectSelectorMode.DROPDOWN
+                )
+            ),
+            _req(CONF_BOILER_LEGIONELLA_TIME, cur, DEFAULT_BOILER_LEGIONELLA_TIME): selector.TimeSelector(),
+            _opt(CONF_BOILER_CYLINDER_TEMP, cur): _entity("sensor"),
             _req(CONF_BOILER_CONDENSING, cur, DEFAULT_BOILER_CONDENSING): selector.BooleanSelector(),
             _req(CONF_BOILER_SPREAD_MIN_ROOM_SHARE, cur, DEFAULT_BOILER_SPREAD_MIN_ROOM_SHARE): _number(0, 1, 0.05),
             _req(CONF_BOILER_ALLOW_ACTIVE, cur, DEFAULT_BOILER_ALLOW_ACTIVE): selector.BooleanSelector(),
@@ -1142,6 +1160,13 @@ def validate_boiler(user_input: Mapping[str, Any]) -> dict[str, str]:
     setpoint, enable = user_input.get(CONF_BOILER_FLOW_SETPOINT_ENTITY), user_input.get(CONF_BOILER_HEATING_ENABLE_ENTITY)
     if bool(setpoint) != bool(enable):
         errors[CONF_BOILER_HEATING_ENABLE_ENTITY if setpoint else CONF_BOILER_FLOW_SETPOINT_ENTITY] = "boiler_entities_incomplete"
+    # Below the legionella temperature day to day: a run is needed, and a sensor that shows it works.
+    everyday = user_input.get(CONF_BOILER_HOT_WATER_TEMP)
+    if everyday is not None and float(everyday) < LEGIONELLA_C:
+        if user_input.get(CONF_BOILER_LEGIONELLA_DAY, DEFAULT_BOILER_LEGIONELLA_DAY) == "off":
+            errors[CONF_BOILER_LEGIONELLA_DAY] = "legionella_day_needed"
+        if not user_input.get(CONF_BOILER_CYLINDER_TEMP):
+            errors[CONF_BOILER_CYLINDER_TEMP] = "cylinder_sensor_needed"
     # The circuit is one level of the topic SetMode is written to (ebusd/<circuit>/SetMode/set): a '+' or
     # '#' made every publish fail while the control was active, a '/' built another path (review 2026-11-08).
     if CONF_BOILER_EBUS_CIRCUIT in user_input and not _EBUS_CIRCUIT.fullmatch(str(user_input[CONF_BOILER_EBUS_CIRCUIT]).strip()):

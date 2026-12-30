@@ -253,6 +253,10 @@ The step *Gas boiler (ebusd) and gas meter* looks for your ebusd boiler and fill
 | Power of the heating pump (W, optional) | only with a heat pump: the electricity of the boiler's heating pump then joins the price of boiler heat ([how](GUIDE.md#heat-pump-optional)). A pump in permanent mode often draws 20 to 50 W (type plate or a smart plug). Leave empty to compare gas alone |
 | Boiler makes hot water | leave it on. Switch it off only on a boiler that only heats; otherwise, without a status number and gas meter, a heating run can count as hot water |
 | Keep hot water ready (keep-warm of a combi boiler, cylinder loading) | leave it on. Switch it off only on a combi boiler without a cylinder whose keep-warm bothers you at night (about one burner start an hour with no heating demand); it only acts with active boiler control |
+| Hot water schedule | leave empty or select a schedule helper: outside its blocks the boiler does not load the cylinder ([guide, hot water](GUIDE.md#hot-water-schedule-and-legionella-protection)) |
+| Everyday cylinder temperature | only with a hot water cylinder; leave empty and the knob applies. Below 60 °C the next three fields are needed |
+| Legionella protection: day, time | only with a hot water cylinder, otherwise leave *Off*. Pick a day and set the boiler's hot water knob to at least 60 °C, better 65 °C; mind the [risk of scalding](GUIDE.md#hot-water-schedule-and-legionella-protection) |
+| Cylinder temperature (sensor) | on a boiler with a cylinder ebusd **StorageTemp**; otherwise leave empty |
 | ebusd circuit of the boiler (usually bai) | keep `bai` unless your ebusd device uses another circuit name |
 | Heating curve: flow temperature at -10 °C outdoor | start with the default 55 °C |
 | Heating curve: flow temperature at +15 °C outdoor | start with the default 30 °C |
@@ -283,7 +287,7 @@ A boiler without eBUS can be controlled through two entities that have to exist 
 | Heating pump running | optional: binary sensor "central heating active" |
 | Flow temperature | the flow temperature sensor (needed) |
 
-With the number and the switch chosen nothing goes to ebusd any more; the ebusd circuit and *Keep hot water ready* have no effect then. Both are always needed. While the heating is blocked, Thriftherm only switches the switch off and writes no flow; when it releases the heating, the flow goes first, then the switch.
+With the number and the switch chosen nothing goes to ebusd any more; the ebusd circuit, *Keep hot water ready*, the hot water schedule, the everyday temperature and legionella protection have no effect then. Both are always needed. While the heating is blocked, Thriftherm only switches the switch off and writes no flow; when it releases the heating, the flow goes first, then the switch.
 
 One difference to ebusd: an ebusd command runs out after a few minutes and the boiler heats by its knob again. An entity keeps what it was sent. So Thriftherm hands the boiler back itself (heating on) whenever it stops controlling: when switched to *Observe only* and without boiler data with the flow of the heating curve, which then keeps following the outdoor temperature; when Home Assistant stops with the maximum flow, as a knob would stand. If the number or the switch cannot be reached at that moment, a repair notice says so, and Thriftherm hands the boiler back as soon as they are back while Home Assistant runs. Entities Thriftherm never commanded are not touched. If Home Assistant crashes or loses power, the last state stays – a blocked heating included. Check whether your adapter has a timeout of its own for that case.
 
@@ -422,10 +426,10 @@ Only for a gas boiler with eBUS.
 1. **Turn the front knob to the highest flow temperature you want to allow**, for example 55 °C. The knob stays the upper limit, and it is what the boiler falls back to if Home Assistant stops. Do not turn it to the left stop: on a Vaillant atmoTEC that is summer mode and blocks heating whatever Thriftherm sends.
 2. **Check the pump mode once.** With the factory setting the pump may stop together with the burner: the boiler cycles all day, but the radiators far down the circuit stay cold. Why this happens: [user guide, pump mode](GUIDE.md#why-the-pump-mode-matters).
    - Vaillant: d.18 = 0 "post-run" is the factory setting – the pump runs only with the burner, plus a short overrun. d.18 = 1 "permanent" – the pump runs while heating is released and stops when Thriftherm blocks heating.
-   - Change it in the boiler's service menu, or once via ebusd (message `HcPumpMode`, values `post_run`, `permanent`, `winter`).
+   - To change it: *Boiler pump mode (d.18)* on the Thriftherm device. This takes about 10 seconds, because Thriftherm reads the value back afterwards. After a restart it takes a minute or two until the selection is available. If it stays unavailable although ebusd is running, your boiler does not report the value over ebusd (some answer "invalid position"); then change it in the boiler's service menu. Some boilers know other values, for instance only 1 and 3 (eco, the pump runs intermittently): Thriftherm shows every value, 0 and 1 can be chosen. If the boiler stores something other than what you chose, Thriftherm says so.
    - Check your boiler's manual first; other makes use other codes.
 
-   Thriftherm never writes installer parameters: changing the pump mode is your decision.
+   Thriftherm never changes the pump mode by itself, and no other installer setting at all. What you choose stays stored in the boiler, also without Thriftherm.
 
 ## 7. Observe only first, then Active
 

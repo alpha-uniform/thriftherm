@@ -15,6 +15,7 @@ from ..models import Parameters, RoomResult
 from . import flow_driver, heat_up
 from .boiler_load import CLASSES, ROOM_MARK, LoadLine, class_of, line_of, lines_from_storage, lines_to_storage
 from .common import as_dict, as_float, as_floats
+from .hot_water import HotWaterMemory
 
 CORRECTION_LIMIT_K = 10.0  # the level and the slope correction each stay within this
 CURVE_WARM_C = 15.0  # outdoor temperatures of the curve's two points
@@ -88,6 +89,7 @@ class BoilerMemory:
     hot_water_guessed: bool = False  # the last hot water sign was a guess, not the boiler's status code
     hot_water_before_guess_ts: float | None = None  # hot_water_seen_ts before that guess; not stored
     warm_start_ts: float | None = None  # last burn of the boiler's warm start (engines/boiler_control.py); not stored
+    hot_water: HotWaterMemory = field(default_factory=HotWaterMemory)  # the legionella run (engines/hot_water.py)
     # --- what was learned: the curve's level, and what it needs on top towards the cold point. This is
     # the common correction, where a room without a value of its own starts; each room has a line of its own
     # within each load class (`lines`).
@@ -188,6 +190,7 @@ class BoilerMemory:
             "comp_left_k": self.comp_left_k,
             "comp_left_key": self.comp_left_key,
             "drivers": flow_driver.to_storage(self.drivers),
+            "hot_water": self.hot_water.to_storage(),
         }
 
     @classmethod
@@ -218,6 +221,7 @@ class BoilerMemory:
         level = offset if offset is not None and isfinite(offset) else 0.0
         slope = slope if slope is not None and isfinite(slope) else 0.0
         return cls(
+            hot_water=HotWaterMemory.from_storage(data.get("hot_water")),
             offset_k=level,
             slope_k=slope,
             adjustments=tuple(t for t, _ in steps),
@@ -274,6 +278,10 @@ class BoilerInputs:
     forced_flow_c: float | None = None
     free_valves: bool = False
     no_new_release: bool = False  # signs of a fault of the boiler: a block stays (engines/boiler.py)
+    hot_water_ours: bool = True  # False: a boiler through entities, it is told nothing about hot water
+    hot_water_due_ts: float | None = None  # the latest legionella run due (engines/hot_water.due); None: off
+    hot_water_schedule_on: bool | None = None  # None: no schedule helper, or it cannot be read
+    cylinder_c: float | None = None
     # the rooms heating along last cycle (heat_call.join), each with its valve's opening in %: a trial of the curve is
     # judged by the burner only while these stay as they were (boiler_learning.review_trials)
     heating_along: tuple[tuple[str, float], ...] = ()

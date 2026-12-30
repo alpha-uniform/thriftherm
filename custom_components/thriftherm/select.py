@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import SEASON_AUTO
 from .coordinator import ThrifthermConfigEntry, ThrifthermCoordinator
+from .engines import pump_mode
 from .entity import SettingEntity
 
 
@@ -16,6 +18,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ThrifthermConfigEntry, a
     entities: list[SelectEntity] = [ModeSelect(coordinator), ControlSelect(coordinator, "room_control", "mdi:thermostat", "room_")]
     if coordinator.has_boiler:
         entities.append(ControlSelect(coordinator, "boiler_control", "mdi:water-boiler", "boiler_"))
+    if coordinator.has_pump_mode:
+        entities.append(PumpModeSelect(coordinator))
     if coordinator.has_heat_pump:
         entities.append(ControlSelect(coordinator, "midea_control", "mdi:heat-pump-outline", ""))
     if coordinator.cooling_allowed:
@@ -156,3 +160,35 @@ class ControlSelect(SettingEntity, SelectEntity):
         getattr(self.coordinator, f"set_{self._prefix}control_mode")(option)
         self.async_write_ha_state()
         await self.coordinator.async_refresh()
+
+
+class PumpModeSelect(SettingEntity, SelectEntity):
+    """The boiler's pump mode (Vaillant d.18): shows what the boiler reports, written only when chosen here.
+
+    In every control mode: it is the user's own action, and the setup has it before going active.
+    """
+
+    _attr_translation_key = "boiler_pump_mode"
+    _attr_icon = "mdi:pump"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: ThrifthermCoordinator) -> None:
+        super().__init__(coordinator, "boiler_pump_mode")
+        self.suggest_english_entity_id()
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.pump_mode is not None  # nothing to choose where the boiler does not report it
+
+    @property
+    def options(self) -> list[str]:
+        offered, current = list(pump_mode.OFFERED), self.coordinator.pump_mode
+        # another value in force (winter, eco, a bare number) is shown, and cannot be chosen anew once left
+        return offered if current is None or current in offered else [*offered, current]
+
+    @property
+    def current_option(self) -> str | None:
+        return self.coordinator.pump_mode
+
+    async def async_select_option(self, option: str) -> None:
+        await self.coordinator.async_set_pump_mode(option)

@@ -501,7 +501,7 @@ def test_stored_memories_keep_their_format_and_drop_what_is_not_a_number():
         "last_flow", "ramp_from", "ramp_since_ts", "hot_water_seen_ts", "starts_day_ts", "comp_ts", "comp_ok_k",
         "comp_short_k", "comp_floor_k", "comp_ample_ts", "comp_left_ts", "burns", "starts_today", "burn_interrupted", "lines",
         "heat_up",
-        "comp_k", "comp_lines", "comp_key", "comp_last_up", "comp_left_k", "comp_left_key", "drivers",
+        "comp_k", "comp_lines", "comp_key", "comp_last_up", "comp_left_k", "comp_left_key", "drivers", "hot_water",
     ]
     assert boiler.burn_since_ts is None  # a burn in progress does not outlast a restart
 

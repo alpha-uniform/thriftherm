@@ -33,6 +33,7 @@ def test_vaillant_profile_is_what_was_hard_coded() -> None:
     assert DEFAULT_PROFILE == "vaillant_bai" and p.circuit == "bai"
     assert p.fast_messages == ("FlowTemp", "ReturnTemp", "Status01", "WP", "Statenumber")
     assert p.setmode_message == "SetMode"
+    assert p.pump_mode_message == "HcPumpMode"
     assert dict(p.roles) == {
         "boiler_flow_temp": ("FlowTemp", "temp"),
         "boiler_return_temp": ("ReturnTemp", "temp"),

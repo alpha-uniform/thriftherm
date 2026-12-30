@@ -58,6 +58,11 @@
           "boiler_heat_up_rate_k_h": "Heat-up speed (°C per hour, 0 = off)",
           "boiler_makes_hot_water": "Boiler makes hot water",
           "boiler_hot_water_standby": "Keep hot water ready (keep-warm of a combi boiler, cylinder loading)",
+          "boiler_hot_water_schedule": "Hot water schedule",
+          "boiler_hot_water_temp": "Everyday cylinder temperature",
+          "boiler_legionella_day": "Legionella protection: day",
+          "boiler_legionella_time": "Legionella protection: time",
+          "boiler_cylinder_temp": "Cylinder temperature (sensor)",
           "boiler_condensing": "Condensing boiler",
           "boiler_spread_min_room_share": "Share of rooms that must call before the spread judges the curve",
           "boiler_allow_active_control": "Release active boiler control (otherwise observe only)"
@@ -68,12 +73,17 @@
           "boiler_pump_power_w": "Its electricity joins the price of boiler heat: Thriftherm counts how long the pump runs and how much heat the boiler gives, and adds the pump's electricity per kWh of heat. An air conditioner that takes over then also saves the pump's electricity. Leave empty to compare gas alone. A pump in permanent mode often draws 20 to 50 W.",
           "boiler_makes_hot_water": "Switch off for a boiler that only heats (hot water comes from elsewhere). Without a status number and gas meter Thriftherm otherwise guesses hot water from the temperatures, and a heating run can look like one.",
           "boiler_hot_water_standby": "Off: with active boiler control, the boiler no longer heats for hot water without a tap open, so it stops firing about once an hour to keep its exchanger warm. A tap still gets hot water, a little later. Leave it on if a hot water cylinder is connected: it would no longer be loaded.",
+          "boiler_hot_water_schedule": "A schedule helper. Outside its blocks the boiler does not load the cylinder, and a combi boiler does not keep the water warm. Tapping always works. The schedule then applies instead of *Keep hot water ready*. Only with ebusd and active boiler control.",
+          "boiler_hot_water_temp": "Empty: the boiler's knob decides. Otherwise the boiler loads the cylinder only up to this value day to day, at most up to the knob. Below 60 °C it takes a day for legionella protection and the cylinder temperature sensor. Only for boilers with a cylinder.",
+          "boiler_legionella_day": "On this day the boiler loads the cylinder up to the temperature of its knob, whatever the schedule and the everyday temperature say. Only for boilers with a cylinder: on a combi boiler the knob sets the temperature at the tap. Set the knob to at least 60 °C for this, better 65 °C. Caution: the water at the taps can then be hot enough to scald.",
+          "boiler_legionella_time": "The run ends once the cylinder has had at least 60 °C for an hour, after two hours at the latest. A missed run is made up.",
+          "boiler_cylinder_temp": "With ebusd *StorageTemp*. Thriftherm uses it to check that the cylinder gets hot enough during legionella protection, and tells you if it does not.",
           "boiler_condensing": "At its own limit (cycling on its least power, on average far below the flow sent) Thriftherm sends more than the heating curve while a room does not get there: up to 55 °C for a condensing boiler, whose efficiency falls with a hot return, otherwise up to the maximum flow temperature. Untick it for an older boiler without condensing.",
           "boiler_spread_min_room_share": "The flow/return spread only says something about the heating curve while enough radiators take heat: one open radiator returns the water almost as warm as it went out, and a small spread then used to lower the curve wrongly. With fewer calling rooms than this share of the rooms that can take heat right now (rounded up, at least one), only the progress of the calling rooms counts. Rooms that merely heat along are not counted. 0.5 = half of the rooms. The heating curve per load class counts more rooms than this share as the majority (0.5: three of four rooms).",
           "boiler_heat_up_rate_k_h": "How fast a room is to warm up while the boiler heats it, for every heat-up of a room that is 1 °C or more below its target (after a raise, the setback or an open window). Slower than this, Thriftherm raises the flow for this room every 20 minutes and remembers per room how much it took, as the start for its next heat-up; much faster, it lowers it again. More speed burns more gas. Only acts with active boiler control. 0 leaves the flow as before: heating curve, learned correction and up to 8 °C extra while a room is far below target.",
           "boiler_flame": "Only needed without a gas meter and without status codes (ebusd), e.g. with OpenTherm. Thriftherm takes the best burner sign there is: the gas flow first, then the boiler's status code, then this sensor, else the pump.",
           "gas_flow": "Also tells Thriftherm when the burner runs. Enter it only if it shows the flame within about a minute; a slow pulse sensor is better left empty, then the boiler's status code counts. The meter reading (volume) is enough for gas by purpose.",
-          "boiler_allow_active_control": "Off: Thriftherm only reads the boiler and writes nothing to it. Switch it on once the values above look right."
+          "boiler_allow_active_control": "Off: Thriftherm only reads the boiler and writes nothing to it by itself. Switch it on once the values above look right."
         }
       },
       "midea": {
@@ -181,7 +191,9 @@
       "invalid_ebus_circuit": "The eBUS circuit is one word as ebusd names it, such as bai: letters, digits, '.', '_' or '-', no '/', '+', '#' or space",
       "drying_needs_temperature": "Bathroom drying needs the room temperature sensor",
       "room_needs_a_temperature": "A room needs a temperature sensor, a thermostat or a valve: something has to measure it",
-      "two_room_thermostats": "A room has one room thermostat (Better, Versatile or Generic Thermostat), not two"
+      "two_room_thermostats": "A room has one room thermostat (Better, Versatile or Generic Thermostat), not two",
+      "legionella_day_needed": "Below 60 °C day to day, it takes a day for legionella protection.",
+      "cylinder_sensor_needed": "Below 60 °C day to day, the cylinder temperature sensor is needed so Thriftherm can check that legionella protection works."
     },
     "abort": {
       "celsius_only": "Thriftherm works in °C only. Please switch Home Assistant to the metric unit system first."
@@ -260,6 +272,11 @@
           "boiler_heat_up_rate_k_h": "Heat-up speed (°C per hour, 0 = off)",
           "boiler_makes_hot_water": "Boiler makes hot water",
           "boiler_hot_water_standby": "Keep hot water ready (keep-warm of a combi boiler, cylinder loading)",
+          "boiler_hot_water_schedule": "Hot water schedule",
+          "boiler_hot_water_temp": "Everyday cylinder temperature",
+          "boiler_legionella_day": "Legionella protection: day",
+          "boiler_legionella_time": "Legionella protection: time",
+          "boiler_cylinder_temp": "Cylinder temperature (sensor)",
           "boiler_condensing": "Condensing boiler",
           "boiler_spread_min_room_share": "Share of rooms that must call before the spread judges the curve",
           "boiler_allow_active_control": "Release active boiler control (otherwise observe only)"
@@ -270,12 +287,17 @@
           "boiler_pump_power_w": "Its electricity joins the price of boiler heat: Thriftherm counts how long the pump runs and how much heat the boiler gives, and adds the pump's electricity per kWh of heat. An air conditioner that takes over then also saves the pump's electricity. Leave empty to compare gas alone. A pump in permanent mode often draws 20 to 50 W.",
           "boiler_makes_hot_water": "Switch off for a boiler that only heats (hot water comes from elsewhere). Without a status number and gas meter Thriftherm otherwise guesses hot water from the temperatures, and a heating run can look like one.",
           "boiler_hot_water_standby": "Off: with active boiler control, the boiler no longer heats for hot water without a tap open, so it stops firing about once an hour to keep its exchanger warm. A tap still gets hot water, a little later. Leave it on if a hot water cylinder is connected: it would no longer be loaded.",
+          "boiler_hot_water_schedule": "A schedule helper. Outside its blocks the boiler does not load the cylinder, and a combi boiler does not keep the water warm. Tapping always works. The schedule then applies instead of *Keep hot water ready*. Only with ebusd and active boiler control.",
+          "boiler_hot_water_temp": "Empty: the boiler's knob decides. Otherwise the boiler loads the cylinder only up to this value day to day, at most up to the knob. Below 60 °C it takes a day for legionella protection and the cylinder temperature sensor. Only for boilers with a cylinder.",
+          "boiler_legionella_day": "On this day the boiler loads the cylinder up to the temperature of its knob, whatever the schedule and the everyday temperature say. Only for boilers with a cylinder: on a combi boiler the knob sets the temperature at the tap. Set the knob to at least 60 °C for this, better 65 °C. Caution: the water at the taps can then be hot enough to scald.",
+          "boiler_legionella_time": "The run ends once the cylinder has had at least 60 °C for an hour, after two hours at the latest. A missed run is made up.",
+          "boiler_cylinder_temp": "With ebusd *StorageTemp*. Thriftherm uses it to check that the cylinder gets hot enough during legionella protection, and tells you if it does not.",
           "boiler_condensing": "At its own limit (cycling on its least power, on average far below the flow sent) Thriftherm sends more than the heating curve while a room does not get there: up to 55 °C for a condensing boiler, whose efficiency falls with a hot return, otherwise up to the maximum flow temperature. Untick it for an older boiler without condensing.",
           "boiler_spread_min_room_share": "The flow/return spread only says something about the heating curve while enough radiators take heat: one open radiator returns the water almost as warm as it went out, and a small spread then used to lower the curve wrongly. With fewer calling rooms than this share of the rooms that can take heat right now (rounded up, at least one), only the progress of the calling rooms counts. Rooms that merely heat along are not counted. 0.5 = half of the rooms. The heating curve per load class counts more rooms than this share as the majority (0.5: three of four rooms).",
           "boiler_heat_up_rate_k_h": "How fast a room is to warm up while the boiler heats it, for every heat-up of a room that is 1 °C or more below its target (after a raise, the setback or an open window). Slower than this, Thriftherm raises the flow for this room every 20 minutes and remembers per room how much it took, as the start for its next heat-up; much faster, it lowers it again. More speed burns more gas. Only acts with active boiler control. 0 leaves the flow as before: heating curve, learned correction and up to 8 °C extra while a room is far below target.",
           "boiler_flame": "Only needed without a gas meter and without status codes (ebusd), e.g. with OpenTherm. Thriftherm takes the best burner sign there is: the gas flow first, then the boiler's status code, then this sensor, else the pump.",
           "gas_flow": "Also tells Thriftherm when the burner runs. Enter it only if it shows the flame within about a minute; a slow pulse sensor is better left empty, then the boiler's status code counts. The meter reading (volume) is enough for gas by purpose.",
-          "boiler_allow_active_control": "Off: Thriftherm only reads the boiler and writes nothing to it. Switch it on once the values above look right."
+          "boiler_allow_active_control": "Off: Thriftherm only reads the boiler and writes nothing to it by itself. Switch it on once the values above look right."
         }
       },
       "midea_tuning": {
@@ -569,7 +591,9 @@
       "first_unit_in_use": "Delete the further indoor units first",
       "meter_used_twice": "This power sensor already belongs to another outdoor unit",
       "first_group_in_use": "The first outdoor unit goes with the first indoor unit: delete that one instead",
-      "first_unit_groups_left": "Delete the further outdoor units first"
+      "first_unit_groups_left": "Delete the further outdoor units first",
+      "legionella_day_needed": "Below 60 °C day to day, it takes a day for legionella protection.",
+      "cylinder_sensor_needed": "Below 60 °C day to day, the cylinder temperature sensor is needed so Thriftherm can check that legionella protection works."
     },
     "abort": {
       "learning_reset": "The chosen learning data was cleared. Thriftherm starts learning again.",
@@ -658,6 +682,19 @@
       "options": {
         "add-unit": "+ Indoor unit",
         "add-group": "+ Outdoor unit"
+      }
+    },
+    "legionella_day": {
+      "options": {
+        "off": "Off",
+        "daily": "Daily",
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
       }
     }
   },
@@ -2303,6 +2340,30 @@
           },
           "heating_blocked": {
             "name": "Heating blocked"
+          },
+          "hot_water_plan": {
+            "name": "Hot water",
+            "state": {
+              "legionella_run": "Legionella protection running",
+              "schedule_off": "Blocked (schedule)",
+              "schedule_on": "Allowed (schedule)",
+              "standby_off": "Only when tapping",
+              "allowed": "Allowed"
+            }
+          },
+          "legionella_last_run": {
+            "name": "Last legionella protection"
+          },
+          "legionella_last_peak_c": {
+            "name": "Highest cylinder temperature then (°C)"
+          },
+          "legionella_last_result": {
+            "name": "Result",
+            "state": {
+              "hot": "Hot enough",
+              "too_cold": "Too cold",
+              "unmeasured": "Not measured"
+            }
           },
           "reason": {
             "name": "Reason",
@@ -4342,6 +4403,15 @@
           }
         }
       },
+      "boiler_pump_mode": {
+        "name": "Boiler pump mode (d.18)",
+        "state": {
+          "post_run": "0 – post-run",
+          "permanent": "1 – permanent",
+          "winter": "2 – winter",
+          "eco": "3 – eco (intermittent)"
+        }
+      },
       "room_control": {
         "name": "Room control",
         "state": {
@@ -4941,6 +5011,18 @@
     "price_sensor_unusable": {
       "title": "Price sensor gives no usable value",
       "description": "{sensor} has given no usable price for half an hour (unavailable, not a number, another unit or out of range). Thriftherm uses the typed price of {price} €/kWh meanwhile. Check the sensor, or clear it in the price options."
+    },
+    "legionella_unmeasured": {
+      "title": "Legionella protection: no reading from the cylinder",
+      "description": "During the last run no value came from {entity_id}, so nobody knows whether the cylinder reached 60 °C. Check whether the sensor delivers values; with ebusd, *StorageTemp* must not be excluded. The notice goes once a run has been measured."
+    },
+    "legionella_too_cold": {
+      "title": "Legionella protection: cylinder not hot enough",
+      "description": "In the last run the cylinder only reached {peak} °C; it takes at least 60 °C. Turn the boiler's hot water knob up, ideally to 65 °C. Thriftherm tries again every day at the chosen time until it works."
+    },
+    "pump_mode_post_run": {
+      "title": "The boiler's pump runs only with the burner",
+      "description": "The pump mode (d.18) is 0, post-run. That is the factory setting of many boilers, and radiators far from the boiler can stay cold with it. With 1, permanent, the pump runs while heating is allowed and stops when Thriftherm blocks it. You can change it on the Thriftherm device with *Boiler pump mode (d.18)*. It is an installer setting: check your boiler's manual first. If all radiators get warm, you can ignore this notice."
     }
   },
   "exceptions": {
@@ -4961,6 +5043,21 @@
     },
     "setback_above_comfort": {
       "message": "{room}: the setback temperature must not be above the comfort temperature."
+    },
+    "pump_mode_not_readable": {
+      "message": "The boiler did not report its pump mode (d.18) just now. Nothing was written."
+    },
+    "pump_mode_not_offered": {
+      "message": "This pump mode is only shown; 0 and 1 can be chosen."
+    },
+    "pump_mode_not_taken": {
+      "message": "The boiler did not take the pump mode, d.18 is {shown}. ebusd did not carry out the write: usually `--accesslevel=*` is missing from the options of the ebusd app, or ebusd does not know this value for your boiler."
+    },
+    "pump_mode_stored_other": {
+      "message": "The boiler stored a different value: d.18 is now {shown}. Some boilers do not know every value; check your boiler's manual."
+    },
+    "pump_mode_unconfirmed": {
+      "message": "The pump mode was sent, but the boiler did not answer afterwards. Check the value again in a few minutes."
     }
   }
 }

@@ -19,16 +19,20 @@ from homeassistant.util import dt as dt_util
 
 from .config_schema import ROOM_KEY_RESERVED_ENDING
 from .const import (
+    CONF_BOILER_CYLINDER_TEMP,
     CONF_BOILER_STATE_NUMBER,
     CONF_ELECTRICITY_PRICE_ENTITY,
     CONF_GAS_PRICE_ENTITY,
     CONF_HEAT_PUMP_ROOM,
+    CTRL_ACTIVE,
     DOMAIN,
     MODE_HEAT_PUMP_ONLY,
     MODE_OFF,
     SYSTEM_GAS,
 )
 from .engines import boiler as boiler_engine
+from .engines import pump_mode
+from .engines.hot_water import RESULT_TOO_COLD, RESULT_UNMEASURED
 
 _ISSUE_PREFIX = "thriftherm_"
 # After a restart the first evaluation runs before ebusd has republished its
@@ -267,6 +271,12 @@ def detect(
             )
 
     if coordinator.has_boiler:
+        if getattr(coordinator, "boiler_control_mode", None) == CTRL_ACTIVE and getattr(coordinator, "has_pump_mode", False):
+            mode = getattr(coordinator, "pump_mode", None)
+            if mode is None and pending is not None:
+                pending.add("pump_mode_post_run")  # not read yet: a notice the user ignored stays ignored over a restart
+            elif mode == pump_mode.POST_RUN:
+                found["pump_mode_post_run"] = {"translation_key": "pump_mode_post_run"}
         # a clear bottleneck (engines/flow_driver.clear_case): three weeks of one room setting the flow with its valve
         # fully open and a line far above the others'. Short of that it is only shown (a tenant often cannot touch it).
         clear = getattr(data.get("boiler_command"), "flow_driver_clear", None)
@@ -294,6 +304,20 @@ def detect(
             found["boiler_state_number_silent"] = {
                 "translation_key": "boiler_state_number_silent", "entity_id": str(state_entity),
             }
+        cmd = data.get("boiler_command")
+        if (
+            getattr(coordinator, "boiler_control_mode", None) == CTRL_ACTIVE
+            and not getattr(coordinator, "boiler_entities", None)
+            and getattr(cmd, "legionella_chosen", False)
+        ):
+            if cmd.legionella_last_result == RESULT_TOO_COLD and cmd.legionella_last_peak_c is not None:
+                found["legionella_too_cold"] = {
+                    "translation_key": "legionella_too_cold", "peak": f"{cmd.legionella_last_peak_c:.1f}",
+                }
+            sensor = coordinator.config.get(CONF_BOILER_CYLINDER_TEMP)
+            if cmd.legionella_last_result == RESULT_UNMEASURED and sensor:
+                # nobody saw whether the cylinder got hot, while the everyday temperature relies on it
+                found["legionella_unmeasured"] = {"translation_key": "legionella_unmeasured", "entity_id": str(sensor)}
         fault = getattr(coordinator, "boiler_fault", None)
         if boiler_engine.overheated(fault, time.time()):
             found["boiler_overheated"] = {

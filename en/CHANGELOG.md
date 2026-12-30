@@ -4,6 +4,15 @@
 
 Since 0.7.0 the configuration is at version 4; from 0.5.0 to 0.6.8 it was at version 3.
 
+## 0.10.1 – 2026-12-30
+
+- New: *Boiler pump mode (d.18)* shows the value of a Vaillant boiler and changes it when you choose to; while control is active, a notice appears if it is post-run.
+- New: *Hot water schedule* for boilers over ebusd; outside its blocks the cylinder is not loaded, tapping always works.
+- New: *Everyday cylinder temperature* and *Legionella protection* on a day you choose, with a repair notice if the cylinder does not reach 60 °C (not tried on a boiler with a cylinder yet).
+- Fixed: the extra draw while resting is learned only after a compressor run; before, the learned value came out too small and the unit would have been switched off too late. What was learned for it starts anew (#17).
+- Changed: a room that falls back to the sensor in its thermostat is shown as a hint in the card, not as an alarm.
+- Docs: on newer Vaillant boilers the pump mode d.18 also knows 3 = eco, and some do not answer `HcPumpMode`.
+
 ## 0.10.0 – 2026-12-22
 
 - New: several air conditioners, including several indoor units on one outdoor unit (multi-split), all equal in one list under *Configure → Air conditioners*; each room picks its indoor unit, and boiler or air conditioner is decided per outdoor unit (#12).

@@ -89,6 +89,15 @@ def _automation_state(d: Data) -> str:
     return AUTOMATION_OBSERVING
 
 
+def _legionella_attrs(c: Any) -> dict[str, Any]:
+    ts = c.legionella_last_run_ts
+    return {
+        "legionella_last_run": None if ts is None else dt_util.as_local(dt_util.utc_from_timestamp(ts)).isoformat(),
+        "legionella_last_peak_c": c.legionella_last_peak_c,
+        "legionella_last_result": c.legionella_last_result,
+    }
+
+
 def _boiler_attrs(d: Data) -> dict[str, Any]:
     c = d["boiler_command"]
     return {
@@ -97,6 +106,8 @@ def _boiler_attrs(d: Data) -> dict[str, Any]:
         "setmode_payload": c.payload if d.get("boiler_setmode_topic") else None,
         "setmode_topic": d.get("boiler_setmode_topic"),
         "heating_blocked": c.disable_hc,
+        "hot_water_plan": c.hot_water_plan,
+        **(_legionella_attrs(c) if c.legionella_chosen else {}),
         "reason": c.reason,
         "blockers": list(c.blockers),
         "waiting": c.waiting,

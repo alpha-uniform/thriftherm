@@ -92,6 +92,7 @@ OBJECT_IDS: Final[dict[str, dict[str, str]]] = {
         "mode": "operating_mode",
         "midea_control": "heat_pump_control",
         "boiler_control": "boiler_control",
+        "boiler_pump_mode": "boiler_pump_mode_d_18",
         "room_control": "room_control",
         "season": "season",
         "schedule": "schedule",

@@ -35,7 +35,7 @@ Für den Anfang reicht ein Temperaturfühler oder ein smartes Ventil je Raum. Sm
 Viele Thermen laufen ohne echten Regler. Dann hält die Therme ihren Heizkreis den ganzen Winter auf der Temperatur ihres Drehknopfs, auch wenn alle Thermostatventile zu sind. Sie zündet für ein paar Sekunden mit Mindestlast, schießt über das Ziel hinaus und taktet. Oft hängt ein zentraler Raumregler am eBUS: Er misst einen einzigen Raum, entscheidet damit für die ganze Wohnung und ist nicht mit dem Internet verbunden. Thriftherm übernimmt die Rolle des Reglers:
 
 - **Vorlauf so niedrig wie möglich:** aus Heizkurve, Wärmebedarf der Räume und der Spreizung zwischen Vorlauf und Rücklauf. Der Raum, der am meisten braucht, bestimmt den Vorlauf.
-- **Heizbetrieb gesperrt, wenn kein Raum Wärme braucht.** Warmwasser bleibt unberührt und folgt weiter dem Drehknopf.
+- **Heizbetrieb gesperrt, wenn kein Raum Wärme braucht.** Warmwasser folgt weiter dem Drehknopf, auf Wunsch auch einem Zeitplan mit Legionellenschutz.
 - **Aufheiztempo nach Wunsch** in Grad pro Stunde. Mehr Tempo kostet mehr Gas.
 - **Warmwasser erkannt:** Nach dem Duschen pausiert das Lernen eine Stunde, damit Duschwasser die Heizkurve nicht verstellt.
 - **Heizung aus über eBUS** (Modus *Aus (nur Frostschutz)*): Die Heizung ist aus, Warmwasser läuft weiter, und der Drehknopf kann aufgedreht bleiben.
@@ -131,13 +131,13 @@ Die vollständige Liste steht in der [Einrichtungsanleitung, Schritt 1](de/EINRI
 
 ## Status und Verantwortung
 
-**Das Schreiben an eine Gastherme geschieht auf deine Verantwortung.** Über ebusd wird nur die Nachricht `SetMode` genutzt, Installateur-Parameter werden nie geschrieben; bei einer Therme über Entitäten (Vorschau) nur die zwei Entitäten, die du auswählst. Den Pumpenmodus zu ändern ist eine einmalige Entscheidung, die du selbst triffst.
+**Das Schreiben an eine Gastherme geschieht auf deine Verantwortung.** Über ebusd sendet Thriftherm von sich aus nur die Nachricht `SetMode`. Einen einzigen Installateur-Wert kann es ändern, den Pumpenmodus (d.18), und nur, wenn du ihn selbst auswählst; danach liest es ihn zur Kontrolle zurück. Bei einer Therme über Entitäten (Vorschau) schreibt es nur die zwei Entitäten, die du auswählst.
 
-**Was erprobt ist.** Alle Steuerungen starten in *Nur beobachten*: Sie berechnen und zeigen an, was sie tun würden, und schreiben nichts, bis du die aktive Steuerung freigibst. Sperren, Vorlaufregelung und die Sicherheits-Fallbacks sind an der Therme des Entwicklers geprüft. Die gelernten Korrekturen kennen bisher Außentemperaturen bis hinunter zu 2 °C, noch keinen Frost. Die Wärmepumpen-Erweiterung steuert beim Entwickler eine Midea PortaSplit, auch mit Vereisung und Abtauen; andere Geräte sind noch nicht erprobt.
+**Was erprobt ist.** Alle Steuerungen starten in *Nur beobachten*: Sie berechnen und zeigen an, was sie tun würden, und schreiben von sich aus nichts, bis du die aktive Steuerung freigibst. Sperren, Vorlaufregelung und die Sicherheits-Fallbacks sind an der Therme des Entwicklers geprüft. Die gelernten Korrekturen kennen bisher Außentemperaturen bis hinunter zu 2 °C, noch keinen Frost. Die Wärmepumpen-Erweiterung steuert beim Entwickler eine Midea PortaSplit, auch mit Vereisung und Abtauen; andere Geräte sind noch nicht erprobt.
 
 **Was Thriftherm nicht tut.**
 - Es ersetzt keine Schutzfunktion der Therme: Frostschutz, Überhitzungsschutz und Brennersperrzeit bleiben Sache des Geräts.
-- Es regelt keine Warmwassertemperatur: Die stellt weiter die Therme; Thriftherm kann nur ihr Warmhalten abschalten.
+- Es ersetzt keinen Warmwasserregler: Die Temperatur stellt weiter die Therme. Auf Wunsch lädt sie den Speicher nur nach Zeitplan, im Alltag weniger heiß und einmal pro Woche hoch gegen Legionellen (über ebusd, an einem Speicher noch nicht erprobt); die Zirkulationspumpe schaltet Thriftherm nicht.
 - Es schickt nichts ins Internet: keine Cloud, keine Telemetrie, kein Nachladen. Alles läuft in deinem Home Assistant.
 - Thermen ohne eBUS gehen bisher nur als Vorschau über Entitäten; Mischerkreise und mehrere Heizkreise kennt Thriftherm nicht.
 

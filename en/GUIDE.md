@@ -188,7 +188,7 @@ For an own boiler on ebusd. A boiler without eBUS can be controlled, as a previe
 - **The boiler's own limit:** if the boiler cycles on its least power far below the flow sent, Thriftherm does not raise the heating curve but sends more step by step while a room does not get there; up to 55 °C for a *Condensing boiler*. What was enough is remembered. The *Learning state* shows the extra in the attribute `boiler_limit_k` ([details](HOW_IT_WORKS.md#the-boilers-own-limit)).
 - **Calling the boiler:** a room calls the boiler when it is noticeably below target, until it is almost there. Not in the last half hour of its comfort period, unless the boiler helps the heat pump or the room has a *Longest preheat* (then up to 5 minutes before the end). The attribute *Boiler call* on the room's *Heat demand* sensor shows the state ([thresholds](HOW_IT_WORKS.md#when-a-room-calls-the-boiler)).
 - **Heating along:** while the boiler runs anyway, other rooms heat along (reason *Heating along* / *Pre-heating early*), in the setback up to their setback target, never past it (*Heating along up to its setback*). That means longer burner runs and fewer starts. A Sonoff TRVZB/TRVZBT driven directly opens only in part then (between 20 % and fully open, by how little the room lacks) and gets back the valve opening degree you set afterwards ([details](HOW_IT_WORKS.md#heating-along)). The same holds for a room that calls itself while another room (a small bathroom radiator, say) sets the higher flow: its valve opens as far as the room needs that flow, and fully again as soon as it falls behind.
-- **Heating is blocked** (`disablehc`) when no room needs heat. Hot water is not touched: the hot water setpoint always goes out as "no value", so the boiler keeps following its own knob. The one exception is yours to choose: with *Keep hot water ready* switched off in the boiler options, the boiler no longer heats for hot water without a tap open (the hourly keep-warm of a combi boiler). Leave it on with a hot water cylinder.
+- **Heating is blocked** (`disablehc`) when no room needs heat. Thriftherm does not touch hot water by itself: the hot water setpoint goes out as "no value", so the boiler keeps following its own knob. The exceptions are yours to choose: a [hot water schedule and legionella protection](#hot-water-schedule-and-legionella-protection), or, with *Keep hot water ready* switched off in the boiler options, the boiler no longer heats for hot water without a tap open (the hourly keep-warm of a combi boiler). Leave it on with a hot water cylinder.
 - **Outages:** after a restart Thriftherm waits up to five minutes for the room sensors. If the eBUS signal stays gone for two minutes, Thriftherm stops sending. If Home Assistant stops, the boiler is back on its knob after 9–16 minutes. The knob always stays the upper limit, so set it to the highest flow temperature you want to allow ([setup guide, step 6](SETUP.md#6-at-the-boiler)).
 - **Hot water:** Thriftherm recognises by itself when the boiler makes hot water (*Boiler hot water active*), and learning pauses for an hour then ([how](HOW_IT_WORKS.md#hot-water-detection)).
 - **Read requests only:** to keep flow and return fresh, Thriftherm has ebusd read them more often. Nothing is written to the boiler for that ([details](HOW_IT_WORKS.md#fresh-readings)).
@@ -217,11 +217,32 @@ More speed burns more gas. Which value suits:
 
 The *Learning state* shows *Heat-up extra per room* (the extra while a room heats up, else where its next heat-up starts) and *Rooms heating up on an extra*. Steps, limits and when it measures: [Heat-up speed](HOW_IT_WORKS.md#heat-up-speed).
 
+### Hot water schedule and legionella protection
+
+For boilers over ebusd with active boiler control, above all with a hot water cylinder. All fields are in the options under *Gas boiler (ebusd) and gas meter*; without them everything stays with the boiler's knob.
+
+- **Hot water schedule:** outside the blocks of the schedule helper the boiler does not load the cylinder, and a combi boiler does not keep the water warm. Tapping always works. If the helper cannot be read, the boiler may load. The schedule applies instead of *Keep hot water ready*.
+- **Everyday cylinder temperature:** the boiler loads the cylinder up to this value on normal days. The knob stays the upper limit.
+- **Legionella protection** (only with a cylinder): on the chosen day at the chosen time the boiler loads up to the temperature of its knob, outside the schedule too. The run ends once the cylinder has had at least 60 °C for an hour, after two hours at the latest. A missed run is made up, an interrupted one begins again. If you choose another day or time, the next run only starts at the new one.
+
+To set up legionella protection:
+
+1. Set the boiler's hot water knob to at least 60 °C, better 65 °C. The cylinder never gets hotter than the knob, and many boilers only load again once it is a few degrees below the setpoint.
+2. Select *Cylinder temperature (sensor)*, with ebusd **StorageTemp**.
+3. Pick day and time and, if you like, a lower everyday cylinder temperature, for example 50 °C.
+4. After the first run look at the sensor *Boiler command*: *Highest cylinder temperature then* should show at least 60 °C. If the cylinder stays colder, a repair notice appears and Thriftherm tries again every day at the chosen time.
+
+**Risk of scalding:** with the knob at 60 °C or more, the water reaches the taps that hot after a run unless a mixing valve sits in between. If Home Assistant stops, the boiler always loads up to the knob.
+
+Below 60 °C legionella can multiply. Thriftherm therefore accepts an everyday temperature below 60 °C only with legionella protection and the sensor. The weekly run lowers the risk but is no guarantee: the safe way is to keep the cylinder at 60 °C all the time. A rented house has rules of its own. If in doubt, ask your heating engineer.
+
+Schedule, everyday temperature and legionella protection have not been tried on a boiler with a cylinder yet. Check during the first days that your boiler follows them.
+
 ### Why the pump mode matters
 
 With the factory pump mode the pump runs only while the burner fires, plus a short overrun (Vaillant: d.18 = 0, "post-run"). When the rooms take little heat, the boiler stops again within seconds. The water has then only circled through the boiler's bypass: **the radiators far down the circuit stay cold**, although the boiler cycles all day.
 
-With pump mode **permanent** (d.18 = 1) the pump runs whenever heating is released and **stops when Thriftherm blocks heating**. That costs about 33 W, only while heating. With pump mode *post-run* a radiator far from the boiler can stay cold ([details](HOW_IT_WORKS.md#ebusd-pump-and-status-values)). To check and change it: [setup guide, step 6](SETUP.md#6-at-the-boiler).
+With pump mode **permanent** (d.18 = 1) the pump runs whenever heating is released and **stops when Thriftherm blocks heating**. That costs about 33 W, only while heating. With pump mode *post-run* a radiator far from the boiler can stay cold ([details](HOW_IT_WORKS.md#ebusd-pump-and-status-values)). You can change it with *Boiler pump mode (d.18)*; Thriftherm never does so by itself. While boiler control is active and the mode is post-run, a repair notice reminds you. Step by step: [setup guide, step 6](SETUP.md#6-at-the-boiler).
 
 ### ebusd: pump and status values
 
@@ -446,6 +467,7 @@ data:
 | *Room*: radiator thermostat not responding | a valve is [silent](#silent-thermostats). Usually the radio link or the battery; the room does not call the boiler meanwhile. Check the battery, pair the valve again or switch it off and on. |
 | Boiler flow above 100 °C | have the boiler checked by a heating engineer ([details](TROUBLESHOOTING.md#repair-notice-boiler-flow-above-100-c)). |
 | Boiler status number does not arrive | the ebusd entity *Statenumber* that is set up has sent no value for half an hour; *Boiler state* stays unknown, burner and hot water are told apart only roughly ([details](TROUBLESHOOTING.md#wp-and-statenumber-missing)). |
+| The boiler's pump runs only with the burner | the pump mode d.18 is post-run; far radiators can stay cold ([why](#why-the-pump-mode-matters)). Change it, or ignore the notice if everything gets warm. |
 | No data from the boiler | ebusd delivers nothing usable; nothing is sent, the boiler runs on its knob. Check the ebusd app and adapter ([details](TROUBLESHOOTING.md#repair-notice-no-data-from-the-boiler)). |
 | Heat pump airflow not calibrated | no airflow curve, so no COP; the data sheet is used meanwhile, or the *COP values of this model* if picked. With several indoor units one per unit, with its name; none for a multi-split, whose COP is not measured. |
 | Boiler heating may still be blocked | Thriftherm stopped while the boiler's number or switch could not be reached (boiler through entities). It hands the boiler back as soon as both are back; until then switch the heating on by hand. |
@@ -477,7 +499,7 @@ Answers to common questions and what to do when something goes wrong: [Troublesh
 | **Calling, call** | a room below its target calls the boiler; a *holding call* brings a room that holds its target back up from just below it |
 | **Cycling** | the boiler switches on and off at short intervals, because the rooms take less heat than its smallest burner gives |
 | **Condensing / non-condensing** | a condensing boiler gains extra heat from its flue gas at a low return, a non-condensing one does not |
-| **eBUS, ebusd** | the data bus of many boilers and the program that connects it to Home Assistant. `SetMode` is the only message Thriftherm writes there |
+| **eBUS, ebusd** | the data bus of many boilers and the program that connects it to Home Assistant. By itself Thriftherm writes only `SetMode` there; the pump mode only when you choose it |
 | **Knob** | the flow control on the boiler; it stays the upper limit and regulates when Thriftherm sends nothing |
 | **Better Thermostat** | an integration that combines radiator thermostats (valves) with a room sensor into one room thermostat |
 | **COP** | coefficient of performance of the heat pump: heat divided by electricity. 3 means 1 kWh of electricity gives 3 kWh of heat |

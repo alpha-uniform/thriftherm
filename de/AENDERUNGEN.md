@@ -4,6 +4,15 @@
 
 Seit 0.7.0 ist die Konfiguration bei Version 4, von 0.5.0 bis 0.6.8 war sie bei Version 3.
 
+## 0.10.1 – 2026-12-30
+
+- Neu: *Therme Pumpenmodus (d.18)* zeigt den Wert der Vaillant-Therme und stellt ihn um, wenn du es auswählst; steht er auf Nachlauf, kommt bei aktiver Steuerung ein Hinweis.
+- Neu: *Warmwasser-Zeitplan* für Thermen über ebusd; außerhalb seiner Blöcke wird der Speicher nicht geladen, Zapfen geht immer.
+- Neu: *Speichertemperatur im Alltag* und *Legionellenschutz* an einem wählbaren Tag, mit Reparaturmeldung, wenn der Speicher dabei nicht 60 °C erreicht (an einer Therme mit Speicher noch nicht erprobt).
+- Behoben: Der Mehrverbrauch beim Ruhen wird erst nach einem Verdichterlauf gelernt; vorher fiel der gelernte Wert zu klein aus, und das Gerät wäre zu spät ausgeschaltet worden. Bisher Gelerntes dazu beginnt neu (#17).
+- Geändert: Misst ein Raum ersatzweise mit dem Fühler am Thermostat, zeigt die Karte das als Hinweis statt als Alarm.
+- Doku: Pumpenmodus d.18 kennt bei neueren Vaillant-Thermen auch 3 = Eco, und manche beantworten `HcPumpMode` nicht.
+
 ## 0.10.0 – 2026-12-22
 
 - Neu: mehrere Klimageräte, auch mehrere Innengeräte an einem Außengerät (Multisplit), alle gleichberechtigt in einer Liste unter *Konfigurieren → Klimageräte*; jeder Raum wählt sein Innengerät, ob Therme oder Klimagerät heizt, entscheidet Thriftherm je Außengerät (#12).

@@ -253,6 +253,10 @@ Der Schritt *Gastherme (ebusd) und Gaszähler* sucht nach deiner ebusd-Therme un
 | Leistung der Heizungspumpe (W, optional) | nur mit Wärmepumpe: Dann kommt der Strom der Heizungspumpe zum Preis der Thermenwärme dazu ([wie](ANLEITUNG.md#wärmepumpe-optional)). Eine Pumpe im Dauerbetrieb braucht oft 20 bis 50 W (Typenschild oder Zwischenstecker). Leer lassen, um nur das Gas zu vergleichen |
 | Therme macht Warmwasser | eingeschaltet lassen. Ausschalten nur bei einer Therme, die nur heizt; sonst kann ohne Statusnummer und Gaszähler ein Heizlauf als Warmwasser gelten |
 | Warmwasser bereithalten (Warmhalten der Kombitherme, Speicherladung) | eingeschaltet lassen. Ausschalten nur bei einer Kombitherme ohne Speicher, die dich nachts mit ihrem Warmhalten stört (etwa ein Brennerstart pro Stunde ohne Heizbedarf); wirkt nur bei aktiver Thermensteuerung |
+| Warmwasser-Zeitplan | leer lassen oder einen Zeitplan-Helfer wählen: Außerhalb seiner Blöcke lädt die Therme den Speicher nicht ([Anleitung, Warmwasser](ANLEITUNG.md#warmwasser-zeitplan-und-legionellenschutz)) |
+| Speichertemperatur im Alltag | nur mit Warmwasserspeicher; leer lassen, dann gilt der Drehknopf. Unter 60 °C braucht es die drei nächsten Felder |
+| Legionellenschutz: Tag, Uhrzeit | nur mit Warmwasserspeicher, sonst *Aus* lassen. Einen Tag wählen und den Warmwasser-Drehknopf der Therme auf mindestens 60 °C stellen, besser 65 °C; Achtung, [Verbrühungsgefahr](ANLEITUNG.md#warmwasser-zeitplan-und-legionellenschutz) |
+| Speichertemperatur (Sensor) | bei einer Therme mit Speicher ebusd **StorageTemp**; sonst leer lassen |
 | ebusd-Kreis der Therme (meist bai) | `bai` lassen, außer dein ebusd-Gerät nutzt einen anderen Kreisnamen |
 | Heizkurve: Vorlauf bei -10 °C außen | mit dem Standardwert 55 °C beginnen |
 | Heizkurve: Vorlauf bei +15 °C außen | mit dem Standardwert 30 °C beginnen |
@@ -283,7 +287,7 @@ Hat deine Therme kein eBUS, lässt sie sich über zwei Entitäten steuern, die s
 | Heizungspumpe läuft | optional: Binärsensor „Heizung aktiv“ |
 | Vorlauftemperatur | der Temperatursensor des Vorlaufs (nötig) |
 
-Sind Zahl und Schalter gewählt, geht nichts mehr an ebusd; der ebusd-Kreis und *Warmwasser bereithalten* haben dann keine Wirkung. Es braucht immer beide. Ist die Heizung gesperrt, schaltet Thriftherm nur den Schalter aus und schreibt keinen Vorlauf; gibt es sie wieder frei, kommt erst der Vorlauf, dann der Schalter.
+Sind Zahl und Schalter gewählt, geht nichts mehr an ebusd; der ebusd-Kreis, *Warmwasser bereithalten*, Warmwasser-Zeitplan, Alltagstemperatur und Legionellenschutz haben dann keine Wirkung. Es braucht immer beide. Ist die Heizung gesperrt, schaltet Thriftherm nur den Schalter aus und schreibt keinen Vorlauf; gibt es sie wieder frei, kommt erst der Vorlauf, dann der Schalter.
 
 Ein Unterschied zu ebusd: Ein ebusd-Befehl läuft nach einigen Minuten ab, und die Therme heizt wieder nach ihrem Drehknopf. Eine Entität behält, was ihr gesendet wurde. Thriftherm gibt die Therme deshalb selbst zurück (Heizung an), sobald es nicht mehr steuert: beim Umschalten auf *Nur beobachten* und ohne Thermendaten mit dem Vorlauf der Heizkurve, der dann weiter der Außentemperatur folgt; beim Beenden von Home Assistant mit dem maximalen Vorlauf, so wie ein Drehknopf stünde. Sind Zahl oder Schalter in diesem Moment nicht erreichbar, sagt das eine Reparaturmeldung, und Thriftherm gibt die Therme zurück, sobald sie wieder da sind, solange Home Assistant läuft. Entitäten, die Thriftherm nie gesteuert hat, fasst es nicht an. Stürzt Home Assistant ab oder fällt der Strom aus, bleibt der letzte Zustand stehen – auch eine gesperrte Heizung. Prüfe, ob dein Adapter für diesen Fall eine eigene Zeitüberwachung hat.
 
@@ -422,10 +426,10 @@ Nur für eine Gastherme mit eBUS.
 1. **Den Drehknopf auf die höchste Vorlauftemperatur stellen, die du zulassen willst**, zum Beispiel 55 °C. Der Knopf bleibt die Obergrenze und ist das, worauf die Therme zurückfällt, wenn Home Assistant ausfällt. Nicht an den linken Anschlag drehen: Bei einer Vaillant atmoTEC ist das Sommerbetrieb und sperrt die Heizung, egal was Thriftherm sendet.
 2. **Einmal den Pumpenmodus prüfen.** Mit der Werkseinstellung bleibt die Pumpe womöglich zusammen mit dem Brenner stehen: Die Therme taktet den ganzen Tag, aber die Heizkörper weit hinten im Kreis bleiben kalt. Warum das passiert: [Anleitung, Pumpenmodus](ANLEITUNG.md#warum-der-pumpenmodus-zählt).
    - Vaillant: d.18 = 0 „Nachlauf“ ist die Werkseinstellung – die Pumpe läuft nur mit dem Brenner, plus kurzem Nachlauf. d.18 = 1 „durchlaufend“ – die Pumpe läuft, solange der Heizbetrieb freigegeben ist, und steht, wenn Thriftherm den Heizbetrieb sperrt.
-   - Ändern im Servicemenü der Therme oder einmalig über ebusd (Nachricht `HcPumpMode`, Werte `post_run`, `permanent`, `winter`).
+   - Ändern: am Gerät Thriftherm mit *Therme Pumpenmodus (d.18)*. Das dauert etwa 10 Sekunden, weil Thriftherm den Wert danach zurückliest. Nach einem Neustart dauert es ein, zwei Minuten, bis die Auswahl verfügbar ist. Bleibt sie es nicht, obwohl ebusd läuft, meldet deine Therme den Wert nicht über ebusd (manche antworten mit „invalid position“); dann änderst du ihn im Servicemenü der Therme. Manche Thermen kennen andere Werte, etwa nur 1 und 3 (Eco, die Pumpe läuft zeitweise): Thriftherm zeigt jeden Wert an, wählbar sind 0 und 1. Speichert die Therme etwas anderes als gewählt, sagt Thriftherm das.
    - Vorher in die Anleitung der Therme schauen; andere Hersteller nutzen andere Codes.
 
-   Thriftherm schreibt nie Installateur-Parameter: Den Pumpenmodus zu ändern ist deine Entscheidung.
+   Thriftherm ändert den Pumpenmodus nie von sich aus, und andere Installateur-Werte gar nicht. Was du auswählst, bleibt in der Therme gespeichert, auch ohne Thriftherm.
 
 ## 7. Erst nur beobachten, dann aktiv
 

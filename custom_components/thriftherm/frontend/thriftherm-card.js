@@ -47,6 +47,8 @@ const OVERRIDE_MIN = 5; // the range of the set_override action
 const OVERRIDE_MAX = 30;
 // a first air conditioner's safety issues, worded with its name beside further ones
 const FIRST_UNIT_ISSUES = ["midea_unavailable", "midea_error_code", "midea_power_sensor_invalid"];
+// safety issues the control goes on with unharmed: alone they are shown as a hint, not as an alarm
+const SOFT_SAFETY_ISSUES = ["room_using_trv_fallback"];
 // decision reasons that only describe normal operation; the others are worth a line
 const ORDINARY_REASONS = new Set(["hot_water_priority", "mode_off", "mode_boiler_only", "mode_heat_pump_only",
   "cop_above_break_even", "heat_pump_cheaper", "cop_below_break_even", "room_below_target", "mode_away", "no_demand",
@@ -587,7 +589,12 @@ class ThrifthermCard extends HTMLElement {
       const frost = (safety.attributes.frost_rooms || []).map(roomName);
       const parts = [...issues];
       if (frost.length) parts.push(this._t("frost", { rooms: frost.join(", ") }));
-      out.push(this._warning("error", "shield", `${this._t("safety")}${parts.length ? `: ${parts.join(", ")}` : ""}`));
+      // a room measured by its thermostat is still controlled: a hint, unless anything else stands beside it
+      const all = safety.attributes.issues || [];
+      const soft = safety.state === "degraded" && !frost.length && all.length > 0
+        && all.every((i) => SOFT_SAFETY_ISSUES.includes(String(i).split(":")[0]));
+      const text = `${this._t("safety")}${parts.length ? `: ${parts.join(", ")}` : ""}`;
+      out.push(this._warning(soft ? "warning" : "error", "shield", text));
       covered.add("safety_fallback").add("frost_protection");
     }
 

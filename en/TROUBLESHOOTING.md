@@ -90,11 +90,17 @@ From 90 °C and with the codes S.53 and S.54 (too little water) Thriftherm relea
 
 ### Does Thriftherm change my hot water temperature?
 
-No. Thriftherm sends "no value" for the hot water setpoint, and the boiler's knob decides. The only exception is your own choice: with *Keep hot water ready* off, the boiler no longer heats for hot water while no tap is open.
+Not by itself. Thriftherm sends "no value" for the hot water setpoint, and the boiler's knob decides. The exceptions are your own choice: an *Everyday cylinder temperature*, a hot water schedule or legionella protection ([guide](GUIDE.md#hot-water-schedule-and-legionella-protection)), or, with *Keep hot water ready* off, the boiler no longer heats for hot water while no tap is open.
+
+### Repair notice "cylinder not hot enough"
+
+During legionella protection the cylinder did not reach 60 °C. Usually the boiler's hot water knob is set too low: turn it to at least 60 °C, better 65 °C. If it already is, a setting of the boiler may limit the cylinder (Vaillant: d.20), or a lot of water was drawn during the run. Thriftherm tries again every day; the notice goes once a run was hot enough.
+
+If it says "no reading from the cylinder", the sensor gave no value during the run: check that it shows values in Home Assistant and that ebusd does not exclude *StorageTemp*.
 
 ### The circulation pump no longer runs
 
-With a hot water cylinder and a circulation line, the room controller often switched the circulation pump on a schedule. Once the controller is off the bus nobody switches it, and Thriftherm does not take this over: it controls the heating and leaves hot water to the boiler. Create a schedule helper in Home Assistant and switch the pump with an automation through ebusd, if your boiler has a writable message for it (search with `ebusctl find -w` in ebusd). If there is none, ask in the [ebusd discussions](https://github.com/john30/ebusd/discussions); send a raw telegram (`--enablehex`) only when it is confirmed for your model.
+With a hot water cylinder and a circulation line, the room controller often switched the circulation pump on a schedule. Once the controller is off the bus nobody switches it, and Thriftherm does not take this over, not with a hot water schedule either: that only concerns loading the cylinder. Create a schedule helper in Home Assistant and switch the pump with an automation through ebusd, if your boiler has a writable message for it (search with `ebusctl find -w` in ebusd). If there is none, ask in the [ebusd discussions](https://github.com/john30/ebusd/discussions); send a raw telegram (`--enablehex`) only when it is confirmed for your model.
 
 ### Home Assistant crashed or is off
 

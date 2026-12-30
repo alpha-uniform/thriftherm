@@ -90,11 +90,17 @@ Ab 90 °C und bei den Codes S.53 und S.54 (zu wenig Wasser) gibt Thriftherm eine
 
 ### Ändert Thriftherm meine Warmwassertemperatur?
 
-Nein. Für den Warmwasser-Sollwert sendet Thriftherm „kein Wert“, der Drehknopf der Therme entscheidet. Die einzige Ausnahme wählst du selbst: Ist *Warmwasser bereithalten* aus, heizt die Therme nicht mehr für Warmwasser, solange kein Hahn offen ist.
+Von sich aus nicht. Für den Warmwasser-Sollwert sendet Thriftherm „kein Wert“, der Drehknopf der Therme entscheidet. Ausnahmen wählst du selbst: eine *Speichertemperatur im Alltag*, einen Warmwasser-Zeitplan oder den Legionellenschutz ([Anleitung](ANLEITUNG.md#warmwasser-zeitplan-und-legionellenschutz)), oder ist *Warmwasser bereithalten* aus, heizt die Therme nicht mehr für Warmwasser, solange kein Hahn offen ist.
+
+### Reparaturmeldung „Speicher nicht heiß genug“
+
+Beim Legionellenschutz hat der Speicher 60 °C nicht erreicht. Meist steht der Warmwasser-Drehknopf der Therme zu niedrig: auf mindestens 60 °C stellen, besser 65 °C. Steht er schon dort, begrenzt vielleicht eine Einstellung der Therme den Speicher (Vaillant: d.20), oder während des Laufs wurde viel gezapft. Thriftherm versucht es jeden Tag erneut; die Meldung geht, sobald ein Lauf heiß genug war.
+
+Heißt sie „kein Messwert vom Speicher“, kam während des Laufs kein Wert vom Sensor: Prüf, ob er in Home Assistant Werte zeigt und ob ebusd *StorageTemp* nicht ausschließt.
 
 ### Die Zirkulationspumpe läuft nicht mehr
 
-Bei einer Anlage mit Warmwasserspeicher und Zirkulationsleitung hat oft der Raumregler die Zirkulationspumpe nach Zeitplan geschaltet. Ist der Regler vom Bus, schaltet sie niemand mehr, und Thriftherm übernimmt das nicht: Es regelt die Heizung und lässt das Warmwasser der Therme. Leg in Home Assistant einen Zeitplan-Helfer an und schalte die Pumpe mit einer Automation über ebusd, wenn deine Therme dafür eine beschreibbare Nachricht hat (in ebusd mit `ebusctl find -w` suchen). Gibt es keine, frag in den [ebusd-Diskussionen](https://github.com/john30/ebusd/discussions) nach; ein Telegramm von Hand (`--enablehex`) nur, wenn es für dein Modell bestätigt ist.
+Bei einer Anlage mit Warmwasserspeicher und Zirkulationsleitung hat oft der Raumregler die Zirkulationspumpe nach Zeitplan geschaltet. Ist der Regler vom Bus, schaltet sie niemand mehr, und Thriftherm übernimmt das nicht, auch nicht mit einem Warmwasser-Zeitplan: Der betrifft nur das Laden des Speichers. Leg in Home Assistant einen Zeitplan-Helfer an und schalte die Pumpe mit einer Automation über ebusd, wenn deine Therme dafür eine beschreibbare Nachricht hat (in ebusd mit `ebusctl find -w` suchen). Gibt es keine, frag in den [ebusd-Diskussionen](https://github.com/john30/ebusd/discussions) nach; ein Telegramm von Hand (`--enablehex`) nur, wenn es für dein Modell bestätigt ist.
 
 ### Home Assistant ist abgestürzt oder aus
 

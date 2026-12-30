@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Collection, Mapping
 from dataclasses import replace
+from datetime import time
 from typing import Any
 
 from ..const import (
@@ -17,7 +18,11 @@ from ..const import (
     CONF_BOILER_FLOW_MAX,
     CONF_BOILER_FLOW_MIN,
     CONF_BOILER_HEAT_UP_RATE,
+    CONF_BOILER_HOT_WATER_SCHEDULE,
     CONF_BOILER_HOT_WATER_STANDBY,
+    CONF_BOILER_HOT_WATER_TEMP,
+    CONF_BOILER_LEGIONELLA_DAY,
+    CONF_BOILER_LEGIONELLA_TIME,
     CONF_BOILER_MAKES_HOT_WATER,
     CONF_BOILER_SPREAD_MIN_ROOM_SHARE,
     CONF_BREAK_EVEN_MARGIN_OFF,
@@ -113,6 +118,9 @@ from ..const import (
     DEFAULT_BOILER_FLOW_MIN,
     DEFAULT_BOILER_HEAT_UP_RATE,
     DEFAULT_BOILER_HOT_WATER_STANDBY,
+    DEFAULT_BOILER_LEGIONELLA_DAY,
+    DEFAULT_BOILER_LEGIONELLA_TIME,
+    LEGIONELLA_DAYS,
     DEFAULT_BOILER_MAKES_HOT_WATER,
     DEFAULT_BOILER_SPREAD_MIN_ROOM_SHARE,
     DEFAULT_BREAK_EVEN_MARGIN_OFF,
@@ -402,6 +410,17 @@ def group_parameters(params: Parameters, group: HeatPumpGroupConfig) -> Paramete
     )
 
 
+def _legionella_day(value: Any) -> str:
+    return value if value in LEGIONELLA_DAYS else DEFAULT_BOILER_LEGIONELLA_DAY
+
+
+def _legionella_time(value: Any) -> time:
+    try:
+        return time.fromisoformat(str(value))
+    except ValueError:
+        return time.fromisoformat(DEFAULT_BOILER_LEGIONELLA_TIME)
+
+
 def parameters_from_config(config: Mapping[str, Any]) -> Parameters:
     def f(key: str, default: float) -> float:
         return float(config.get(key, default))
@@ -456,6 +475,10 @@ def parameters_from_config(config: Mapping[str, Any]) -> Parameters:
         boiler_flow_min=f(CONF_BOILER_FLOW_MIN, DEFAULT_BOILER_FLOW_MIN),
         boiler_flow_max=f(CONF_BOILER_FLOW_MAX, DEFAULT_BOILER_FLOW_MAX),
         boiler_hot_water_standby=bool(config.get(CONF_BOILER_HOT_WATER_STANDBY, DEFAULT_BOILER_HOT_WATER_STANDBY)),
+        boiler_hot_water_schedule=bool(config.get(CONF_BOILER_HOT_WATER_SCHEDULE)),
+        boiler_hot_water_temp=_number(config.get(CONF_BOILER_HOT_WATER_TEMP), 0.0) or None,
+        boiler_legionella_day=_legionella_day(config.get(CONF_BOILER_LEGIONELLA_DAY)),
+        boiler_legionella_time=_legionella_time(config.get(CONF_BOILER_LEGIONELLA_TIME)),
         boiler_makes_hot_water=bool(config.get(CONF_BOILER_MAKES_HOT_WATER, DEFAULT_BOILER_MAKES_HOT_WATER)),
         boiler_condensing=bool(config.get(CONF_BOILER_CONDENSING, DEFAULT_BOILER_CONDENSING)),
         boiler_heat_up_rate_k_h=max(f(CONF_BOILER_HEAT_UP_RATE, DEFAULT_BOILER_HEAT_UP_RATE), 0.0),

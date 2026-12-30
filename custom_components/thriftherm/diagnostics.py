@@ -87,6 +87,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Thrifth
             "season_outdoor_hourly": coordinator.outdoor_hours.to_storage(),
             "unit_modes_seen": list(coordinator.unit_modes_seen),
             "setmode_topic": coordinator.boiler_setmode_topic if coordinator.has_boiler else None,
+            "pump_mode": coordinator.pump_mode,
         },
         "plans": {
             "boiler": _command(data.get("boiler_command")),

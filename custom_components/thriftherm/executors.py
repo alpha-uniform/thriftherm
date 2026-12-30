@@ -10,9 +10,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+from collections.abc import Callable
 from typing import Any
 
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, Context, HomeAssistant, callback
 
 from .engines.valve_plan import Write
 from .models import HeatPumpCommand, RoomCommand
@@ -155,6 +156,29 @@ async def async_request_ebus_read(hass: HomeAssistant, topic: str, payload: str 
     """
     data = {"topic": topic, "payload": payload, "qos": 0, "retain": False}
     return await _call(hass, "mqtt", "publish", data, f"ebusd read request {topic}", logging.DEBUG)
+
+
+async def async_write_ebus(hass: HomeAssistant, topic: str, payload: str) -> bool:
+    """Publish one write to ebusd, never retained. Whether the boiler took it, only a read afterwards tells."""
+    data = {"topic": topic, "payload": payload, "qos": 0, "retain": False}
+    return await _call(hass, "mqtt", "publish", data, f"ebusd write {topic}")
+
+
+async def async_subscribe_ebus(hass: HomeAssistant, topic: str, heard: Callable[[str, bool], None]) -> CALLBACK_TYPE | None:
+    """Listen to what ebusd publishes on a topic: heard(payload, retained). None while MQTT is not ready."""
+    if "mqtt" not in hass.config.components:
+        return None
+    from homeassistant.components import mqtt  # loaded already, so nothing is imported for those without MQTT
+
+    @callback
+    def _message(msg: Any) -> None:
+        heard(str(msg.payload), bool(msg.retain))
+
+    try:
+        return await mqtt.async_subscribe(hass, topic, _message)
+    except Exception as err:  # foreign code, see _call: it must not fail the cycle
+        _LOGGER.debug("thriftherm cannot listen to %s yet: %s", topic, err)
+        return None
 
 
 async def _shown(hass: HomeAssistant, entity_id: str, asked: dict[str, Any]) -> None:

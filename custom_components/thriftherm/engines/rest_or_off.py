@@ -33,6 +33,9 @@ STEADY_S = 600.0  # a level counts this long after the units got into their stat
 WINDOW_S = 20 * 60.0  # a start and a resume are compared by their energy over this long
 WINDOWS_KEPT, WINDOWS_USABLE = 5, 3
 GAP_S = 300.0  # no sample for longer: what happened meanwhile is not known
+# The meter shows a compressor run by this much. A unit switched on draws less until its compressor has run once (#17:
+# about 10 W before, 21 to 35 W in every pause after), and the pauses after a run are the ones a rest is weighed for.
+RUN_SEEN_W = 100.0
 
 RESTING, OFF, RUNNING, OTHER = "resting", "off", "running", "other"  # what an indoor unit does, as the meter is read by
 
@@ -162,8 +165,8 @@ class _Window:
 
 
 class GroupMeter:
-    """What the meter of one outdoor unit has shown: its draw while all rest or all are off, and the energy of the first
-    twenty minutes of a start and of a resume with one indoor unit running."""
+    """What the meter of one outdoor unit has shown: its draw while all rest (after a compressor run) or all are off, and
+    the energy of the first twenty minutes of a start and of a resume with one indoor unit running."""
 
     def __init__(self, meter: str | None) -> None:
         self.meter = meter
@@ -176,6 +179,7 @@ class GroupMeter:
         self._watts: float | None = None
         self._modes: dict[str, str] = {}
         self._since: float = 0.0
+        self._ran = False  # the compressor has run since the units were last all off, as far as was seen
         self._sampled_ts: float | None = None
         self._window: _Window | None = None
 
@@ -191,11 +195,15 @@ class GroupMeter:
             self._since = ts
         if blind:
             self._window = None
+        states = set(modes.values())
+        if states <= {OFF} or (last_ts is not None and ts - last_ts > GAP_S):
+            self._ran = False
+        elif compressor or (watts is not None and not defrost and watts >= RUN_SEEN_W):
+            self._ran = True
         if watts is None or defrost:
             return
         self._follow_window(ts, last_ts, last_watts, before, modes)
-        states = set(modes.values())
-        level = self.rest if states == {RESTING} else self.off if states == {OFF} else None
+        level = self.rest if states == {RESTING} and self._ran else self.off if states == {OFF} else None
         if level is None or ts - self._since < STEADY_S:
             return
         if self._sampled_ts is None or ts - self._sampled_ts >= SAMPLE_EVERY_S:
@@ -256,7 +264,7 @@ class GroupMeter:
     def to_storage(self) -> dict:
         return {
             "meter": self.meter, "rest": list(self.rest), "off": list(self.off), "start": list(self.start),
-            "resume": list(self.resume),
+            "resume": list(self.resume), "rest_after_run": True,
         }
 
     @classmethod
@@ -267,6 +275,8 @@ class GroupMeter:
         if raw.get("meter") != meter:
             return out
         for name in ("rest", "off", "start", "resume"):
+            if name == "rest" and raw.get("rest_after_run") is not True:
+                continue  # stored up to 0.10.0: rests before and after a compressor run in one, not to be told apart
             getattr(out, name).extend(v for v in as_floats(raw.get(name)) if v >= 0)
         return out
 

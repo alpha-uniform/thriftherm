@@ -12,10 +12,12 @@ Principles
   safety state is "fallback": the boiler then runs on its knob.
 * Heating is released only when a room needs the boiler (advisor: boiler or
   both, or frost protection). Otherwise heating is blocked with disablehc, so
-  the boiler stops keeping the circuit hot. Hot water is left to the boiler: both
-  hot water temperatures are sent as "-" (no value), tapping is never disabled,
-  and only with "Keep hot water ready" switched off disablehwcload stops what the
-  boiler heats without a tap open (see `payload`).
+  the boiler stops keeping the circuit hot. Hot water is left to the boiler unless
+  asked otherwise: both hot water temperatures are sent as "-" (no value) and tapping
+  is never disabled. Only "Keep hot water ready" switched off or a hot water schedule
+  set disablehwcload, which stops what the boiler heats without a tap open; an
+  everyday cylinder temperature is sent as hwctempdesired; and a legionella run lifts
+  both (engines/hot_water.py).
 * Flow temperature = heating curve (two points, -10 °C and +15 °C outdoor)
   + what the room that needs the most asks for: its learned line, and while it
   calls the demand boost and its heat-up extra (`heat_up`); limited to the
@@ -50,7 +52,7 @@ from ..const import (
 )
 from ..models import BoilerCommand, RoomResult
 from . import boiler_learning as learning
-from . import boiler_limit, flow_driver, heat_up
+from . import boiler_limit, flow_driver, heat_up, hot_water
 from . import boiler_load as load
 from .boiler_learning import BURNING_GAS_W
 from .heat_call import CALL_CALLING
@@ -111,14 +113,15 @@ HOT_WATER_SHOWN_WITH_STATUS_S = 120.0
 HOT_WATER_RETRACT_S = 300.0
 
 
-def payload(flow: float, disable_hc: bool, disable_hwc_load: bool = False) -> str:
+def payload(flow: float, disable_hc: bool, disable_hwc_load: bool = False, hwc_temp: float | None = None) -> str:
     # hcmode;flowtempdesired;hwctempdesired;hwcflowtempdesired;disablehc;disablehwctapping;
     # disablehwcload;remoteControlHcPump;releaseBackup;releaseCooling
     # disablehwcload stops what the boiler heats without a tap open: the keep-warm of a combi
     # boiler (reported 2026-10-10: one burner start an hour all night) or the loading of a cylinder.
-    # Hot water gets "-" (no value): tested 13.09.2026, the boiler takes the heating
-    # setpoint and hot water keeps following the knob, so control never changes it.
-    return f"auto;{flow:.1f};-;-;{1 if disable_hc else 0};0;{1 if disable_hwc_load else 0};0;0;0"
+    # Hot water gets "-" (no value) unless an everyday cylinder temperature is set: tested
+    # 13.09.2026, the boiler then takes the heating setpoint and hot water follows the knob.
+    hwc = "-" if hwc_temp is None else f"{hwc_temp:.1f}"
+    return f"auto;{flow:.1f};{hwc};-;{1 if disable_hc else 0};0;{1 if disable_hwc_load else 0};0;0;0"
 
 
 def _gas_burns(gas_w: float | None) -> bool:
@@ -528,6 +531,11 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
                 else None
             ),
             heating_up=heating_up,
+            hot_water_plan=hot_water_plan,
+            legionella_chosen=inp.hot_water_ours and p.boiler_legionella_day != "off",
+            legionella_last_run_ts=mem.hot_water.last_start_ts,
+            legionella_last_peak_c=mem.hot_water.last_peak_c,
+            legionella_last_result=mem.hot_water.last_result,
         )
 
     # what the learning is given: while a room heats up on an extra, the flow is not the curve's
@@ -543,6 +551,7 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
     throttle_behind: tuple[str, ...] = ()
     slow_capped: tuple[str, ...] = ()
     flow_cell = cell  # the line of the room that sets the flow: the one the learning moves
+    hot_water_plan: str | None = None
 
     def not_ours(mem: BoilerMemory) -> BoilerMemory:
         # a heat-up's rise in this time says nothing about the flow: it is measured afresh
@@ -744,7 +753,21 @@ def _decide(inp: BoilerInputs, mem: BoilerMemory, heating_run: bool, burning: bo
     if mem.last_flow is None or flow != mem.last_flow:
         mem = replace(mem, last_flow=flow)
     mem = replace(mem, flow_held=not disable and held)
-    text = payload(flow, disable, not p.boiler_hot_water_standby)
+    disable_load, hwc_temp = not p.boiler_hot_water_standby, None
+    if inp.hot_water_ours:
+        active = inp.control_mode == CTRL_ACTIVE
+        chosen = f"{p.boiler_legionella_day} {p.boiler_legionella_time}"
+        mem = replace(
+            mem, hot_water=hot_water.step(mem.hot_water, now, inp.hot_water_due_ts, active, inp.cylinder_c, chosen)
+        )
+        # observing, a run under way is frozen and nothing of it is planned
+        disable_load, hwc_temp, hot_water_plan = hot_water.plan(
+            active and hot_water.running(mem.hot_water), inp.hot_water_schedule_on, p.boiler_hot_water_standby,
+            p.boiler_hot_water_temp, has_schedule=p.boiler_hot_water_schedule,
+        )
+    else:
+        mem = replace(mem, hot_water=hot_water.HotWaterMemory())
+    text = payload(flow, disable, disable_load, hwc_temp)
     due = text != mem.last_payload or mem.last_send_ts is None or now - mem.last_send_ts >= RESEND_INTERVAL_S
     if due:
         mem = replace(mem, last_send_ts=now, last_payload=text)

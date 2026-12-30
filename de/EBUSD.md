@@ -37,15 +37,15 @@ Dazu kommt *ebusd Signal* vom ebusd-Gerät selbst; das ist keine Abfrage an der 
 
 ## Was sich zu behalten lohnt
 
-Thriftherm liest diese Nachrichten nicht, nützlich sind sie trotzdem:
+Thriftherm braucht diese Nachrichten nicht, nützlich sind sie trotzdem:
 
 | ebusd-Nachricht | Wofür |
 |---|---|
 | HcHours, HcStarts, HwcHours, HwcStarts, PumpHours, HcPumpStarts | Betriebsstunden und Starts von Brenner und Pumpe, etwa für ein Dashboard |
 | ExtFlowTempDesiredMin (d.09) | zeigt, welchen Sollwert die Therme angenommen hat; 90 heißt: sie regelt gerade nach ihrem Drehknopf |
 | FlowTempDesired | der Sollwert, der gerade gilt |
-| HcPumpMode (d.18) | belegt die Einstellung der Pumpe |
-| StorageTemp | Temperatur auf der Warmwasser-Seite |
+| HcPumpMode (d.18) | zeigt die Einstellung der Pumpe. Thriftherm fragt sie selbst ab (alle sechs Stunden), auch wenn du sie hier ausschließt; manche Thermen beantworten sie nicht („invalid position“) |
+| StorageTemp | Temperatur auf der Warmwasser-Seite; mit Warmwasserspeicher liest Thriftherm sie, wenn du sie als *Speichertemperatur (Sensor)* wählst |
 | HoursTillService | Stunden bis zur Wartung |
 
 ## Was meist niemand braucht

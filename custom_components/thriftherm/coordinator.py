@@ -14,7 +14,12 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_DOMAIN, ATTR_ENTITY_ID, ATTR_SERVICE_DATA, EVENT_CALL_SERVICE, UnitOfTemperature
 from homeassistant.core import CALLBACK_TYPE, Context, Event, EventStateChangedData, HomeAssistant, State, callback
-from homeassistant.exceptions import ConfigEntryError, ServiceValidationError, UnsupportedStorageVersionError
+from homeassistant.exceptions import (
+    ConfigEntryError,
+    HomeAssistantError,
+    ServiceValidationError,
+    UnsupportedStorageVersionError,
+)
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -24,6 +29,7 @@ from . import boiler_profiles, const, executors, issues, learning_reset, persist
 from .adapters.config import group_parameters, system_type_from_config
 from .adapters.inputs import SnapshotBuilder, valve_driver, valve_view, whole_number
 from .const import (
+    CONF_BOILER_CYLINDER_TEMP,
     CONF_COOL_AWAY_TEMP,
     CONF_COOL_FLOOR_TEMP,
     CONF_COOLING_CHEAP_POWER_ENTITY,
@@ -136,6 +142,7 @@ from .engines import (
     economics,
     gas_split,
     heat_call,
+    hot_water,
     heat_pump as heat_pump_engine,
     heat_pump_control,
     boiler_efficiency,
@@ -194,6 +201,7 @@ from .models import (
     Prices,
 )
 from .plan_log import PlanLog
+from .pump_mode_ebusd import PumpMode
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -531,6 +539,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._ebus_signal_lost_since: float | None = None
         self._last_outdoor: tuple[float, float] | None = None  # (°C, timestamp) for sensor outages
         self._ebus_read_ts = 0.0
+        self._cylinder_read_ts = 0.0
+        self.pump_mode_link: PumpMode | None = None  # the boiler's d.18 over ebusd (async_start)
         # a boiler addressed through entities keeps what it was sent: None = not yet known this run
         self._boiler_entities_released: bool | None = None
         self._boiler_handed_back_flow: float | None = None
@@ -796,9 +806,30 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
         return self._ebus_topic(self.boiler_profile.setmode_message, "set")
 
-    def _ebus_topic(self, message: str, verb: str) -> str:
+    def _ebus_topic(self, message: str, verb: str | None = None) -> str:
+        """ebusd's topic of a message: with a verb the one to ask or write on, without the one it publishes on."""
         circuit = str(self.config.get(CONF_BOILER_EBUS_CIRCUIT) or DEFAULT_BOILER_EBUS_CIRCUIT).strip()
-        return f"ebusd/{circuit}/{message}/{verb}"
+        topic = f"ebusd/{circuit}/{message}"
+        return f"{topic}/{verb}" if verb else topic
+
+    @property
+    def has_pump_mode(self) -> bool:
+        """A boiler over ebusd whose family has a pump mode; one addressed through entities has none."""
+        return self.has_boiler and self.boiler_entities is None and self.boiler_profile.pump_mode_message is not None
+
+    @property
+    def pump_mode(self) -> str | None:
+        """The pump mode the boiler reports (engines/pump_mode.py), None when unknown."""
+        return None if self.pump_mode_link is None else self.pump_mode_link.mode
+
+    async def async_set_pump_mode(self, mode: str) -> None:
+        """The user chose a pump mode. The only caller of a write to it."""
+        if self.pump_mode_link is None:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="pump_mode_not_readable")
+        try:
+            await self.pump_mode_link.async_choose(mode)
+        finally:
+            await self.async_request_refresh()  # the repair notice follows
 
     @property
     def has_heat_pump(self) -> bool:
@@ -883,6 +914,10 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.entry.async_on_unload(self._cancel_knob_timer)
         self._track_settings()
         self._track_persons()
+        if self.has_pump_mode:
+            topic = self._ebus_topic(self.boiler_profile.pump_mode_message)
+            self.pump_mode_link = PumpMode(self.hass, topic, self.async_update_listeners)
+            self.entry.async_on_unload(self.pump_mode_link.stop)
 
     def _track_persons(self) -> None:
         """Follow the people chosen for the return from away; where they are at the start is taken as it is."""
@@ -1989,6 +2024,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 result["command_log"] = list(self.plan_log.command_log)  # nothing went out: the unit had it all
         if self.has_boiler and not self.boiler_entities and not self._unloading:
             await self._async_keep_boiler_readings_fresh(result["boiler"].gas_power_w, now)
+        if self.pump_mode_link is not None and not self._unloading:
+            await self.pump_mode_link.async_keep_known(now)
         if self.room_control_mode == CTRL_ACTIVE:
             climate_of = {r.key: r.climate_entity for r in self.builder.rooms}
             for room_cmd in result["room_commands"].values():
@@ -2224,6 +2261,15 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for topic in topics:
                 await executors.async_request_ebus_read(self.hass, topic)
             self._ebus_read_ts = now
+        # The cylinder's temperature decides whether a legionella run was hot enough, and ebusd's list comes to it only
+        # every few minutes; read during the run alone, it costs the rest of the list nothing.
+        if (
+            self.config.get(CONF_BOILER_CYLINDER_TEMP)
+            and hot_water.running(self.boiler_memory.hot_water)
+            and now - self._cylinder_read_ts >= EBUS_READ_WHILE_BURNING_S
+        ):
+            await executors.async_request_ebus_read(self.hass, self._ebus_topic(self.boiler_profile.cylinder_message, "get"))
+            self._cylinder_read_ts = now
 
     def _count_gas(self, snapshot: HeatingSnapshot, boiler_res: BoilerResult, now_ts: float, warm_start: bool = False) -> None:
         """Count the gas for heating and the gas for hot water apart, by what the installation has."""
@@ -3136,6 +3182,10 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ))
         # how far each room's valves may open: "fully open" for the room that drives the flow (engines/flow_driver.py)
         openings_now = self._valve_openings()
+        hot_water_before = self.boiler_memory.hot_water
+        hot_water_due = None if self.boiler_entities else hot_water.due(
+            hot_water_before, dt_util.as_local(snapshot.now), params.boiler_legionella_day, params.boiler_legionella_time
+        )
         boiler_cmd, self.boiler_memory = boiler_control.decide(
             BoilerInputs(
                 now_ts=now_ts,
@@ -3196,9 +3246,17 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 free_valves=not run_out.valves_limited,
                 no_new_release=no_new_release,
                 heating_along=self._heating_along,
+                hot_water_ours=not self.boiler_entities,
+                hot_water_due_ts=hot_water_due,
+                hot_water_schedule_on=None if self.boiler_entities else snapshot.boiler.hot_water_schedule_on,
+                cylinder_c=None if self.boiler_entities else snapshot.boiler.cylinder_temp.value_or_none,
             ),
             self.boiler_memory,
         )
+        # a run started, got hot or ended: saved at once, or a restart would lose or repeat it (peak and last cycle can wait)
+        unhurried = {"peak_c": None, "seen_ts": None}
+        if replace(hot_water_before, **unhurried) != replace(self.boiler_memory.hot_water, **unhurried):
+            self._store_dirty = True
         if hot_water_recent and boiler_cmd.learning_phase == boiler_learning.PHASE_PAUSED:
             learning_blocked.append("hot_water_recent")  # shown as what the paused learning waits for
         if run_result is not None and self.has_boiler:

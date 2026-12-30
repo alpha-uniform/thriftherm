@@ -298,6 +298,8 @@ class BoilerState:
     # the boiler's own sums of burner output (Vaillant PrEnergySum*), name -> reading; engines/gas_split.py
     energy_sums_heating: tuple[tuple[str, float], ...] = ()
     energy_sums_hot_water: tuple[tuple[str, float], ...] = ()
+    cylinder_temp: SensorReading = field(default_factory=SensorReading.missing)
+    hot_water_schedule_on: bool | None = None  # the hot water schedule helper; None without one or while unreadable
 
 
 @dataclass(frozen=True)
@@ -378,6 +380,10 @@ class Parameters:
     # a condensing boiler: the flow sent above the curve at its own limit stops lower (engines/boiler_limit.py)
     boiler_condensing: bool = True
     boiler_hot_water_standby: bool = True  # False: SetMode disables the keep-warm / cylinder load
+    boiler_hot_water_schedule: bool = False  # a schedule helper decides instead of the switch above
+    boiler_hot_water_temp: float | None = None  # everyday cylinder temperature; None: the boiler's knob
+    boiler_legionella_day: str = "off"  # const.LEGIONELLA_DAYS
+    boiler_legionella_time: time = time(4, 0)
     boiler_makes_hot_water: bool = True  # False: a boiler for heating only, no run is ever taken for hot water
     boiler_heat_up_rate_k_h: float = 0.0  # how fast a room is to heat up (engines/heat_up.py); 0: off
     boiler_spread_min_room_share: float = 0.5  # the spread judges the curve only while this share of the rooms calls
@@ -609,6 +615,12 @@ class BoilerCommand:
     last_adjust_reason: str | None = None
     hot_water: bool = False  # hot water recognised within the last minutes
     hot_water_seen_ts: float | None = None
+    # what is sent about hot water (engines/hot_water.plan); None while nothing is sent
+    hot_water_plan: str | None = None
+    legionella_chosen: bool = False  # a day for the legionella run is chosen
+    legionella_last_run_ts: float | None = None
+    legionella_last_peak_c: float | None = None
+    legionella_last_result: str | None = None
     warm_start: bool = False  # the boiler's warm start burns or just burnt (its heating blocked): hot water gas
     held_back: str | None = None  # a learning step that is due but cannot be taken, e.g. at the flow minimum
     burner_share: float = 0.0  # share of the last hour the burner ran for the heating (0..1)

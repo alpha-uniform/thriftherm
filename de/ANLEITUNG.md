@@ -188,7 +188,7 @@ Gilt für eine eigene Therme über ebusd. Eine Therme ohne eBUS lässt sich als 
 - **Grenze der Therme:** Taktet die Therme auf kleinster Leistung weit unter dem gesendeten Vorlauf, hebt Thriftherm nicht die Heizkurve an, sondern schickt schrittweise mehr, solange ein Raum nicht hinkommt; bei einer *Brennwerttherme* bis 55 °C. Was gereicht hat, merkt es sich. Den Zuschlag zeigt der *Lernstatus* im Attribut `boiler_limit_k` ([Einzelheiten](FUNKTIONSWEISE.md#grenze-der-therme)).
 - **Anforderung:** Ein Raum fordert die Therme an, wenn er spürbar unter Soll liegt, bis er fast dort ist. In der letzten halben Stunde seiner Komfortzeit nicht mehr, außer die Therme hilft der Wärmepumpe oder der Raum hat ein *Längstes Vorheizen* (dann bis 5 Minuten vor dem Ende). Den Zustand zeigt das Attribut *Anforderung an die Therme* am Sensor *Heizbedarf* des Raums ([Schwellen](FUNKTIONSWEISE.md#wann-ein-raum-die-therme-anfordert)).
 - **Mitheizen:** Läuft die Therme ohnehin, heizen andere Räume mit (Grund *Heizt mit* bzw. *Heizt früher vor*), in der Absenkung bis zu ihrem Absenkungsziel, nie darüber (*Heizt bis zur Absenkung mit*). Das gibt längere Brennerläufe und weniger Starts. Ein direkt gesteuertes Sonoff TRVZB/TRVZBT öffnet dabei nur anteilig (zwischen 20 % und ganz offen, je nachdem, wie wenig dem Raum fehlt) und bekommt danach den Ventilöffnungsgrad zurück, den du eingestellt hast ([Einzelheiten](FUNKTIONSWEISE.md#mitheizen)). Dasselbe gilt für einen Raum, der selbst anfordert, während ein anderer Raum (etwa ein kleiner Badheizkörper) den höheren Vorlauf vorgibt: Sein Ventil öffnet so weit, wie der Raum diesen Vorlauf braucht, und wieder ganz, sobald er zurückfällt.
-- **Heizbetrieb gesperrt** (`disablehc`), wenn kein Raum Wärme braucht. Warmwasser wird nicht angefasst: Der Warmwasser-Sollwert geht immer als „kein Wert“ hinaus, die Therme folgt dafür weiter ihrem Drehknopf. Die einzige Ausnahme wählst du selbst: Ist *Warmwasser bereithalten* in den Thermen-Optionen aus, heizt die Therme nicht mehr für Warmwasser, solange kein Hahn offen ist (das stündliche Warmhalten einer Kombitherme). Mit Warmwasserspeicher eingeschaltet lassen.
+- **Heizbetrieb gesperrt** (`disablehc`), wenn kein Raum Wärme braucht. Warmwasser fasst Thriftherm von sich aus nicht an: Der Warmwasser-Sollwert geht als „kein Wert“ hinaus, die Therme folgt dafür weiter ihrem Drehknopf. Ausnahmen wählst du selbst: einen [Warmwasser-Zeitplan und den Legionellenschutz](#warmwasser-zeitplan-und-legionellenschutz), oder ist *Warmwasser bereithalten* in den Thermen-Optionen aus, heizt die Therme nicht mehr für Warmwasser, solange kein Hahn offen ist (das stündliche Warmhalten einer Kombitherme). Mit Warmwasserspeicher eingeschaltet lassen.
 - **Ausfälle:** Nach einem Neustart wartet Thriftherm bis zu fünf Minuten auf die Raumfühler. Bleibt das eBUS-Signal zwei Minuten weg, sendet Thriftherm nichts mehr. Fällt Home Assistant aus, läuft die Therme nach 9–16 Minuten wieder über ihren Drehknopf. Der Knopf bleibt immer die Obergrenze; stell ihn deshalb auf die höchste Vorlauftemperatur, die du zulassen willst ([Einrichtung, Schritt 6](EINRICHTUNG.md#6-an-der-therme)).
 - **Warmwasser:** Thriftherm erkennt selbst, wenn die Therme Warmwasser macht (*Therme Warmwasser aktiv*), und pausiert das Lernen dann eine Stunde ([woran](FUNKTIONSWEISE.md#warmwasser-erkennung)).
 - **Nur Leseanfragen:** Damit Vorlauf und Rücklauf frisch sind, lässt Thriftherm ebusd sie öfter lesen. An die Therme wird dabei nichts geschrieben ([Einzelheiten](FUNKTIONSWEISE.md#frische-messwerte)).
@@ -217,11 +217,32 @@ Mehr Tempo kostet mehr Gas. Welcher Wert passt:
 
 Der *Lernstatus* zeigt *Aufheiz-Zuschlag je Raum* (beim Aufheizen der Zuschlag, sonst der Startwert fürs nächste) und *Räume, die mit Zuschlag aufheizen*. Schritte, Grenzen und wann gemessen wird: [Aufheiztempo](FUNKTIONSWEISE.md#aufheiztempo).
 
+### Warmwasser-Zeitplan und Legionellenschutz
+
+Für Thermen über ebusd mit aktiver Thermensteuerung, vor allem mit Warmwasserspeicher. Alle Felder stehen in den Optionen unter *Gastherme (ebusd) und Gaszähler*; ohne sie bleibt alles beim Drehknopf der Therme.
+
+- **Warmwasser-Zeitplan:** Außerhalb der Blöcke des Zeitplan-Helfers lädt die Therme den Speicher nicht, eine Kombitherme hält das Wasser nicht warm. Zapfen geht immer. Ist der Helfer nicht lesbar, darf die Therme laden. Der Zeitplan gilt anstelle von *Warmwasser bereithalten*.
+- **Speichertemperatur im Alltag:** Bis zu diesem Wert lädt die Therme den Speicher an normalen Tagen. Der Drehknopf bleibt die Obergrenze.
+- **Legionellenschutz** (nur mit Speicher): Am gewählten Tag zur gewählten Uhrzeit lädt die Therme bis zur Temperatur ihres Drehknopfs, auch außerhalb des Zeitplans. Der Lauf endet, wenn der Speicher eine Stunde lang mindestens 60 °C hatte, spätestens nach zwei Stunden. Ein verpasster Lauf wird nachgeholt, ein unterbrochener beginnt von vorn. Wählst du einen anderen Tag oder eine andere Uhrzeit, startet der nächste Lauf erst zum neuen Termin.
+
+So richtest du den Legionellenschutz ein:
+
+1. Warmwasser-Drehknopf der Therme auf mindestens 60 °C stellen, besser 65 °C. Höher als der Knopf kommt der Speicher nicht, und viele Thermen laden erst nach, wenn er einige Grad unter dem Sollwert liegt.
+2. *Speichertemperatur (Sensor)* wählen, bei ebusd **StorageTemp**.
+3. Tag und Uhrzeit wählen, und wenn du willst eine niedrigere Speichertemperatur im Alltag, etwa 50 °C.
+4. Nach dem ersten Lauf am Sensor *Therme-Steuerbefehl* nachsehen: *Dabei höchste Speichertemperatur* sollte mindestens 60 °C zeigen. Bleibt der Speicher kälter, kommt eine Reparaturmeldung, und Thriftherm versucht es jeden Tag zur gewählten Uhrzeit erneut.
+
+**Verbrühungsgefahr:** Steht der Knopf auf 60 °C oder mehr, kommt das Wasser nach einem Lauf so heiß an den Hähnen an, wenn kein Mischventil dazwischen sitzt. Fällt Home Assistant aus, lädt die Therme immer bis zum Knopf.
+
+Unter 60 °C können sich Legionellen vermehren. Eine Alltagstemperatur unter 60 °C nimmt Thriftherm deshalb nur mit Legionellenschutz und Sensor an. Der wöchentliche Lauf senkt das Risiko, eine Garantie ist er nicht: Der sichere Weg ist, den Speicher dauerhaft auf 60 °C zu halten. In einem vermieteten Haus gelten eigene Vorschriften. Frag im Zweifel deinen Fachbetrieb.
+
+An einer Therme mit Speicher sind Zeitplan, Alltagstemperatur und Legionellenschutz noch nicht erprobt. Prüf an den ersten Tagen, ob deine Therme ihnen folgt.
+
 ### Warum der Pumpenmodus zählt
 
 Im Werkszustand läuft die Pumpe nur, solange der Brenner brennt, plus kurzem Nachlauf (Vaillant: d.18 = 0, „Nachlauf“). Nehmen die Räume wenig Wärme ab, schaltet die Therme nach Sekunden wieder ab. Das Wasser hat dann nur eine Runde über den Bypass der Therme gedreht: **Die Heizkörper weit hinten im Kreis bleiben kalt**, obwohl die Therme den ganzen Tag taktet.
 
-Mit Pumpenmodus **durchlaufend** (d.18 = 1) läuft die Pumpe, solange der Heizbetrieb freigegeben ist, und **steht, wenn Thriftherm sperrt**. Das kostet etwa 33 W, nur während geheizt wird. Mit dem Modus *Nachlauf* kann ein Heizkörper fern der Therme kalt bleiben ([Hintergrund](FUNKTIONSWEISE.md#ebusd-pumpe-und-statuswerte)). Prüfen und ändern: [Einrichtung, Schritt 6](EINRICHTUNG.md#6-an-der-therme).
+Mit Pumpenmodus **durchlaufend** (d.18 = 1) läuft die Pumpe, solange der Heizbetrieb freigegeben ist, und **steht, wenn Thriftherm sperrt**. Das kostet etwa 33 W, nur während geheizt wird. Mit dem Modus *Nachlauf* kann ein Heizkörper fern der Therme kalt bleiben ([Hintergrund](FUNKTIONSWEISE.md#ebusd-pumpe-und-statuswerte)). Ändern kannst du ihn mit *Therme Pumpenmodus (d.18)*; Thriftherm tut das nie von sich aus. Steht er bei aktiver Thermensteuerung auf Nachlauf, erinnert dich eine Reparaturmeldung daran. Schritt für Schritt: [Einrichtung, Schritt 6](EINRICHTUNG.md#6-an-der-therme).
 
 ### ebusd: Pumpe und Statuswerte
 
@@ -446,6 +467,7 @@ data:
 | *Raum*: Heizkörperthermostat antwortet nicht | ein Ventil ist [stumm](#stumme-thermostate). Meist hängt es am Funk oder an der Batterie; der Raum fordert die Therme so lange nicht an. Batterie prüfen, Ventil neu anlernen oder aus- und einschalten. |
 | Vorlauf der Therme über 100 °C | die Therme vom Fachbetrieb prüfen lassen ([Einzelheiten](FEHLERSUCHE.md#reparaturmeldung-vorlauf-der-therme-über-100-c)). |
 | Status-Nummer der Therme kommt nicht an | die eingerichtete ebusd-Entität *Statenumber* liefert seit einer halben Stunde keinen Wert; *Therme Zustand* bleibt unbekannt, Brenner und Warmwasser werden nur grob erkannt ([Einzelheiten](FEHLERSUCHE.md#wp-und-statenumber-fehlen)). |
+| Die Pumpe der Therme läuft nur mit dem Brenner | der Pumpenmodus d.18 steht auf Nachlauf; ferne Heizkörper können kalt bleiben ([warum](#warum-der-pumpenmodus-zählt)). Umstellen oder, wenn alles warm wird, ignorieren. |
 | Keine Daten von der Therme | ebusd liefert nichts Brauchbares; nichts wird gesendet, die Therme läuft über ihren Drehknopf. ebusd-App und Adapter prüfen ([Einzelheiten](FEHLERSUCHE.md#reparaturmeldung-keine-daten-von-der-therme)). |
 | Luftmenge der Wärmepumpe nicht kalibriert | keine Luftmengen-Kennlinie, daher kein COP; bis dahin gilt das Datenblatt oder, falls gewählt, die *COP-Werte dieses Modells*. Bei mehreren Innengeräten je Gerät mit seinem Namen; nicht für einen Multisplit, dessen COP nicht gemessen wird. |
 | Heizung der Therme womöglich noch gesperrt | Thriftherm wurde beendet, während Zahl oder Schalter der Therme nicht erreichbar waren (Therme über Entitäten). Es gibt die Therme zurück, sobald beide wieder da sind; bis dahin die Heizung von Hand einschalten. |
@@ -477,7 +499,7 @@ Antworten auf häufige Fragen und was bei Problemen zu tun ist: [Fehlersuche und
 | **Anfordern, Ruf** | ein Raum unter Soll ruft die Therme; ein *Halte-Ruf* bringt einen Raum, der sein Soll hält, von knapp darunter wieder hin |
 | **Takten** | die Therme schaltet in kurzen Abständen an und aus, weil die Räume weniger Wärme abnehmen, als ihr kleinster Brenner liefert |
 | **Brennwert / Heizwert** | ein Brennwertgerät gewinnt bei niedrigem Rücklauf zusätzlich Wärme aus dem Abgas, ein Heizwertgerät nicht |
-| **eBUS, ebusd** | der Datenbus vieler Thermen und das Programm, das ihn mit Home Assistant verbindet. `SetMode` ist die einzige Nachricht, die Thriftherm dort schreibt |
+| **eBUS, ebusd** | der Datenbus vieler Thermen und das Programm, das ihn mit Home Assistant verbindet. Von sich aus schreibt Thriftherm dort nur `SetMode`; den Pumpenmodus nur, wenn du ihn auswählst |
 | **Drehknopf** | der Vorlauf-Regler an der Therme; er bleibt die Obergrenze und regelt, wenn Thriftherm nichts sendet |
 | **Better Thermostat** | eine Integration, die Heizkörperthermostate (Ventile) mit einem Raumfühler zu einem Raumthermostat verbindet |
 | **COP** | Leistungszahl der Wärmepumpe: Wärme geteilt durch Strom. 3 heißt: aus 1 kWh Strom werden 3 kWh Wärme |
