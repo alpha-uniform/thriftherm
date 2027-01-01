@@ -57,6 +57,7 @@ from ..const import (
     CONF_HEAT_PUMP_COP_CORRECTION,
     CONF_HEAT_PUMP_COP_PROFILE,
     CONF_HEAT_PUMP_DUCT_FACTOR,
+    CONF_HEAT_PUMP_PUSH_LEVEL,
     CONF_HEAT_PUMP_ROOM,
     CONF_HEAT_PUMP_OUTLET_TEMP,
     CONF_HEAT_PUMP_INTAKE_RH,
@@ -153,6 +154,7 @@ from ..const import (
     DEFAULT_HEAT_PUMP_COP_CORRECTION,
     DEFAULT_HEAT_PUMP_COP_PROFILE,
     DEFAULT_HEAT_PUMP_DUCT_FACTOR,
+    DEFAULT_PUSH_LEVEL,
     DEFAULT_HEAT_PUMP_FAN_RUN_ON_MIN,
     DEFAULT_HEAT_PUMP_FAN_STAGE,
     DEFAULT_HEAT_PUMP_LEARNING_RUNS,
@@ -391,6 +393,7 @@ def heat_pump_layout(config: Mapping[str, Any]) -> tuple[tuple[HeatPumpGroupConf
                 airflow_curve=_airflow_curve(row.get(CONF_HEAT_PUMP_AIRFLOW_CURVE)),
                 duct_factor=_number(row.get(CONF_HEAT_PUMP_DUCT_FACTOR), DEFAULT_HEAT_PUMP_DUCT_FACTOR),
                 room=_key(row.get(CONF_HEAT_PUMP_ROOM)) or None,
+                push_level=str(row.get(CONF_HEAT_PUMP_PUSH_LEVEL) or DEFAULT_PUSH_LEVEL),
             )
         )
     return tuple(groups), tuple(units)

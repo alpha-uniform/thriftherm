@@ -4,6 +4,11 @@
 
 Since 0.7.0 the configuration is at version 4; from 0.5.0 to 0.6.8 it was at version 3.
 
+## Unreleased
+
+- New: *When the air conditioner alone is not enough* has the choice *Air conditioner pushes first, boiler helps later*, for units that stop themselves while the room is still cold: the setpoint follows the room, and the boiler helps only a room that still lags after half an hour. Off by default.
+- New: each indoor unit has a choice how hard that pushes for its room: soft, normal, above normal, strong or very strong. The rule is the same for all.
+
 ## 0.10.1 – 2026-12-30
 
 - New: *Boiler pump mode (d.18)* shows the value of a Vaillant boiler and changes it when you choose to; while control is active, a notice appears if it is post-run.

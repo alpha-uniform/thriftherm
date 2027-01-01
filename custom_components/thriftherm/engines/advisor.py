@@ -64,6 +64,7 @@ def boiler_source(
     heat_pump_control: str,
     boiler_control: str,
     heat_pump_delivers: bool = True,
+    starts_soon: bool = False,
 ) -> str:
     """The source the boiler should act on.
 
@@ -71,12 +72,13 @@ def boiler_source(
     is not going to heat — its plan is off, hands off or waiting, it does not get a
     served room warm, or it may only plan while the boiler really acts — blocking the boiler would leave the rooms
     with no heat from either source. Cost must never override comfort, so the
-    boiler takes over in that case.
+    boiler takes over in that case. One that is off and starts by itself once a room is a
+    little colder (`starts_soon`) is going to heat.
     """
     if advice_source != SOURCE_HEAT_PUMP:
         return advice_source
     acts = heat_pump_control == CTRL_ACTIVE or boiler_control != CTRL_ACTIVE
-    delivers = heat_pump_delivers and heat_pump_plan == HEAT_PUMP_PLAN_HEAT and acts
+    delivers = heat_pump_delivers and (heat_pump_plan == HEAT_PUMP_PLAN_HEAT or starts_soon) and acts
     return SOURCE_HEAT_PUMP if delivers else SOURCE_BOILER
 
 

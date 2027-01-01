@@ -314,7 +314,7 @@
         "data_description": {
           "heat_pump_off_by_forecast": "Still being tested. Thriftherm looks ahead with how fast the rooms cool and with the schedule, and switches a resting unit off when resting through the pause would cost more than a new start.",
           "heat_pump_rest_draw_w": "What a resting unit draws more than one switched off. Empty: learned from the power meter of the outdoor unit, without one 10 W. Applies to all units.",
-          "heat_pump_shortfall": "Boiler or district heating helps: warm fastest, a few cents dearer. Air conditioner runs higher: no boiler, its COP drops. Warm up slower: the air conditioner stays at its least power; boiler or district heating helps only from half a degree below target, then until every room is there. Air conditioner alone: it stays at its least power, and while it is the cheaper source its rooms do not call the boiler. The boiler goes on heating the other rooms, and all rooms if the air conditioner is dearer or blocked. With district heating this means least power only. Without central heating it always runs higher.",
+          "heat_pump_shortfall": "Boiler or district heating helps: warm fastest, a few cents dearer. Air conditioner pushes first, boiler helps later: its setpoint follows what the room lacks, up and down, and the boiler helps only a room that still lags after half an hour. Air conditioner runs higher: no boiler, its COP drops. Warm up slower: the air conditioner stays at its least power; boiler or district heating helps only from half a degree below target, then until every room is there. Air conditioner alone: it stays at its least power, and while it is the cheaper source its rooms do not call the boiler. The boiler goes on heating the other rooms, and all rooms if the air conditioner is dearer or blocked. With district heating this means least power only. Without central heating it always runs higher.",
           "heat_pump_fan_stage": "Auto lets the unit choose. A higher stage carries more of the heat into the rooms (measured: full about 7 % more than auto at the same power), but is louder. Drying and quick heat-up use their own stage and give this one back afterwards. A stage the unit does not offer counts as auto. A stage chosen by hand stays.",
           "midea_allow_active_control": "Off: Thriftherm only reads the air conditioners and sends them no commands."
         },
@@ -402,6 +402,7 @@
           "climate": "Climate entity of the indoor unit",
           "group": "Outdoor unit",
           "midea_room": "Room the unit stands in",
+          "heat_pump_push_level": "How hard it pushes for its room",
           "midea_intake_temp": "Intake air temperature",
           "midea_intake_rh": "Intake air humidity",
           "midea_outlet_temp": "Outlet air temperature",
@@ -410,6 +411,7 @@
         },
         "data_description": {
           "name": "Empty for the first indoor unit: the name of its climate entity is used.",
+          "heat_pump_push_level": "Only for Air conditioner pushes first. The rule is the same for every air conditioner; this sets how far above the temperature it shows the setpoint is held. Soft: 0.5 to 1 degree, for a strong unit in a small room. Normal: 0.5 to 2. Above normal: 1 to 2.5. Strong: 1.5 to 3. Very strong: 3 to 3.5, for a unit that still stops itself after a few minutes, often one behind an infrared bridge (Sensibo).",
           "group": "The outdoor unit this indoor unit belongs to. With a boiler or district heating, its COP values decide which of the two heats."
         }
       },
@@ -645,9 +647,19 @@
         "midea_portasplit": "Midea PortaSplit (measured on one unit, 2 to 16 °C outside)"
       }
     },
+    "heat_pump_push_level": {
+      "options": {
+        "soft": "Soft",
+        "normal": "Normal",
+        "medium": "Above normal",
+        "strong": "Strong",
+        "very_strong": "Very strong"
+      }
+    },
     "heat_pump_shortfall": {
       "options": {
         "boiler_helps": "Boiler or district heating helps",
+        "push_first": "Air conditioner pushes first, boiler helps later",
         "lift": "Air conditioner runs higher",
         "slower": "Warm up slower",
         "alone": "Air conditioner alone"
@@ -1095,6 +1107,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -1280,6 +1293,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -1527,6 +1541,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -1688,6 +1703,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -1784,6 +1800,9 @@
               "device": "At the device",
               "action": "A Thriftherm action"
             }
+          },
+          "starts_soon": {
+            "name": "Starts once a room is half a degree short"
           },
           "commands_not_carried_out": {
             "name": "Commands in a row the unit did not carry out"
@@ -1939,6 +1958,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -2100,6 +2120,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -2196,6 +2217,9 @@
               "device": "At the device",
               "action": "A Thriftherm action"
             }
+          },
+          "starts_soon": {
+            "name": "Starts once a room is half a degree short"
           },
           "commands_not_carried_out": {
             "name": "Commands in a row the unit did not carry out"
@@ -2470,6 +2494,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -2631,6 +2656,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -2852,6 +2878,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -3056,6 +3083,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -3214,6 +3242,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -3567,6 +3596,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -3730,6 +3760,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -3907,6 +3938,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -4106,6 +4138,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -4283,6 +4316,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -4547,6 +4581,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",
@@ -4756,6 +4791,7 @@
               "rest_not_reached": "The lowest setpoint does not stop the compressor: switched off",
               "boiler_adds_peak": "A room lags: the boiler adds the rest, the heat pump stays at its least power",
               "heat_pump_only_lift": "A room lags and no boiler can help: setpoint half a degree higher",
+              "pushed_for_the_room": "The room is short of its target or past it: the setpoint follows",
               "no_demand": "No demand",
               "blocked": "Blocked",
               "intake_temperature_unknown": "Intake temperature unknown",

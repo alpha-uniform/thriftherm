@@ -18,8 +18,8 @@ from .test_integration import _setup
 
 COMPONENT = Path(config_schema.__file__).parent
 UNIT_FIELDS = [
-    "name", "climate", "group", "midea_room", "midea_intake_temp", "midea_intake_rh", "midea_outlet_temp",
-    "midea_airflow_curve", "midea_duct_factor",
+    "name", "climate", "group", "midea_room", "heat_pump_push_level", "midea_intake_temp", "midea_intake_rh",
+    "midea_outlet_temp", "midea_airflow_curve", "midea_duct_factor",
 ]
 GROUP_FIELDS = [
     "name", "midea_power", "heat_pump_cop_profile", "heat_pump_cop_correction_pct", "midea_min_outdoor_temp",
@@ -143,6 +143,7 @@ async def test_a_further_unit_keeps_its_sensors_in_its_row(hass: HomeAssistant) 
         "name": "Büro", "climate": "climate.two", "group": "1", "midea_room": "wohnzimmer",
         "midea_intake_temp": "sensor.in", "midea_intake_rh": "sensor.rh", "midea_outlet_temp": "sensor.out",
         "midea_airflow_curve": "400:250,900:600", "midea_duct_factor": 0.9,
+        "heat_pump_push_level": "strong",
     }
     result = await _to_unit_form(hass, entry, "add-unit")
     result = await _submit(hass, result, answer)

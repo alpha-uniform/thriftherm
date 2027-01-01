@@ -382,6 +382,7 @@ What happens when a room lags is set in the fine tuning under *When the air cond
 | Choice | What happens |
 |---|---|
 | *Boiler or district heating helps* (default) | the central heating helps (attribute `boiler_helps`); the heat pump stays at its minimum. Warm fastest, a few cents dearer |
+| *Air conditioner pushes first, boiler helps later* | its setpoint follows the room, up and down; the central heating helps only a room still lagging after half an hour |
 | *Air conditioner runs higher* | no boiler: its setpoint goes up slowly, its COP drops |
 | *Warm up slower* | least power only; the central heating helps only once a room is half a degree below its target |
 | *Air conditioner alone* | least power only; while it is the cheaper source its rooms do not call the boiler. The boiler goes on heating the other rooms, and all of them if the heat pump is dearer or blocked |

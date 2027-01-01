@@ -66,6 +66,7 @@ Principles
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from ..const import (
@@ -84,7 +85,7 @@ from ..const import (
     SOURCE_BOTH,
     SOURCE_HEAT_PUMP,
 )
-from . import hand
+from . import hand, push
 from .common import as_dict, as_float, round_half
 from .defrost import ECONOMIC_LOCKOUT
 from .heat_pump import USER_STATES
@@ -101,6 +102,7 @@ SETPOINT_STEP = 0.5  # what is sent unless the unit names a coarser step of its 
 ADJUST_MIN_INTERVAL_S = 600.0
 ADJUST_MIN_STEP_K = 0.5
 RATE_TOO_SLOW_K_H = 0.3
+CYCLES_S = 300.0  # a few cycles: what is judged at a time is seen by then
 LEARNING_MIN_RATIO = 0.85  # estimate must be at least 85 % of break-even
 DRYING_MAX_OVERSHOOT_K = 1.5  # drying keeps asking for heat, but not without a ceiling
 # Fallen out at its ceiling, a drying heats again only this far below it (review 2026-11-02: 23.6 / 23.4 °C for a
@@ -220,7 +222,7 @@ SEASON_SWITCH_PAUSE_EXTRA_S = 600.0
 # restored as they are, anything that is not a number becomes None
 _STORED_FLOATS = (
     "manual_until_ts", "running_since_ts", "stopped_since_ts", "last_command_ts", "last_target",
-    "learning_until_ts", "fan_until_ts", "lagging_since_ts", "phase_since_ts",
+    "learning_until_ts", "fan_until_ts", "lagging_since_ts", "phase_since_ts", "push_k", "works_since_ts",
 )
 
 
@@ -272,6 +274,16 @@ class ControlMemory:
     cool_floor_hold: bool = False
     cool_warm_since_ts: float | None = None  # not stored: since when a served room stays too warm
     cool_blind_since_ts: float | None = None  # not stored: since when no room counts for a missing reading alone
+    # "air conditioner pushes first" (engines/push.py): the push summed up, when it was stepped last (not stored), and since
+    # when the outdoor unit draws next to nothing (not stored)
+    push_k: float | None = None
+    push_step_ts: float | None = None
+    idle_since_ts: float | None = None
+    stopped_ts: float | None = None  # not stored: when it last went from working to idle
+    meter_gone_ts: float | None = None  # not stored: since when the meter of the outdoor unit gives no reading
+    push_more_k: float = 0.0  # not stored: what stops of its own in this run have added
+    works_since_ts: float | None = None  # since when the outdoor unit draws what a compressor does: stored, or a reload in a
+    # run began its minimum run anew (seen in use: a warm room heated on, 1.2 degrees above its target)
 
     def to_storage(self) -> dict:
         # The run state is persisted too: after a restart mid-run the controller must
@@ -300,6 +312,8 @@ class ControlMemory:
             "frost_since": dict(self.frost_since),
             "cool_lifted": self.cool_lifted,
             "cool_floor_hold": self.cool_floor_hold,
+            "push_k": self.push_k,
+            "works_since_ts": self.works_since_ts,
         }
 
     @classmethod
@@ -392,6 +406,12 @@ class ControlInputs:
     season_since_ts: float | None = None
     # preview "switch off instead of resting when the pause will be long" (engines/rest_or_off.py); None: not switched on
     rest_or_off: RestOrOff | None = None
+    # "air conditioner pushes first": the setpoint follows the room, and the boiler helps only a room lagging on (engines/push.py)
+    push: bool = False
+    rises: Mapping[str, float | None] | None = None  # how fast each room rises since the run began (push.rise_since); None: the trend
+    push_level: str = "normal"  # how hard it pushes, a choice per unit (push.LEVELS)
+    group_power_w: float | None = None  # what its outdoor unit draws, by its meter; None: not known
+    compressor_shared: bool = False  # another unit of its outdoor unit heats too: the compressor runs on without this one
 
 
 def to_step(value: float, step: float | None) -> float:
@@ -554,6 +574,80 @@ def latched_setpoint(mem: ControlMemory) -> float | None:
     return mem.last_target
 
 
+def stands_idle(inp: ControlInputs, mem: ControlMemory) -> bool:
+    """Its compressor stood through the last ten minutes, by its frequency or by the meter of its outdoor unit."""
+    stood = stood_s(inp.heat_pump, inp.now_ts)
+    if stood is not None:
+        return stood >= STAND_S
+    if mem.idle_since_ts is not None and mem.phase_since_ts is not None and mem.idle_since_ts > mem.phase_since_ts:
+        return inp.now_ts - mem.idle_since_ts >= push.STOPPED_S
+    begun = max((ts for ts in (mem.idle_since_ts, mem.phase_since_ts) if ts is not None), default=None)
+    return mem.idle_since_ts is not None and begun is not None and inp.now_ts - begun >= push.IDLE_S
+
+
+def min_run_over(inp: ControlInputs, mem: ControlMemory, since: float | None, warmest_k: float | None = None) -> bool:
+    """Whether the run begun at `since` has had its minimum run. Pushed first it counts from the moment the compressor
+    really started, by the meter of its outdoor unit, up to eleven minutes after the command (seen in use).
+
+    `warmest_k`: how far its rooms, warm already, are above their targets. Pushed first they end it after ten minutes
+    once they get far too warm, and after five where the compressor runs on for another unit: no start is saved then."""
+    begun = since if since is not None else inp.now_ts
+    if inp.push and (mem.works_since_ts is not None or mem.idle_since_ts is not None):
+        if mem.works_since_ts is None:
+            return stands_idle(inp, mem) or inp.now_ts - begun >= inp.params.heat_pump_min_run_s
+        begun = max(begun, mem.works_since_ts)
+    if inp.push and warmest_k is not None and (inp.compressor_shared or warmest_k >= push.TOO_WARM_K):
+        cut = push.SHARED_RUN_S if inp.compressor_shared else push.CUT_RUN_S
+        return inp.now_ts - begun >= min(cut, inp.params.heat_pump_min_run_s)
+    return inp.now_ts - begun >= inp.params.heat_pump_min_run_s
+
+
+def reading_risen(inp: ControlInputs, mem: ControlMemory) -> bool:
+    """Whether its own reading has come so near to the setpoint that it soon stops itself."""
+    own = inp.heat_pump.indoor_temp
+    if own is None or mem.last_target is None:
+        return False
+    return push.too_near(mem.last_target, own, inp.push_level, mem.push_more_k)
+
+
+def stands_since_it_ran(mem: ControlMemory, now: float) -> bool:
+    """Whether the compressor ran in this very run and stood at the last look already, by the meter of its outdoor unit."""
+    begun = mem.phase_since_ts if mem.phase_since_ts is not None else mem.running_since_ts
+    if mem.idle_since_ts is None or mem.works_since_ts is not None or mem.stopped_ts is None or begun is None:
+        return False
+    return mem.stopped_ts > begun and now - mem.stopped_ts >= push.NEARLY_S
+
+
+def stopped_since_step(mem: ControlMemory) -> bool:
+    """Whether the unit stopped itself since the last step, by the meter of its outdoor unit. It counts although it works
+    again: its pauses last a minute to four (seen in a test: 18 starts in three hours, each too short to be seen)."""
+    last = max((ts for ts in (mem.push_step_ts, mem.last_command_ts) if ts is not None), default=0.0)
+    return mem.stopped_ts is not None and mem.stopped_ts > last
+
+
+def pushed_setpoint(inp: ControlInputs, mem: ControlMemory, starting: bool = False) -> tuple[float | None, float | None]:
+    """The setpoint of "air conditioner pushes first" and the push behind it: one step of engines/push.py for the room
+    furthest below its target. None without a room or without the unit's reading."""
+    unit = inp.heat_pump
+    known = [r for r in wanted_rooms(inp.rooms, not inp.has_heat_source) if r.temperature is not None]
+    own = ref_reading(unit, mem, inp.now_ts) if starting else unit.indoor_temp
+    if not known or own is None:
+        return None, mem.push_k
+    short = max(round(r.target - r.temperature, 3) for r in known)
+    standing = starting or stands_idle(inp, mem)
+    value, summed = push.from_reading(
+        short, own, mem.push_k or 0.0, standing or reading_risen(inp, mem), inp.push_level, 0.0 if starting else mem.push_more_k
+    )
+    step = max(SETPOINT_STEP, unit.target_temp_step or 0.0)
+    held = None if starting else mem.last_target
+    if held is not None and SETPOINT_MIN + step < held <= own + push.ABOVE_MAX_K:
+        value = max(value, held)  # not lowered in a run, unless its reading fell far below
+    value = max(min(value, BOOST_C - step), SETPOINT_MIN + step)
+    if held is not None and not standing and abs(value - held) < push.CHANGE_MIN_K:
+        return held, summed
+    return to_step(value, unit.target_temp_step), summed
+
+
 def floor_setpoint(unit: HeatPumpState) -> float:
     """The lowest setpoint, where the unit rests."""
     return to_step(SETPOINT_MIN, unit.target_temp_step)
@@ -613,15 +707,16 @@ def below_floor(room: RoomResult, now: float) -> bool:
     return round(room.target - room.temperature, 3) >= SLOWER_FLOOR_K
 
 
-def lags(room: RoomResult, now: float) -> bool:
+def lags(room: RoomResult, now: float, rises: Mapping[str, float | None] | None = None) -> bool:
     """Below its target and barely rising. An unknown trend is no evidence, and a room being dried says
     nothing: its window may be open, and its target is raised.
 
     A preheating room is judged as for `behind`: by its pace since it began, and half an hour in at the earliest
     (review 2026-10-30: its 90-minute trend still held the flat setback time, every preheat lagged after ten
-    minutes, and the boiler helped one that rose fast enough).
+    minutes, and the boiler helped one that rose fast enough). `rises`: how fast each room rises since the run began, for a
+    unit that pushes first (push.rise_since).
     """
-    rising = room.trend_k_per_h
+    rising = _rising(room, rises)
     if room.preheat_for_ts is not None:
         began = room.preheat_began_ts if room.preheat_began_ts is not None else room.preheat_start_ts
         if began is None or now - began < PREHEAT_JUDGE_S:
@@ -630,6 +725,21 @@ def lags(room: RoomResult, now: float) -> bool:
     if room.temperature is None or rising is None or room.drying.active:
         return False
     return round(room.target - room.temperature, 3) >= LAG_BELOW_K and rising < RATE_TOO_SLOW_K_H
+
+
+def _rising(room: RoomResult, rises: Mapping[str, float | None] | None) -> float | None:
+    return room.trend_k_per_h if rises is None else rises.get(room.key)
+
+
+def far_below(room: RoomResult, now: float, rises: Mapping[str, float | None] | None = None) -> bool:
+    """"Air conditioner pushes first": far below its target and not there within the hour, although it rises.
+
+    A preheat is judged by its comfort start instead (`behind`); an unknown trend and a drying say nothing, as for `lags`."""
+    rising = _rising(room, rises)
+    if room.temperature is None or rising is None or room.drying.active or room.preheat_for_ts is not None:
+        return False
+    short = round(room.target - room.temperature, 3)
+    return short >= push.FAR_BELOW_K and rising * push.FAR_WAIT_S / 3600.0 < short
 
 
 def heats_at_minimum(
@@ -854,6 +964,13 @@ def _kind(blocker: str) -> str:
     return "error_code" if blocker.startswith("error_code_") else blocker
 
 
+def heats_again(inp: ControlInputs) -> bool:
+    """Pushed first, whether a unit in its fan run-on goes on heating its rooms once its pause is over. The boiler is not
+    lit for those few minutes (seen in a test: five minutes of it, then the unit started)."""
+    worth = inp.cheaper or inp.op_mode == MODE_HEAT_PUMP_ONLY
+    return inp.push and worth and not _blockers(inp) and bool(wanted_rooms(inp.rooms, not inp.has_heat_source))
+
+
 def season_pause_s(params: Parameters) -> float:
     """How long after a change of season no run of the new one starts (docs/PHASE12_COOLING.md §2.5)."""
     return max(params.heat_pump_min_off_s, params.heat_pump_fan_run_on_s) + SEASON_SWITCH_PAUSE_EXTRA_S
@@ -919,6 +1036,30 @@ def decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Con
     ), new
 
 
+def _metered(mem: ControlMemory, watts: float | None, now: float) -> ControlMemory:
+    """The memory with what the meter of the outdoor unit says now: whether its compressor works, and since when.
+
+    No reading is no stop: a meter that dropped out for a minute and a half sent a running unit to rest (seen in use).
+    Gone for longer it is as with no meter."""
+    if watts is None:
+        if mem.works_since_ts is None and mem.idle_since_ts is None:
+            return mem
+        if mem.meter_gone_ts is None:
+            return replace(mem, meter_gone_ts=now)
+        if now - mem.meter_gone_ts < push.METER_GONE_S:
+            return mem
+        return replace(mem, works_since_ts=None, idle_since_ts=None, stopped_ts=None, meter_gone_ts=None)
+    if mem.meter_gone_ts is not None:
+        mem = replace(mem, meter_gone_ts=None)
+    if watts < push.IDLE_W:
+        if mem.works_since_ts is not None:
+            mem = replace(mem, stopped_ts=now, works_since_ts=None)
+        return mem if mem.idle_since_ts is not None else replace(mem, idle_since_ts=now)
+    if mem.works_since_ts is not None and mem.idle_since_ts is None:
+        return mem
+    return replace(mem, works_since_ts=mem.works_since_ts if mem.works_since_ts is not None else now, idle_since_ts=None)
+
+
 def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, ControlMemory]:
     p = inp.params
     now = inp.now_ts
@@ -939,6 +1080,9 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
             blockers=tuple(blockers),
             waiting=waiting,
         )
+
+    if inp.push:
+        mem = _metered(mem, inp.group_power_w, now)
 
     if inp.control_mode == CTRL_OFF:
         return cmd(HEAT_PUMP_PLAN_DISABLED, "none", "control_off"), replace(mem, running_since_ts=None)
@@ -974,9 +1118,9 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
     # ---- the fan runs on after a stop of ours, then the unit is switched off --------------
     step, mem = fan_run_on(unit, mem, now, active)
     if step == "stop":
-        return cmd(HEAT_PUMP_PLAN_OFF, "stop", "fan_run_on"), mem
+        return replace(cmd(HEAT_PUMP_PLAN_OFF, "stop", "fan_run_on"), starts_soon=heats_again(inp)), mem
     if step == "wait":
-        return cmd(HEAT_PUMP_PLAN_OFF, "none", "fan_run_on", waiting="fan_run_on"), mem
+        return replace(cmd(HEAT_PUMP_PLAN_OFF, "none", "fan_run_on", waiting="fan_run_on"), starts_soon=heats_again(inp)), mem
 
     def stop(reason: str, blockers=(), run_on: bool = True) -> tuple[HeatPumpCommand, ControlMemory]:
         new = replace(
@@ -1153,8 +1297,14 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
     drying = [r for r in allowed if r.drying.active and r.temperature < r.target + ceiling]
     boost = [r for r in allowed if r.boost_active and r.temperature < r.target]
     # A room in frost protection wants heat until the safety lets it go, a degree above the frost limit.
-    need = bool(boost or drying or frost) or (gap is not None and gap <= RESUME_AT_K)
-    warm = not boost and not drying and not frost and gap is not None and gap >= REST_ABOVE_K
+    # Pushed first, a unit at rest or off waits until a room is half a degree short; a running one goes on as ever.
+    waits = inp.push and (mem.resting or not running)
+    resume_at = -push.START_BELOW_K if waits else RESUME_AT_K
+    need = bool(boost or drying or frost) or (gap is not None and gap <= resume_at)
+    # Pushed first, a unit rests sooner where the compressor runs on for another one: that costs no start, and a strong unit
+    # in a quick room climbs on for a while (seen in use: from 19.9 to 21.7 °C in 16 minutes, the target 20.5).
+    rest_above = push.SHARED_REST_K if inp.push and inp.compressor_shared else REST_ABOVE_K
+    warm = not boost and not drying and not frost and gap is not None and gap >= rest_above
     awake = bool(wanted or drying or boost or frost)
 
     # Worth running: its heat is the cheaper one, or it is the source recommended, or the only one
@@ -1272,9 +1422,12 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
         if not (permitted and need):
             paused = mem.off_for_pause and inp.rest_or_off is not None and inp.rest_or_off.pause_h is not None
             idle = "off_long_pause" if paused else "no_demand"
-            return cmd(HEAT_PUMP_PLAN_OFF, "none", reason if need else idle), mem
+            command = cmd(HEAT_PUMP_PLAN_OFF, "none", reason if need else idle)
+            # Pushed first it starts later than its room calls the boiler. Left to the boiler in between, the room never
+            # fell that far, and the unit never ran though its heat was the cheaper one (seen in use).
+            return replace(command, starts_soon=inp.push and permitted and awake), mem
         if mem.stopped_since_ts is not None and now - mem.stopped_since_ts < p.heat_pump_min_off_s:
-            return cmd(HEAT_PUMP_PLAN_OFF, "none", reason, waiting="min_off_time"), mem
+            return replace(cmd(HEAT_PUMP_PLAN_OFF, "none", reason, waiting="min_off_time"), starts_soon=inp.push), mem
         if inp.season_since_ts is not None and now - inp.season_since_ts < season_pause_s(p):
             # back from cooling: the coil's cold leaves first, and a compressor does not turn round under load
             return cmd(HEAT_PUMP_PLAN_OFF, "none", reason, waiting="season_switch_pause"), mem
@@ -1283,6 +1436,8 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
             target = BOOST_C
         elif drying:
             target = drying_setpoint(ref_reading(unit, mem, now), unit, inp.rooms)
+        elif inp.push:
+            target = pushed_setpoint(inp, mem, starting=True)[0]
         else:
             target = latch_start(ref_reading(unit, mem, now), unit, inp.rooms)
         if target is None:
@@ -1317,6 +1472,7 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
             phase_since_ts=now,
             above_cap_since_ts=None, reading_high_since_ts=None,
             fan_normal=normal,
+            push_more_k=0.0,
             drying_held=bool(drying) and load != "boost",
         )
         return cmd(HEAT_PUMP_PLAN_HEAT, "start", reason, target=target, fan=up or normal, load=load), new
@@ -1342,7 +1498,7 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
                 mem = replace(mem, econ_rest_since_ts=since)
             return keep_heating(mem, reason, load, floor_setpoint(unit))
         ran_since = mem.running_since_ts if mem.resting else (mem.phase_since_ts or mem.running_since_ts)
-        if not rested and now - (ran_since or now) < p.heat_pump_min_run_s:
+        if not rested and not min_run_over(inp, mem, ran_since):
             # Finish the minimum run at the setpoint it has, unless that is the full power of a quick
             # heat-up: left at 30 °C, the unit would drive the rooms on for the rest of the minimum run.
             # The same for a drying's setpoint, three degrees above its reading.
@@ -1385,9 +1541,11 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
             # a compressor the floor has not stopped yet is held at once
             if runs(unit):
                 target = latch_running(unit.indoor_temp, unit, inp.rooms)
+            elif inp.push:
+                target = pushed_setpoint(inp, mem, starting=True)[0]
             else:
                 target = latch_start(ref_reading(unit, mem, now), unit, inp.rooms)
-            resumed = replace(mem, resting=False, phase_since_ts=now, above_cap_since_ts=None, reading_high_since_ts=None)
+            resumed = replace(mem, resting=False, phase_since_ts=now, push_more_k=0.0, above_cap_since_ts=None, reading_high_since_ts=None)
             return keep_heating(resumed, "resumed_at_minimum", load, target, at_once=True)
         # Preview: a pause so long that resting through it costs more than the start after it (looked ahead, every cycle).
         long_pause = inp.rest_or_off is not None and inp.rest_or_off.verdict == "off"
@@ -1406,17 +1564,25 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
     judged = [r for r in known if r.heating_allowed] if inp.boiler_can_help else known
     at_targets = bool(known) and all(r.temperature >= r.target for r in judged)
     # Only a real run tells whether the rooms lag; a planned one heats nothing.
-    lagging = active and any(lags(r, now) for r in judged)
+    lagging = active and any(lags(r, now, inp.rises) for r in judged)
     late = active and any(behind(r, now) for r in judged)
     lagging_since = (mem.lagging_since_ts if mem.lagging_since_ts is not None else now) if lagging else None
-    lag_due = late or (lagging_since is not None and now - lagging_since >= LAG_S)
+    if inp.push:
+        # pushed first: the boiler comes for a room still behind half an hour later, a preheat running late alike
+        behind_now = lagging or late or (active and any(far_below(r, now, inp.rises) for r in judged))
+        # what is judged since the run began is first known half an hour in: it lagged from the beginning then
+        first = inp.rises is not None and not late and phase_start is not None and now - phase_start <= push.SILENT_WAIT_S + CYCLES_S
+        lagging_since = (mem.lagging_since_ts if mem.lagging_since_ts is not None else phase_start if first else now) if behind_now else None
+        lag_due = lagging_since is not None and now - lagging_since >= push.HELP_AFTER_S
+    else:
+        lag_due = late or (lagging_since is not None and now - lagging_since >= LAG_S)
     # "Warm up slower" lets the boiler help only at its comfort floor, and then, as "boiler helps", until every room is there.
     due = active and any(below_floor(r, now) for r in judged) if inp.help_at_floor else lag_due
     helps = (mem.boiler_helps or due) and inp.boiler_can_help
-    was_lifted, lifted = mem.lifted, mem.lifted and not inp.boiler_can_help and inp.may_lift
+    was_lifted, lifted = mem.lifted, mem.lifted and (inp.push or (not inp.boiler_can_help and inp.may_lift))
     if at_targets:
         # the boiler helps until every room is there, not only while one lags; a lift alike
-        helps, lagging_since, lifted = False, None, False
+        helps, lagging_since, lifted = False, None, inp.push and mem.lifted
     if (lagging_since, helps, lifted) != (mem.lagging_since_ts, mem.boiler_helps, mem.lifted):
         mem = replace(mem, lagging_since_ts=lagging_since, boiler_helps=helps, lifted=lifted)
     # Without a boiler to help, a lagging room may have the unit set higher, up to `CAP_LIFT_K`, and a lift stays
@@ -1461,7 +1627,7 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
     # No served room known any more, past the grace period for the sensors after a restart: as for warm rooms, or a dead
     # sensor held it at its least speed for good (review 2026-11-08).
     blind = gap is None and bool(wanted)
-    if (warm or blind) and now - (phase_start or now) >= p.heat_pump_min_run_s and not learning_active:
+    if (warm or blind) and min_run_over(inp, mem, phase_start, gap if warm else None) and not learning_active:
         done = "target_reached" if warm else "room_data_missing"
         # A unit found off (switched off at the unit, a start it did not carry out) is not switched on to rest.
         heating = not active or unit.hvac_mode == "heat"
@@ -1474,6 +1640,12 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
             return keep_heating(rest, "rooms_warm_compressor_rests" if warm else done, load, floor_setpoint(unit), at_once=True)
         # In a cold room the lowest setpoint is too close to its reading to stop it: stopped by mode.
         return stop(done)
+    # Pushed first, a unit that stopped itself with its rooms all but there is not driven on for the last bit: its reading
+    # is as high as it goes then, and each further run is a short one (seen in a test: 44 minutes, then 14 and 12).
+    nearly = gap is not None and gap >= -push.NEARLY_K and stands_since_it_ran(mem, now) and not learning_active and not dries
+    if inp.push and nearly and active and not frozen and unit.hvac_mode == "heat" and floor_rests(unit, now):
+        rest = replace(mem, resting=True, phase_since_ts=now, above_cap_since_ts=None, reading_high_since_ts=None)
+        return keep_heating(rest, "rooms_warm_compressor_rests", load, floor_setpoint(unit), at_once=True)
     waiting = "min_run_time" if (warm or blind) and not learning_active else None
     hold_reason = "target_reached" if warm else ("boiler_adds_peak" if mem.boiler_helps else reason)
     boosted = mem.last_target is not None and mem.last_target >= BOOST_C
@@ -1501,6 +1673,10 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
             rest = replace(mem, resting=True, phase_since_ts=now, above_cap_since_ts=None, reading_high_since_ts=None)
             return keep_heating(rest, "rooms_warm_compressor_rests", load, floor)
         target = latch_now(unit, mem, now, inp.rooms, frozen)
+        if inp.push and not warm and not frozen:
+            # Its least speed is a degree below its reading: a unit that shows no frequency does not heat there. Seen
+            # Seen in use: a start its cloud lost was taken over at 19.5 with the room 0.6 short, ten minutes long.
+            target = pushed_setpoint(inp, mem, starting=True)[0] or target
         if target is None and boosted:
             target = floor_setpoint(unit)  # no reading at all: the floor, rather than 30 °C held on (review 2026-11-08)
         latched = replace(
@@ -1509,6 +1685,10 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
             came_down_ts=now if boosted and (runs(unit) or frozen) else None,
         )
         return keep_heating(latched, "holding_at_minimum", load, target, waiting=waiting, at_once=True)
+
+    # "Air conditioner pushes first": the setpoint follows the room, a step every ten minutes, and nothing below sets it.
+    if inp.push:
+        return _push(inp, mem, keep_heating, "target_reached" if warm else reason, load, waiting)
 
     # A lift that ended sets the unit back to its least speed at once (review 2026-10-30): left up to half a degree
     # above its reading, within the cap, it ran on at 52 Hz and about 730 W for two hours with every room warm.
@@ -1607,3 +1787,25 @@ def _decide(inp: ControlInputs, mem: ControlMemory) -> tuple[HeatPumpCommand, Co
 
     # the normal case: the setpoint held, nothing sent
     return keep_heating(mem, hold_reason, load, mem.last_target, waiting=waiting)
+
+
+def _push(
+    inp: ControlInputs, mem: ControlMemory, keep_heating, reason: str, load: str | None, waiting: str | None
+) -> tuple[HeatPumpCommand, ControlMemory]:
+    """One cycle of "air conditioner pushes first" for a running unit: a step where one is due, else the setpoint held."""
+    now, unit = inp.now_ts, inp.heat_pump
+    last = max((ts for ts in (mem.push_step_ts, mem.last_command_ts) if ts is not None), default=None)
+    # its own reading reached the setpoint: it is about to stop itself, minutes after its start
+    risen = reading_risen(inp, mem)
+    stopped = stopped_since_step(mem)
+    if last is not None and now - last < (push.RISE_S if (risen or stopped) and reason != "target_reached" else push.STEP_S):
+        return keep_heating(mem, reason, load, mem.last_target, waiting=waiting)
+    if stopped and unit.indoor_temp is not None:
+        mem = replace(mem, push_more_k=min(mem.push_more_k + push.STOPPED_MORE_K, push.ABOVE_MAX_K))
+    target, summed = pushed_setpoint(inp, mem)
+    above = unit.indoor_temp is not None and target is not None and target - unit.indoor_temp > CAP_K
+    # above its least speed: neither its heat-up rate nor its COP is learned from such a run, as in a lift
+    mem = replace(mem, push_k=summed, push_step_ts=now, lifted=above)
+    if target is None or mem.last_target is None or abs(target - mem.last_target) < ADJUST_MIN_STEP_K:
+        return keep_heating(mem, reason, load, mem.last_target, waiting=waiting)
+    return keep_heating(mem, "pushed_for_the_room", load, target, waiting=waiting, at_once=risen or stopped)

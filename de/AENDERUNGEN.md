@@ -4,6 +4,11 @@
 
 Seit 0.7.0 ist die Konfiguration bei Version 4, von 0.5.0 bis 0.6.8 war sie bei Version 3.
 
+## Unveröffentlicht
+
+- Neu: *Wenn das Klimagerät allein nicht reicht* hat die Wahl *Klimagerät gibt erst mehr, Therme hilft später*, für Geräte, die sich selbst abschalten, obwohl der Raum noch kalt ist: Der Sollwert folgt dem Raum, und die Therme hilft nur einem Raum, der nach einer halben Stunde noch zurückliegt. Standardmäßig aus.
+- Neu: Je Innengerät lässt sich wählen, wie kräftig es dabei für seinen Raum nachschiebt: sanft, normal, mittel, kräftig oder sehr kräftig. Die Regel ist für alle gleich.
+
 ## 0.10.1 – 2026-12-30
 
 - Neu: *Therme Pumpenmodus (d.18)* zeigt den Wert der Vaillant-Therme und stellt ihn um, wenn du es auswählst; steht er auf Nachlauf, kommt bei aktiver Steuerung ein Hinweis.

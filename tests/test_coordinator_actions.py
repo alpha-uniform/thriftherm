@@ -875,6 +875,9 @@ async def test_the_rooms_in_frost_protection_reach_the_heat_pump_control(
         ("district", "alone", "auto", False, False, False),
         ("gas", "alone", "midea_only", False, False, False),
         ("none", "alone", "auto", False, True, False),
+        ("gas", "push_first", "auto", True, True, False),  # and the boiler only after half an hour (engines/push.py)
+        ("gas", "push_first", "midea_only", False, True, False),
+        ("none", "push_first", "auto", False, True, False),
     ],
 )
 async def test_the_option_for_a_shortfall_decides_whether_the_boiler_helps_or_the_unit_is_set_higher(

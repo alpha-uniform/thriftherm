@@ -307,6 +307,7 @@ CONF_HEAT_PUMP_FAN_RUN_ON_MIN: Final = "midea_fan_run_on_min"  # fan only before
 CONF_BOOST_DURATION_MIN: Final = "boost_duration_min"
 CONF_HEAT_PUMP_LEARNING_RUNS: Final = "midea_learning_runs"
 CONF_HEAT_PUMP_ALLOW_ACTIVE: Final = "midea_allow_active_control"
+CONF_HEAT_PUMP_PUSH_LEVEL: Final = "heat_pump_push_level"  # how hard "pushes first" pushes; a unit row has it too
 CONF_HEAT_PUMP_SHORTFALL: Final = "heat_pump_shortfall"  # when the heat pump alone is not enough
 # cooling with the heat pump (docs/PHASE12_COOLING.md)
 # Hidden until it is measured on a real unit in summer 2027: no option, no entity, a stored option has no effect.
@@ -393,7 +394,10 @@ SHORTFALL_BOILER_HELPS: Final = "boiler_helps"
 SHORTFALL_LIFT: Final = "lift"
 SHORTFALL_SLOWER: Final = "slower"
 SHORTFALL_ALONE: Final = "alone"
-SHORTFALL_CHOICES: Final = (SHORTFALL_BOILER_HELPS, SHORTFALL_LIFT, SHORTFALL_SLOWER, SHORTFALL_ALONE)
+SHORTFALL_PUSH: Final = "push_first"  # engines/push.py
+PUSH_LEVELS: Final = ("soft", "normal", "medium", "strong", "very_strong")  # engines/push.py
+DEFAULT_PUSH_LEVEL: Final = "normal"
+SHORTFALL_CHOICES: Final = (SHORTFALL_BOILER_HELPS, SHORTFALL_PUSH, SHORTFALL_LIFT, SHORTFALL_SLOWER, SHORTFALL_ALONE)
 DEFAULT_HEAT_PUMP_SHORTFALL: Final = SHORTFALL_BOILER_HELPS
 COOL_SHORTFALL_LIFT: Final = "lift"
 COOL_SHORTFALL_QUIET: Final = "quiet"

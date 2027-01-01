@@ -2088,6 +2088,7 @@
    "served_rooms": [
     "bed"
    ],
+   "starts_soon": false,
    "target_temperature": 21.5,
    "unit_key": "2",
    "unit_name": "Bedroom",
@@ -2348,6 +2349,7 @@
    "served_rooms": [
     "kitchen"
    ],
+   "starts_soon": false,
    "target_temperature": null,
    "unit_key": "3",
    "unit_name": "Kitchen",
@@ -2646,6 +2648,7 @@
    "served_rooms": [
     "bath"
    ],
+   "starts_soon": false,
    "target_temperature": 21.5,
    "unit_name": "midea",
    "waiting": null

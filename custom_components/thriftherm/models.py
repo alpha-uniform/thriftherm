@@ -115,6 +115,7 @@ class HeatPumpUnitConfig:
     airflow_curve: tuple[tuple[float, float], ...] = ()
     duct_factor: float = 1.0
     room: str | None = None  # the room it stands in
+    push_level: str = "normal"  # how hard it pushes for its rooms (engines/push.py)
 
 
 @dataclass(frozen=True)
@@ -584,6 +585,7 @@ class HeatPumpCommand:
     manual_until_ts: float | None = None  # a change by hand is respected until then
     manual_by: str | None = None  # and who made it (engines/hand.py)
     not_carried_out: int = 0  # commands in a row the unit did not carry out, though nobody touched it
+    starts_soon: bool = False  # off, but it is what heats its rooms: it starts once one is far enough below its target
 
 
 @dataclass(frozen=True)

@@ -62,7 +62,8 @@ async def test_a_new_unit_takes_the_lowest_free_key_never_the_first(hass: HomeAs
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()
     assert entry.options["heat_pump_units"] == [
-        {"key": "2", "name": "Gäste", "climate": "climate.two", "group": "1", "midea_duct_factor": 1.0}
+        {"key": "2", "name": "Gäste", "climate": "climate.two", "group": "1", "midea_duct_factor": 1.0,
+         "heat_pump_push_level": "normal"}
     ]
     result = await _to_unit_form(hass, entry, "add-unit")
     result = await _submit(hass, result, {"name": "Büro", "climate": "climate.three", "group": "1"})
@@ -88,7 +89,7 @@ async def test_editing_a_unit_keeps_its_key_and_shows_its_values(hass: HomeAssis
     result = await _submit(hass, result, {"name": "Büro oben", "climate": "climate.three", "group": "1"})
     await hass.async_block_till_done()
     assert entry.options["heat_pump_units"][1] == {
-        "key": "3", "name": "Büro oben", "climate": "climate.three", "group": "1", "midea_duct_factor": 1.0,
+        "key": "3", "name": "Büro oben", "climate": "climate.three", "group": "1", "midea_duct_factor": 1.0, "heat_pump_push_level": "normal",
     }
 
 
