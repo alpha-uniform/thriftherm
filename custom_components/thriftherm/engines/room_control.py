@@ -351,7 +351,7 @@ def decide(
     correction = 0.0  # the part of it that is the correction of way c: not shown as lead (review 2026-11-15)
 
     def cmd(plan: str, reason: str, target: float | None = None, send: bool = False) -> RoomCommand:
-        return RoomCommand(room, plan, target, send, reason, thermostat_target, lead_k=round(extra - correction, 2))
+        return RoomCommand(room, plan, target, send, reason, thermostat_target, lead_k=max(round(extra - correction, 2), 0.0))
 
     if control_mode == CTRL_OFF:
         return cmd(ROOM_PLAN_DISABLED, "control_off"), mem
@@ -391,6 +391,8 @@ def decide(
     if step is not None and step > KNOB_STEP_K:
         own_plain = round(own_plain / step) * step  # what the thermostat shows for the room's own target
     extra = max(round(desired - own_plain, 2), 0.0)
+    if own_c is not None and result.target < own_c:
+        extra = round(desired - own_plain, 2)  # kept below for its unit: a turn of the knob is relative to that as well
     if correction_k:
         corrected = thermostat_setpoint(desired + correction_k, min_temp, max_temp)
         correction = round(corrected - desired, 2)  # what of it the thermostat's limits leave

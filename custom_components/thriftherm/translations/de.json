@@ -314,7 +314,7 @@
         "data_description": {
           "heat_pump_off_by_forecast": "Noch in Erprobung. Thriftherm schaut mit dem Auskühlen der Räume und dem Zeitplan voraus und schaltet ein ruhendes Gerät aus, wenn das Ruhen durch die Pause mehr kosten würde als ein neuer Start.",
           "heat_pump_rest_draw_w": "Was ein ruhendes Gerät mehr zieht als ein ausgeschaltetes. Leer: aus dem Stromzähler des Außengeräts gelernt, ohne Zähler 10 W. Gilt für alle Geräte.",
-          "heat_pump_shortfall": "Therme oder Fernwärme hilft: am schnellsten warm, ein paar Cent teurer. Klimagerät dreht höher: ohne Therme, sein COP sinkt. Langsamer warm werden: das Klimagerät bleibt auf kleinster Leistung; erst ab einem halben Grad unter Soll hilft Therme oder Fernwärme, bis alle Räume am Soll sind. Klimagerät allein: es bleibt auf kleinster Leistung, und solange es die günstigere Quelle ist, rufen seine Räume die Therme nicht. Die Therme heizt die anderen Räume weiter, und alle, wenn das Klimagerät teurer oder gesperrt ist. Bei Fernwärme heißt das nur kleinste Leistung. Ohne zentrale Heizung dreht es immer höher.",
+          "heat_pump_shortfall": "Therme oder Fernwärme hilft: am schnellsten warm, ein paar Cent teurer. Klimagerät gibt erst mehr, Therme hilft später: sein Sollwert folgt dem, was dem Raum fehlt, nach oben und unten, und die Therme hilft nur einem Raum, der nach einer halben Stunde noch zurückliegt. Klimagerät dreht höher: ohne Therme, sein COP sinkt. Langsamer warm werden: das Klimagerät bleibt auf kleinster Leistung; erst ab einem halben Grad unter Soll hilft Therme oder Fernwärme, bis alle Räume am Soll sind. Klimagerät allein: es bleibt auf kleinster Leistung, und solange es die günstigere Quelle ist, rufen seine Räume die Therme nicht. Die Therme heizt die anderen Räume weiter, und alle, wenn das Klimagerät teurer oder gesperrt ist. Bei Fernwärme heißt das nur kleinste Leistung. Ohne zentrale Heizung dreht es immer höher.",
           "heat_pump_fan_stage": "Auto: Das Gerät wählt selbst. Eine höhere Stufe bringt mehr Wärme in die Räume (gemessen: Voll rund 7 % mehr als Auto bei gleichem Strom), ist aber lauter. Trocknen und Schnell aufheizen nutzen ihre eigene Stufe und geben danach diese zurück. Eine Stufe, die das Gerät nicht hat, gilt als Auto. Eine Stufe von Hand bleibt.",
           "midea_allow_active_control": "Aus: Thriftherm liest die Klimageräte nur und sendet ihnen keine Befehle."
         },
@@ -402,6 +402,7 @@
           "climate": "Climate-Entität des Innengeräts",
           "group": "Außengerät",
           "midea_room": "Raum, in dem das Gerät steht",
+          "heat_pump_push_level": "Wie kräftig es für seinen Raum nachschiebt",
           "midea_intake_temp": "Ansauglufttemperatur",
           "midea_intake_rh": "Ansaugluftfeuchte",
           "midea_outlet_temp": "Ausblaslufttemperatur",
@@ -410,6 +411,7 @@
         },
         "data_description": {
           "name": "Beim ersten Innengerät darf er leer bleiben: dann gilt der Name seiner Climate-Entität.",
+          "heat_pump_push_level": "Nur für „Klimagerät gibt erst mehr“. Die Regel ist für alle Klimageräte gleich; hier steht, wie weit der Sollwert über der Temperatur gehalten wird, die das Gerät zeigt. Sanft: 0,5 bis 1 Grad, für ein starkes Gerät in einem kleinen Raum. Normal: 0,5 bis 2. Mittel: 1 bis 2,5. Kräftig: 1,5 bis 3. Sehr kräftig: 3 bis 3,5, für ein Gerät, das sich trotzdem nach wenigen Minuten abschaltet, oft eines hinter einer Infrarot-Bridge (Sensibo).",
           "group": "Das Außengerät, zu dem dieses Innengerät gehört. Mit Therme oder Fernwärme entscheiden dessen COP-Werte, wer von beiden heizt."
         }
       },
@@ -645,9 +647,19 @@
         "midea_portasplit": "Midea PortaSplit (an einem Gerät gemessen, 2 bis 16 °C draußen)"
       }
     },
+    "heat_pump_push_level": {
+      "options": {
+        "soft": "Sanft",
+        "normal": "Normal",
+        "medium": "Mittel",
+        "strong": "Kräftig",
+        "very_strong": "Sehr kräftig"
+      }
+    },
     "heat_pump_shortfall": {
       "options": {
         "boiler_helps": "Therme oder Fernwärme hilft",
+        "push_first": "Klimagerät gibt erst mehr, Therme hilft später",
         "lift": "Klimagerät dreht höher",
         "slower": "Langsamer warm werden",
         "alone": "Klimagerät allein"
@@ -1095,6 +1107,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -1280,6 +1293,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -1527,6 +1541,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -1688,6 +1703,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -1784,6 +1800,9 @@
               "device": "Am Gerät",
               "action": "Eine Aktion von Thriftherm"
             }
+          },
+          "starts_soon": {
+            "name": "Startet, sobald einem Raum ein halbes Grad fehlt"
           },
           "commands_not_carried_out": {
             "name": "Befehle in Folge, die das Gerät nicht ausgeführt hat"
@@ -1939,6 +1958,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -2100,6 +2120,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -2196,6 +2217,9 @@
               "device": "Am Gerät",
               "action": "Eine Aktion von Thriftherm"
             }
+          },
+          "starts_soon": {
+            "name": "Startet, sobald einem Raum ein halbes Grad fehlt"
           },
           "commands_not_carried_out": {
             "name": "Befehle in Folge, die das Gerät nicht ausgeführt hat"
@@ -2470,6 +2494,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -2631,6 +2656,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -2852,6 +2878,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -3056,6 +3083,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -3214,6 +3242,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -3567,6 +3596,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -3730,6 +3760,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -3907,6 +3938,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -4106,6 +4138,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -4283,6 +4316,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -4547,6 +4581,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",
@@ -4756,6 +4791,7 @@
               "rest_not_reached": "Kleinster Sollwert stoppt den Verdichter nicht: ausgeschaltet",
               "boiler_adds_peak": "Ein Raum kommt nicht hinterher: die Therme hilft, die Wärmepumpe bleibt bei kleinster Leistung",
               "heat_pump_only_lift": "Ein Raum kommt nicht hinterher, keine Therme hilft: Sollwert ein halbes Grad höher",
+              "pushed_for_the_room": "Der Raum liegt unter oder über seinem Soll: der Sollwert folgt",
               "no_demand": "Kein Bedarf",
               "blocked": "Gesperrt",
               "intake_temperature_unknown": "Ansaugtemperatur unbekannt",

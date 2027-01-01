@@ -142,6 +142,7 @@ def _command_attrs(d: Data) -> dict[str, Any]:
         "resting": d.get("resting"),
         "latched_setpoint_c": d.get("latched_setpoint_c"),
         "boiler_helps": not c.delivers,  # a served room lags: the boiler adds the peak, the unit stays at its least speed
+        "starts_soon": c.starts_soon,  # off, but it heats its rooms once one is far enough below its target: they do not call the boiler
         "decision_cop": d.get("decision_cop"),
         "decision_cop_basis": d.get("decision_cop_basis"),
         "break_even_cop": getattr(d.get("econ"), "break_even_cop", None),

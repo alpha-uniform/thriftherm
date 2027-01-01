@@ -114,6 +114,7 @@ from .const import (
     CONF_HEAT_PUMP_OUTLET_TEMP,
     CONF_HEAT_PUMP_POWER,
     CONF_HEAT_PUMP_REST_DRAW,
+    CONF_HEAT_PUMP_PUSH_LEVEL,
     CONF_HEAT_PUMP_ROOM,
     CONF_HEAT_PUMP_SHORTFALL,
     CONF_HEAT_PUMP_UNITS,
@@ -226,6 +227,8 @@ from .const import (
     DEFAULT_HEAT_PUMP_MIN_OUTDOOR_TEMP,
     DEFAULT_HEAT_PUMP_MIN_RUN_MIN,
     DEFAULT_HEAT_PUMP_SHORTFALL,
+    DEFAULT_PUSH_LEVEL,
+    PUSH_LEVELS,
     DEFAULT_HEATING_SEASON_FROM_C,
     DEFAULT_ICING_BLOCK_MIN,
     DEFAULT_ICING_COIL_DEPRESSION_K,
@@ -709,6 +712,7 @@ CONFIG_KEYS = frozenset(
         CONF_HEAT_PUMP_UNITS, CONF_HEAT_PUMP_GROUPS, CONF_ROOM_HEAT_PUMP_UNIT,
         # the first indoor and outdoor unit's forms in the same step
         CONF_HEAT_PUMP_NAME, CONF_HEAT_PUMP_GROUP_NAME, CONF_HEAT_PUMP_MIN_OUTDOOR_TEMP,
+        CONF_HEAT_PUMP_PUSH_LEVEL,
         CONF_BOILER_FILL_DECLINED,  # kept by the boiler step itself, never asked for
     )
 )
@@ -736,11 +740,12 @@ FIRST_UNIT_KEYS: Final = {"name": CONF_HEAT_PUMP_NAME, "climate": CONF_HEAT_PUMP
 # unit's row as in the flat keys of the first.
 UNIT_EXTRA_KEYS: Final = (
     CONF_HEAT_PUMP_ROOM, CONF_HEAT_PUMP_INTAKE_TEMP, CONF_HEAT_PUMP_INTAKE_RH, CONF_HEAT_PUMP_OUTLET_TEMP,
-    CONF_HEAT_PUMP_AIRFLOW_CURVE, CONF_HEAT_PUMP_DUCT_FACTOR,
+    CONF_HEAT_PUMP_AIRFLOW_CURVE, CONF_HEAT_PUMP_DUCT_FACTOR, CONF_HEAT_PUMP_PUSH_LEVEL,
 )
 # What goes with the first indoor unit when it is deleted: cleared, or the default where the engines expect a value.
 FIRST_UNIT_CLEARED: Final = {
     **dict.fromkeys((*HEAT_PUMP_KEYS, CONF_HEAT_PUMP_NAME, CONF_HEAT_PUMP_GROUP_NAME)),
+    CONF_HEAT_PUMP_PUSH_LEVEL: DEFAULT_PUSH_LEVEL,
     CONF_HEAT_PUMP_DUCT_FACTOR: DEFAULT_HEAT_PUMP_DUCT_FACTOR,
     CONF_HEAT_PUMP_COP_PROFILE: DEFAULT_HEAT_PUMP_COP_PROFILE,
     CONF_HEAT_PUMP_COP_CORRECTION: DEFAULT_HEAT_PUMP_COP_CORRECTION,
@@ -781,6 +786,11 @@ def schema_heat_pump_unit(
             _req("climate", cur): _entity("climate"),
             **outdoor_unit,
             **_installation_room(cur, rooms),
+            _req(CONF_HEAT_PUMP_PUSH_LEVEL, cur, DEFAULT_PUSH_LEVEL): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=list(PUSH_LEVELS), translation_key="heat_pump_push_level", mode=selector.SelectSelectorMode.LIST
+                )
+            ),
             **_airflow_fields(cur),
         }
     )

@@ -45,6 +45,7 @@ from .const import (
     CONF_HEAT_PUMP_COOLING_ALLOWED,
     COOL_SHORTFALL_CHOICES,
     COOL_SHORTFALL_LIFT,
+    DEFAULT_PUSH_LEVEL,
     DEFAULT_COOL_AWAY_TEMP,
     DEFAULT_COOL_COMFORT_TEMP,
     DEFAULT_COOL_FLOOR_TEMP,
@@ -82,6 +83,7 @@ from .const import (
     CONF_HEAT_PUMP_GROUP_NAME,
     CONF_HEAT_PUMP_NAME,
     CONF_HEAT_PUMP_ROOM,
+    CONF_HEAT_PUMP_PUSH_LEVEL,
     CONF_HEAT_PUMP_SHORTFALL,
     CONF_OVERRIDE_DEFAULT_MIN,
     CONF_ROOM_ALLOW_ACTIVE,
@@ -119,6 +121,7 @@ from .const import (
     SAFETY_OK,
     SHORTFALL_ALONE,
     SHORTFALL_BOILER_HELPS,
+    SHORTFALL_PUSH,
     SHORTFALL_SLOWER,
     SOURCE_BOILER,
     SOURCE_BOTH,
@@ -147,6 +150,7 @@ from .engines import (
     heat_pump_control,
     boiler_efficiency,
     pump_share,
+    push,
     room as room_engine,
     room_control,
     safety,
@@ -764,6 +768,17 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         chosen = self.config.get(CONF_HEAT_PUMP_SHORTFALL)
         return frozenset(room_keys) if chosen == SHORTFALL_ALONE and self.has_heat_source and cheaper and heats and not frost else frozenset()
 
+    def left_to_pushed(self, run, frost: bool) -> frozenset[str]:
+        """The rooms of a unit that pushes first, while it heats them, rests between two runs or is about to start.
+
+        Their radiators stay shut until the boiler helps: a burner run for another room warmed them along with the unit,
+        and a room went a degree past its target within a quarter of an hour (seen in use)."""
+        command = run.command
+        acts = command.delivers if command.plan == HEAT_PUMP_PLAN_HEAT else command.starts_soon
+        ours = self.pushes_first and self.has_heat_source and run.mode == CTRL_ACTIVE and not run.start_failing and not frost
+        allowed = run.blocked in (None, run.res.run_state) and run.econ.cheaper_source == SOURCE_HEAT_PUMP
+        return frozenset(run.room_keys) if ours and allowed and acts and not run.unit.memory.boiler_helps else frozenset()
+
     def shortfall(self, mode: str) -> tuple[bool, bool, bool]:
         """When a heat pump room lags or its preheat runs late: whether the boiler adds the peak, whether the
         unit may be set higher instead, and whether the boiler helps only at the comfort floor of "warm up slower"
@@ -775,9 +790,28 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         chosen = str(self.config.get(CONF_HEAT_PUMP_SHORTFALL) or DEFAULT_HEAT_PUMP_SHORTFALL)
         boiler_there = self.has_heat_source and mode != MODE_HEAT_PUMP_ONLY
         at_floor = boiler_there and chosen == SHORTFALL_SLOWER
-        boiler_can_help = boiler_there and (chosen == SHORTFALL_BOILER_HELPS or at_floor)
+        boiler_can_help = boiler_there and (chosen in (SHORTFALL_BOILER_HELPS, SHORTFALL_PUSH) or at_floor)
         least_power_only = chosen in (SHORTFALL_SLOWER, SHORTFALL_ALONE)
         return boiler_can_help, not self.has_heat_source or not least_power_only, at_floor
+
+    @property
+    def pushes_first(self) -> bool:
+        """The option "air conditioner pushes first": its setpoint follows the room, the boiler helps later (engines/push.py)."""
+        return self.config.get(CONF_HEAT_PUMP_SHORTFALL) == SHORTFALL_PUSH
+
+    def _push_level(self, unit: HeatPumpUnit) -> str:
+        """How hard "pushes first" pushes with this unit, for the rooms it serves."""
+        if unit is self.heat_pump_units[0] or unit.cfg is None:
+            return str(self.config.get(CONF_HEAT_PUMP_PUSH_LEVEL) or DEFAULT_PUSH_LEVEL)
+        return unit.cfg.push_level
+
+    def _group_watts(self, group: HeatPumpGroup, snapshot: HeatingSnapshot) -> float | None:
+        """What an outdoor unit draws, by its meter: that of a single indoor unit is that unit's reading, a shared one the
+        group's."""
+        reading = snapshot.group_power.get(group.key)
+        if reading is None and group is self.heat_pump_groups[0]:
+            reading = snapshot.heat_pump.plug_power
+        return reading.value_or_none if reading is not None and reading.valid else None
 
     @property
     def boiler_allow_active(self) -> bool:
@@ -1573,6 +1607,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         if mem is None and unit is None:
             await asyncio.gather(*(self._async_let_go_of_unit(u, u.memory, to_rooms_target) for u in self.heat_pump_units))
+            if not to_rooms_target and self.room_control_mode == CTRL_ACTIVE:  # not for a restart: it goes on in a minute
+                await self._async_radiators_back(self.room_ctrl_memory)
             return
         unit = unit or self.heat_pump_units[0]
         await self._async_let_go_of_unit(unit, unit.memory if mem is None else mem, to_rooms_target)
@@ -1595,7 +1631,10 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         if not (self.has_heat_pump and entity_id and mem.running_since_ts is not None and mem.last_hvac_mode == "heat"):
             return
-        if not (boosted or mem.drying_held) or (mem.manual_until_ts is not None and mem.manual_until_ts > time.time()):
+        # pushed for the room it follows its own reading, 4-5 degrees above the room after a while: whatever its distance to
+        # that reading, nothing would bring it down any more (engines/push.py; seen in a test: left at 25 for 20.5)
+        pushed = self.pushes_first and not mem.resting
+        if not (boosted or mem.drying_held or pushed) or (mem.manual_until_ts is not None and mem.manual_until_ts > time.time()):
             return
         state = self.hass.states.get(entity_id)
         if state is None or state.state != "heat" or state.attributes.get("temperature") != mem.last_target:
@@ -1606,6 +1645,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Home Assistant stopping (decided 19.11.): the rooms' normal target, not the floor, and remembered
         if to_rooms_target and (aim := self._rooms_target(unit)) is not None:
             floor = max(heat_pump_control.to_step(aim, step), floor)
+        if pushed and not boosted and mem.last_target <= floor:
+            return  # already as low
         command = HeatPumpCommand("off", "adjust", None, floor, None, None, "control_let_go")
         # ... and its fan back to where the quick heat-up or the drying turned it up from, while it still shows their
         # stage: left on it, that stage read as one chosen by hand once the control was back (review 2026-11-13).
@@ -1621,6 +1662,24 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # had stopped and stood five minutes, then started hard. Not held, it gets its setpoint at once.
                 unit.memory = replace(mem, last_target=floor, drying_held=False)
 
+    async def _async_radiators_back(self, memories: Mapping[str, RoomCtrlMemory]) -> None:
+        """Give the room thermostats kept below the target for a pushing unit (left_to_pushed) the rooms' own targets:
+        nobody would raise them again. Not one somebody turned meanwhile; valves driven directly have their own way back."""
+        for cfg in self.builder.rooms:
+            mem, own = memories.get(cfg.key), self._own_targets.get(cfg.key)
+            state = self.hass.states.get(cfg.climate_entity) if cfg.climate_entity and not cfg.direct else None
+            if mem is None or own is None or state is None or mem.sent_extra_k - mem.sent_correction_k >= 0.0:
+                continue
+            if state.attributes.get("temperature") != mem.last_sent_target:
+                continue
+            value = room_control.thermostat_setpoint(own, state.attributes.get("min_temp"), state.attributes.get("max_temp"))
+            command = RoomCommand(cfg.key, "set", value, True, "control_let_go", mem.last_sent_target)
+            await executors.async_set_thermostat(self.hass, cfg.climate_entity, command, self._own_context())
+            if self.room_ctrl_memory.get(cfg.key) is mem:
+                self.room_ctrl_memory[cfg.key] = replace(
+                    mem, last_sent_target=value, last_sent_ts=time.time(), sent_extra_k=0.0, extra_before_send=0.0
+                )
+
     def set_boiler_control_mode(self, mode: str) -> None:
         if self._switch_mode("boiler", self.boiler_control_mode, mode, self.boiler_control_modes):
             self.boiler_control_mode = mode
@@ -1635,6 +1694,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # the valves driven directly get back what they had, with what was sent still known (§7, review #6)
             sent = {key: mem.last_sent_target for key, mem in self.room_ctrl_memory.items()}
             self.hass.async_create_task(self._async_hand_back_valves_after_the_cycle(sent))
+        if was_active and mode != CTRL_ACTIVE:
+            self.hass.async_create_task(self._async_radiators_back(dict(self.room_ctrl_memory)))
         if self._switch_mode("room", self.room_control_mode, mode, self.room_control_modes):
             self.room_control_mode = mode
             self.room_ctrl_memory.clear()
@@ -2665,12 +2726,13 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
         group = run.unit.group
         units = sum(1 for u in self.heat_pump_units if u.group is group)
+        resume_at = -push.START_BELOW_K if self.pushes_first else heat_pump_control.RESUME_AT_K
         # rooms nobody wants warm (away, mode off) call for no heat, as in heat_pump_control.wanted_rooms
         resting = heat_pump_control.RESTING_REASONS if self.has_heat_source else (heat_pump_control.HEAT_PUMP_COOLING_REASON,)
         outlooks = [
             rest_or_off.outlook(
                 rooms[key], snapshot.rooms[key], snapshot.now, snapshot.mode, snapshot.away_return_ts, params,
-                heat_pump_control.RESUME_AT_K, self.cool_rates.rate(key), outdoor,
+                resume_at, self.cool_rates.rate(key), outdoor,
             )
             for key in run.room_keys
             if key in rooms and rooms[key].target_reason not in resting
@@ -2679,13 +2741,22 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cost, cost_basis = rest_or_off.start_cost(group.meter)
         return rest_or_off.RestOrOff(rest_or_off.pause_h(outlooks), draw, draw_basis, cost, cost_basis)
 
+    def _rises_in_run(
+        self, unit: HeatPumpUnit, snapshot: HeatingSnapshot, room_keys: list[str], now_ts: float
+    ) -> dict[str, float | None]:
+        """How fast each of the unit's rooms rises since its run began; nothing is known of it while the unit rests or is off."""
+        mem = unit.memory
+        since = None if mem.resting or mem.running_since_ts is None else mem.phase_since_ts or mem.running_since_ts
+        return {k: push.rise_since(snapshot.rooms[k].temperature_history, since, now_ts) for k in room_keys if k in snapshot.rooms}
+
     def _decide_heat_pump_unit(
         self, unit: HeatPumpUnit, snapshot: HeatingSnapshot, rooms: dict[str, RoomResult], heat_pump_room_keys: list[str],
         params: Parameters, advice: Advice, heat_pump_res: HeatPumpResult, defrost_res: DefrostResult,
         safety_res: SafetyResult, econ: EconomicsResult, decision_cop: float | None, outdoor: float | None, now_ts: float,
         *, cooling: bool, heat_pump_mode: str, blocked: str | None, boiler_can_help: bool, may_lift: bool, boiler_held: bool,
         help_at_floor: bool, heat_pump_gone_s: float | None, starting: bool, measured: bool = True,
-        forecast: rest_or_off.RestOrOff | None = None,
+        forecast: rest_or_off.RestOrOff | None = None, group_power_w: float | None = None,
+        compressor_shared: bool = False,
     ) -> HeatPumpCommand:
         """What one unit is to do now, cooling or heating: its command, and its memory moved on as if the command went out."""
         if cooling:
@@ -2744,6 +2815,11 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     # also where cooling was taken back in its season: that is a change of season too
                     season_since_ts=self.season_since_ts,
                     rest_or_off=forecast,
+                    push=self.pushes_first,
+                    rises=self._rises_in_run(unit, snapshot, heat_pump_room_keys, now_ts) if self.pushes_first else None,
+                    push_level=self._push_level(unit),
+                    group_power_w=group_power_w,
+                    compressor_shared=compressor_shared,
                     # every room unknown only because none has reported since the start: the unit is left as it is
                     safety_pending=starting
                     and safety_res.state == SAFETY_FALLBACK
@@ -3053,14 +3129,15 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # --- advice, for each unit on its own view: its rooms and the rooms of the radiators, its group's economics -----
         boiler_calls = frozenset(k for k, state in call_states.items() if state == heat_call.CALL_CALLING)
-        for run in runs:
+
+        def advise(run: UnitRun, res: HeatPumpResult) -> Advice:
             view = self._unit_view(snapshot, run, runs)
-            run.advice = advisor.advise(
+            return advisor.advise(
                 view,
                 rooms if len(runs) == 1 else {k: r for k, r in rooms.items() if k in view.rooms},
                 run.econ,
                 run.cop,
-                run.res,
+                res,
                 boiler_res,
                 safety_res,
                 heat_pump_block_reason=run.defrost.block_reason,
@@ -3069,6 +3146,9 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 boiler_calls=boiler_calls,
                 heat_pump_acts=heat_pump_acts,
             )
+
+        for run in runs:
+            run.advice = advise(run, run.res)
 
         # --- midea control (phase 7): shadow or active --------------------------------------
         self._observe_meters(snapshot, rooms, runs, now_ts)
@@ -3083,7 +3163,15 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 boiler_held=boiler_held, help_at_floor=help_at_floor, heat_pump_gone_s=run.gone_s, starting=starting,
                 # no learning run where nothing can be measured, the first unit included
                 measured=run.measured and self._has_sensors(run.unit, run.params), forecast=run.rest_or_off,
+                group_power_w=self._group_watts(run.unit.group, snapshot),
+                compressor_shared=any(
+                    other is not run and other.unit.group is run.unit.group and other.mode == CTRL_ACTIVE
+                    and other.unit.memory.running_since_ts is not None and not other.unit.memory.resting for other in runs
+                ),
             )
+            if run.command.starts_soon and not run.res.heating_available:
+                # its own fan run-on, in fan only: said not to be ready, it gave its rooms to the boiler for those minutes
+                run.advice = advise(run, replace(run.res, heating_available=True))
             if self.plan_log.heat_pump(
                 run.command, now_ts, self.control_mode == CTRL_ACTIVE, None if run is first else run.unit.key
             ):
@@ -3180,6 +3268,9 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             for run in runs
         ))
+        # ... and those a unit pushing first heats, whose radiators stay shut as well
+        shut_for_unit = frozenset().union(*(self.left_to_pushed(run, bool(safety_res.frost_rooms)) for run in runs))
+        left_to_unit |= shut_for_unit
         # how far each room's valves may open: "fully open" for the room that drives the flow (engines/flow_driver.py)
         openings_now = self._valve_openings()
         hot_water_before = self.boiler_memory.hot_water
@@ -3215,7 +3306,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 advice_source=advisor.merge_sources([
                     advisor.boiler_source(
                         run.advice.source, run.command.plan, run.mode, self.boiler_control_mode,
-                        run.command.delivers and not run.start_failing,
+                        run.command.delivers and not run.start_failing, run.command.starts_soon,
                     )
                     for run in runs
                 ]),
@@ -3294,6 +3385,10 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             }
             joining = {key: res for key, res in rooms.items() if key not in left_to_unit}
             sent_rooms = {**rooms, **heat_call.join(joining, call_states, comfort, now_ts)}
+        # a room its unit heats keeps its own target, only its radiator gets less
+        thermostat_rooms = {
+            k: replace(r, target=r.target - push.RADIATOR_BELOW_K) if k in shut_for_unit else r for k, r in sent_rooms.items()
+        }
 
         # No valve exercise begins in a room whose window is open or that calls, nor while the boiler heats: its "shut"
         # would close a radiator the boiler heats for (concept §5.6; final review 2026-11-15 #6).
@@ -3307,7 +3402,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._valve_corrected, self._valve_steps, self._exercise_begun = {}, {}, False
         for cfg in self.builder.rooms:
             state = snapshot.rooms.get(cfg.key)
-            res = sent_rooms.get(cfg.key)
+            res = thermostat_rooms.get(cfg.key)
             if state is None or res is None:
                 continue
             before = self._room_memory(cfg.key, cfg.climate_entity)
@@ -3334,7 +3429,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # Only where a call starts a burner Thriftherm runs (decided 15.11.): with district heating, no central heat
                 # source or a boiler only observed, the valve is the one thing that controls the room. It gets the target
                 # and controls by the room's reading by itself, as behind Better Thermostat.
-                wants = self.has_boiler and ours and (
+                wants = self.has_boiler and ours and cfg.key not in shut_for_unit and (
                     call_states.get(cfg.key) == heat_call.CALL_CALLING or (own is not None and res.target > own.target)
                     # heating along in the setback up to its own target (decided 16.11.): open until the target
                     or res.target_reason in heat_call.JOINED_REASONS
@@ -3342,7 +3437,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # a room the boiler helps calls until the target (heat_call: HELP_ON_K .. 0.0)
                 end_above = 0.0 if cfg.key in helped else -params.call_off_k
                 lead = direct_margin(self.hass, cfg, wants, end_above, state.thermostat_step or 0.5)
-            elif cfg.climate_entity and self.has_boiler and ours and call_states.get(cfg.key) == heat_call.CALL_CALLING:
+            elif cfg.climate_entity and self.has_boiler and ours and cfg.key not in shut_for_unit and call_states.get(cfg.key) == heat_call.CALL_CALLING:
                 # A valve opens only its hysteresis below its setpoint: while the room calls, the larger of it and the lead
                 # on top, not both (2026-11-15). 0 for Better or Versatile Thermostat, whose device has no such entity.
                 lead = valve_plan.on_top_while_calling(lead, valve_view(self.hass, cfg.climate_entity).hysteresis_k)
@@ -3419,10 +3514,11 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         opening_rooms = {r.key for r in self.builder.rooms if r.valve_opening}
         wanting = {
             k for k, r in rooms.items()
-            if call_states.get(k) == heat_call.CALL_CALLING or (k in sent_rooms and sent_rooms[k].target > r.target)
-            or (k in sent_rooms and sent_rooms[k].target_reason in heat_call.JOINED_REASONS)
-            # on its own controller a valve says idle because of our small opening (TRVZB: unreliable): no lock-out
-            or (call_states.get(k) == heat_call.CALL_THERMOSTAT_IDLE and k in opening_rooms)
+            if k not in shut_for_unit and (
+                call_states.get(k) == heat_call.CALL_CALLING or (k in sent_rooms and sent_rooms[k].target > r.target)
+                or (k in sent_rooms and sent_rooms[k].target_reason in heat_call.JOINED_REASONS)
+                # on its own controller a valve says idle because of our small opening (TRVZB: unreliable): no lock-out
+                or (call_states.get(k) == heat_call.CALL_THERMOSTAT_IDLE and k in opening_rooms))
         }
         windows_open = {k for k, r in rooms.items() if r.window_open}
         # off where every valve of the room offers it; one that heats only gets the frost limit (final review #1)
@@ -3432,7 +3528,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # heating along, not calling: a valve with an opening limit opens in part (valve_plan.join_opening)
         joined = {
             k: to for k, r in sent_rooms.items()
-            if k in rooms and call_states.get(k) != heat_call.CALL_CALLING
+            if k in rooms and k not in shut_for_unit and call_states.get(k) != heat_call.CALL_CALLING
             and (to := heat_call.heats_along_to(r, rooms[k])) is not None
         }
         # calling, but another room sets a flow higher than this one needs: the same limit, by the share of its
@@ -3445,7 +3541,8 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 and k not in left_to_unit and call_states.get(k) == heat_call.CALL_CALLING
             }
         valve_plans = self._plan_valves(
-            snapshot, room_commands, {k: r.target for k, r in rooms.items()}, wanting, windows_off, windows_open,
+            snapshot, room_commands,
+            {k: thermostat_rooms[k].target if k in shut_for_unit else r.target for k, r in rooms.items()}, wanting, windows_off, windows_open,
             joined, by_flow,
         )
         self._heating_along = tuple(sorted((k, self._opening_along(k)) for k in joined))
@@ -3465,7 +3562,7 @@ class ThrifthermCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 was, calling=call_states.get(cfg.key) == heat_call.CALL_CALLING, limited=cfg.key in valves_by_flow,
                 behind=cfg.key in boiler_cmd.throttle_behind,
                 target=res.target, room_c=res.temperature, now_ts=now_ts,
-                disturbed=cfg.key in joined or cfg.key in windows_open or (sent is not None and sent.target > res.target),
+                disturbed=cfg.key in joined or cfg.key in shut_for_unit or cfg.key in windows_open or (sent is not None and sent.target > res.target),
             )
             if now_is != was:
                 self.flow_throttle[cfg.key] = now_is

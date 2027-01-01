@@ -382,6 +382,7 @@ Was geschieht, wenn ein Raum nicht hinterherkommt, stellst du in der Feineinstel
 | Wahl | Was passiert |
 |---|---|
 | *Therme oder Fernwärme hilft* (Standard) | die Heizung hilft (Attribut `boiler_helps`); die Wärmepumpe bleibt am Minimum. Am schnellsten warm, ein paar Cent teurer |
+| *Klimagerät gibt erst mehr, Therme hilft später* | sein Sollwert folgt dem Raum, nach oben und unten; die Heizung hilft nur einem Raum, der nach einer halben Stunde noch zurückliegt |
 | *Klimagerät dreht höher* | ohne Therme: ihr Sollwert geht langsam höher, ihr COP sinkt |
 | *Langsamer warm werden* | nur kleinste Leistung; die Heizung hilft erst, wenn ein Raum ein halbes Grad unter Soll liegt |
 | *Klimagerät allein* | nur kleinste Leistung; solange sie die günstigere Quelle ist, rufen ihre Räume die Therme nicht. Die anderen Räume heizt die Therme weiter, und alle, wenn die Wärmepumpe teurer oder gesperrt ist |

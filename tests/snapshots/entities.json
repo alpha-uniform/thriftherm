@@ -1058,6 +1058,7 @@
     "served_rooms": [
      "badezimmer"
     ],
+    "starts_soon": false,
     "target_temperature": null,
     "waiting": null
    },
@@ -3156,6 +3157,7 @@
     "served_rooms": [
      "badezimmer"
     ],
+    "starts_soon": false,
     "target_temperature": null,
     "waiting": null
    },
@@ -5282,6 +5284,7 @@
     "served_rooms": [
      "badezimmer"
     ],
+    "starts_soon": false,
     "target_temperature": null,
     "waiting": null
    },
@@ -8337,6 +8340,7 @@
     "served_rooms": [
      "badezimmer"
     ],
+    "starts_soon": false,
     "target_temperature": null,
     "waiting": null
    },
